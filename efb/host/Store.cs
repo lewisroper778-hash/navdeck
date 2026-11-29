@@ -322,6 +322,21 @@ internal sealed class Store : IDisposable
     public double HardLandingFpm => J.Num(Settings["hardLandingFpm"]) is { } v && v > 0 ? v : 600;
     public double MinLandingFuelKg => J.Num(Settings["minLandingFuelKg"]) is { } v && v > 0 ? v : 1500;
 
+    // The landing fuel below which a fuel event report is needed, or null when the rule does not apply.
+    // Airliners (3 x the minimum or more on board at off-blocks, 4,500 kg by default) use the minimum from Settings.
+    // Light aircraft (general aviation, small turboprops) never carry that much, so they only need a report when
+    // they land below the SimBrief planned final reserve. Same rule as lowFuelLimit() in web/js/safety-types.js.
+    public (double Kg, string Text)? LowFuelLimit(JsonObject f)
+    {
+        var fuel = f["fuel"] as JsonObject;
+        var departure = J.Num(fuel?["out"]) ?? J.Num(fuel?["planRamp"]);
+        if (departure is null || departure >= MinLandingFuelKg * 3)
+            return (MinLandingFuelKg, $"the {MinLandingFuelKg:N0} kg minimum");
+        if (J.Num(fuel?["planReserve"]) is { } reserve && reserve > 0)
+            return (reserve, $"the planned final reserve of {reserve:N0} kg");
+        return null;
+    }
+
     public sealed record RequiredReport(string Type, string Name, string Why, bool Closed);
 
     // Safety reports a flight must have (filed and closed) before it can be signed and closed:
@@ -334,8 +349,8 @@ internal sealed class Store : IDisposable
             need.Add(("unstable", "Unstable approach / go-around", ga.Count == 1 ? "go-around detected" : $"{ga.Count} go-arounds detected"));
         if (J.Num(f["landing"]?["rate"]) is { } rate && rate >= HardLandingFpm)
             need.Add(("hardlanding", "Hard landing / tailstrike", $"landing rate {rate:0} fpm"));
-        if (J.Num(f["fuel"]?["on"]) is { } fob && fob < MinLandingFuelKg)
-            need.Add(("fuel", "Fuel event", $"landed with {fob:N0} kg, below the {MinLandingFuelKg:N0} kg minimum"));
+        if (J.Num(f["fuel"]?["on"]) is { } fob && LowFuelLimit(f) is { } limit && fob < limit.Kg)
+            need.Add(("fuel", "Fuel event", $"landed with {fob:N0} kg, below {limit.Text}"));
         var id = J.Str(f["id"]);
         var mine = SafetyReports.Select(kv => kv.Value as JsonObject).Where(r => r is not null && J.Str(r["flight"]?["id"]) == id).ToList();
         return need.Select(n => new RequiredReport(n.Type, n.Name, n.Why,

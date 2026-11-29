@@ -418,8 +418,8 @@ internal sealed class FlightEngine
         _store.Notify("Landed", $"{_tracker.LandingRate} fpm{where}.", "good");
         if (_tracker.LandingRate is { } r && r >= _store.HardLandingFpm)
             _store.Notify("Hard landing: safety report required", $"Landing rate {r:0} fpm. File a hard landing report in Safety before closing the flight.", "bad");
-        if (fobKg is { } low && low < _store.MinLandingFuelKg)
-            _store.Notify("Low fuel: safety report required", $"Landed with {low:N0} kg, below the {_store.MinLandingFuelKg:N0} kg minimum. File a fuel event report in Safety before closing the flight.", "bad");
+        if (fobKg is { } low && _store.LowFuelLimit(f) is { } limit && low < limit.Kg)
+            _store.Notify("Low fuel: safety report required", $"Landed with {low:N0} kg, below {limit.Text}. File a fuel event report in Safety before closing the flight.", "bad");
     }
 
     // ---------------------------------------------------------------- fuel uplift while parked
