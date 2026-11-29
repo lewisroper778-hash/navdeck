@@ -68,19 +68,25 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore efb/host/NavdeckEFB.csproj -r win-x64
 
-      - name: Check the Discord webhook secret (never printed)
+      - name: Check the Discord webhook secrets (never printed)
         shell: pwsh
         env:
           EFB_DISCORD_WEBHOOK: ${{ secrets.EFB_DISCORD_WEBHOOK }}
+          EFB_DISCORD_SAFETY_WEBHOOK: ${{ secrets.EFB_DISCORD_SAFETY_WEBHOOK }}
         run: |
           $hook = "$env:EFB_DISCORD_WEBHOOK".Trim()
           if (-not $hook) { Write-Host '::warning::EFB_DISCORD_WEBHOOK is not set: this build will not post journey logs to Discord.' }
           elseif ($hook -notmatch '^https://(ptb\.|canary\.)?(discord|discordapp)\.com/api/webhooks/\d+/[\w-]+$') { Write-Host '::error::EFB_DISCORD_WEBHOOK does not look like a Discord webhook link.'; exit 1 }
           else { Write-Host 'Discord webhook link found: journey logs will be posted to Discord.' }
+          $safety = "$env:EFB_DISCORD_SAFETY_WEBHOOK".Trim()
+          if (-not $safety) { Write-Host 'EFB_DISCORD_SAFETY_WEBHOOK is not set: safety reports go to the journey log channel.' }
+          elseif ($safety -notmatch '^https://(ptb\.|canary\.)?(discord|discordapp)\.com/api/webhooks/\d+/[\w-]+$') { Write-Host '::error::EFB_DISCORD_SAFETY_WEBHOOK does not look like a Discord webhook link.'; exit 1 }
+          else { Write-Host 'Safety webhook link found: safety reports will be posted to their own Discord channel.' }
 
       - name: Build Windows application
         env:
           EFB_DISCORD_WEBHOOK: ${{ secrets.EFB_DISCORD_WEBHOOK }}
+          EFB_DISCORD_SAFETY_WEBHOOK: ${{ secrets.EFB_DISCORD_SAFETY_WEBHOOK }}
         run: >
           dotnet publish efb/host/NavdeckEFB.csproj
           --configuration Release
@@ -128,7 +134,7 @@ jobs:
           retention-days: 14
 
       - name: Publish installer to GitHub Releases
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

@@ -117,6 +117,7 @@ internal sealed class Store : IDisposable
             foreach (var op in ops)
                 if (op is JsonObject o && (doc != "safety" || SafetyOpAllowed(o))) Apply(root, o);
             Touch(doc);
+            if (doc == "settings" && Flight["closed"] is null && EnsurePic(Flight)) Touch("flight");
         }
     }
 
@@ -127,6 +128,23 @@ internal sealed class Store : IDisposable
         Broadcast(new JsonObject { ["t"] = "doc", ["doc"] = doc, ["d"] = Doc(doc).DeepClone() });
     }
 
+    // The pilot's own name (asked for on first start) is the PIC on every sector. Call inside lock (Gate).
+    public bool EnsurePic(JsonObject f)
+    {
+        var name = J.Str(Settings["picName"]).Trim();
+        if (name.Length == 0) return false;
+        if (f["crew"] is not JsonArray crew) f["crew"] = crew = new JsonArray();
+        var pic = crew.OfType<JsonObject>().FirstOrDefault(c => J.Str(c["role"]) == "PIC");
+        if (pic is null)
+        {
+            crew.Insert(0, new JsonObject { ["role"] = "PIC", ["name"] = name });
+            return true;
+        }
+        if (J.Str(pic["name"]) == name) return false;
+        pic["name"] = name;
+        return true;
+    }
+
     public void ReplaceFlight(JsonObject flight)
     {
         lock (Gate)
@@ -135,6 +153,7 @@ internal sealed class Store : IDisposable
             foreach (var (key, value) in NewFlight())
                 if (Flight[key] is null && key != "id" && key != "created") Flight[key] = value?.DeepClone();
             if (Flight["id"] is null) Flight["id"] = Guid.NewGuid().ToString("N")[..12];
+            EnsurePic(Flight);
             Touch("flight");
         }
     }

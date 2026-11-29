@@ -110,7 +110,7 @@ function topics() {
     { id: 'general', label: 'General', rows: [
       row('Day and night mode', 'Automatic switches to day between 07:00 and 19:00.', seg(['theme'], [['night', 'Night'], ['day', 'Day'], ['auto', 'Automatic']], st.theme)),
       row('EFB clock', 'Automatic follows simulator time when it differs from real time.', seg(['clock'], [['auto', 'Automatic'], ['real', 'Real'], ['sim', 'Simulator']], st.clock)),
-      row('Pilot in command', 'Used for signatures.', text(['picName'], st.picName, 'Your name')),
+      row('Your name (PIC)', 'Shown as PIC (captain) on every sector, and used for signatures, journey logs and safety reports.', text(['picName'], st.picName, 'Your name')),
       row('Company name', 'Shown on the journey log.', text(['company'], st.company, 'Airline or virtual airline')),
       row('Company e-mail', 'Used by "Send to company".', text(['companyEmail'], st.companyEmail, 'ops@example.com', 'email')),
     ] },

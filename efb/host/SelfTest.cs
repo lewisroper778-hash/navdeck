@@ -65,6 +65,17 @@ internal static class SelfTest
                 Fix("EGLL", "apt", (thr.Lat, thr.Lon), 900, 8300));
             store.ReplaceFlight(flight);
             store.ApplyOps("settings", new JsonArray(new JsonObject { ["op"] = "set", ["path"] = new JsonArray("fuelCheckMin"), ["value"] = 5 }));
+            store.ApplyOps("settings", new JsonArray(new JsonObject { ["op"] = "set", ["path"] = new JsonArray("picName"), ["value"] = "Lewis Test" }));
+            bool picSet;
+            lock (store.Gate) picSet = (store.Flight["crew"] as JsonArray)?.OfType<JsonObject>().Any(c => J.Str(c["role"]) == "PIC" && J.Str(c["name"]) == "Lewis Test") == true;
+            Check(picSet, "the pilot's name becomes PIC as soon as it is entered");
+            var next = Store.NewFlight();
+            next["crew"] = new JsonArray(new JsonObject { ["role"] = "PIC", ["name"] = "Random SimBrief Name" }, new JsonObject { ["role"] = "FO", ["name"] = "A N Other" });
+            var keep = store.Flight;
+            store.ReplaceFlight(next);
+            lock (store.Gate) picSet = J.Str((store.Flight["crew"] as JsonArray)?[0]?["name"]) == "Lewis Test" && (store.Flight["crew"] as JsonArray)?.Count == 2;
+            Check(picSet, "every new sector has the pilot's name as PIC");
+            store.ReplaceFlight(keep);
 
             double fuelLb = 18000;
             var clock = new DateTime(2026, 11, 16, 10, 0, 0, DateTimeKind.Utc);
@@ -243,7 +254,7 @@ internal static class SelfTest
                 Check(!noWebhook.Available && !noWebhook.Enqueue(probe), "an app built without the Discord link does not queue reports");
                 foreach (var f in Directory.EnumerateFiles(Path.Combine(dataDir, "outbox"), "*.json")) File.Delete(f);
 
-                using var outbox = new ReportOutbox(store, $"http://localhost:{port}/api/webhooks/123/token")
+                using var outbox = new ReportOutbox(store, $"http://localhost:{port}/api/webhooks/123/token", safetyWebhookUrl: $"http://localhost:{port}/api/webhooks/456/safety")
                 {
                     PdfRenderer = _ => Task.FromResult(Encoding.ASCII.GetBytes("%PDF-1.7 selftest journey log")),
                 };
@@ -286,6 +297,12 @@ internal static class SelfTest
                 Check(outbox.EnqueueSafety(srClosed!) && outbox.SendDueAsync(ignoreSchedule: true).GetAwaiter().GetResult() == 1, "closed safety report posted to Discord");
                 lock (bodies) last = bodies.Count > 0 ? bodies[^1] : "";
                 Check(last.Contains("Safety report SR-") && last.Contains("Bird strike") && last.Contains("Two gulls") && last.Contains("Initial climb"), "Discord message carries the safety report");
+                Check(last.StartsWith("/api/webhooks/456/safety"), "safety reports go to their own Discord channel");
+                string journeyPath;
+                lock (bodies) journeyPath = bodies.FirstOrDefault(b => b.Contains("Journey log")) ?? "";
+                Check(journeyPath.StartsWith("/api/webhooks/123/token"), "journey logs go to the journey log channel");
+                using (var oneChannel = new ReportOutbox(store, $"http://localhost:{port}/api/webhooks/123/token", useBuiltIn: false))
+                    Check(oneChannel.SafetyAvailable && !oneChannel.SafetySeparate, "without a safety webhook, safety reports use the journey log channel");
                 bool srPosted;
                 lock (store.Gate) srPosted = J.Time(store.Safety["reports"]?[srId]?["discord"]) is not null;
                 Check(srPosted, "report marked as posted");
