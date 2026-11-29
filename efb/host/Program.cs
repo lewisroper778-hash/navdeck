@@ -103,6 +103,7 @@ internal sealed class SimPoller : IDisposable
                 {
                     lastFaultRead = DateTime.UtcNow;
                     if (link.ReadFaults() is { } reading) _engine.FaultsUpdate(reading, DateTime.UtcNow, link.SimUtc, link.AircraftTitle);
+                    if (link.ReadGsxStates() is { } gsx) _engine.GsxUpdate(gsx, DateTime.UtcNow, link.SimUtc);
                 }
 
                 // Faster sampling near the ground so the touchdown point is precise.

@@ -56,6 +56,19 @@ async function editProfile(existing, preset) {
   await setS(['profiles'], list);
 }
 
+// Ground charge rates; the same defaults as GroundCharges.Defaults on the Windows host.
+const CHARGE_RATES = [
+  ['pushback', 'Pushback', 'Per pushback.', 250],
+  ['boardingPerPax', 'Boarding', 'Per passenger boarded.', 2.5],
+  ['deboardingPerPax', 'Deboarding', 'Per passenger deboarded.', 2],
+  ['cateringPerPax', 'Catering', 'Per passenger.', 6],
+  ['deicing', 'De-icing', 'Per de-icing.', 1500],
+  ['landingPerTonne', 'Landing fee', 'Per tonne of maximum take-off weight.', 7],
+  ['paxCharge', 'Passenger charges', 'Per departing passenger.', 12],
+  ['handlingPerTonne', 'Ground handling', 'Per tonne of maximum take-off weight, per turnaround.', 8],
+  ['navUnitRate', 'Navigation unit rate', 'En-route charge: distance in km / 100 x square root of (MTOW in tonnes / 50) x this rate.', 60],
+];
+
 function profilesControl() {
   const list = S.settings.profiles || [];
   const current = airlineOf(S.flight);
@@ -158,6 +171,11 @@ function topics() {
       row('GSX remote port', '', text(['gsx', 'port'], st.gsx.port, '8380', 'number')),
       row('Currency', 'Used for receipts and invoices.', text(['currency'], st.currency, 'EUR')),
       row('Fuel price per kg', 'Used for the automatic fuel receipt.', text(['fuelPrice'], st.fuelPrice, '0.95', 'number')),
+    ] },
+    { id: 'charges', label: 'Ground charges', rows: [
+      row('Automatic receipts', 'Adds a receipt when GSX completes pushback, boarding, deboarding, catering or de-icing, and the airport charges (landing fee, passenger charges, ground handling and navigation charges) when you are on blocks. GSX services need FSUIPC7 with its WASM module.',
+        toggle(['autoCharges'], st.autoCharges !== false, 'Add ground service receipts and airport charges automatically')),
+      ...CHARGE_RATES.map(([k, label, hint, def]) => row(`${label} (${st.currency || 'EUR'})`, hint, text(['charges', k], st.charges?.[k] ?? def, String(def), 'number'))),
     ] },
     { id: 'profiles', label: 'Airline profiles', rows: [
       row('Airline logos', 'Show the logo of the airline you are flying automatically, from the flight number, callsign or SimBrief plan. Logos are loaded from a public airline logo service on the internet. A logo you add in an airline profile below is used instead.',

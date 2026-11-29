@@ -238,8 +238,17 @@ async function sign(page) {
     await page.waitForSelector('text=Departure message sent');
     await shot('07-times');
 
+    await sim('gsxpush');
     await tab('gsx');
+    await page.waitForTimeout(300);
     check(await page.locator('text=Automatic').count() >= 1, 'automatic fuel receipt listed');
+    const rc = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.flight.gsx.receipts.map(r => r.type)));
+    check(['Fuel', 'Pushback', 'Landing fee', 'Ground handling', 'Navigation charges', 'Passenger charges'].every(t => rc.includes(t)), 'pushback from GSX and airport charges on blocks are added as receipts: ' + rc.join(', '));
+    check(await page.locator('button:has-text("Add airport charges")').count() === 0 && /Airport and navigation/i.test(await page.locator("#view").innerText()), 'receipts totalled by fuel, ground services and airport charges');
+    await page.locator('text=Receipts and invoices').scrollIntoViewIfNeeded();
+    await shot('08b-receipts');
+    const again = await (await post('/api/gsx/charges')).json();
+    check(/already/.test(again.error || ''), 'airport charges are only added once per flight');
     await shot('08-gsx');
 
     // sign and close: blocked until the go-around reason is given

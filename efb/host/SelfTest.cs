@@ -97,6 +97,28 @@ internal static class SelfTest
             var receipts = F()["gsx"]?["receipts"] as JsonArray;
             Check(receipts?.Count == 1 && J.Str(receipts[0]?["type"]) == "Fuel", "fuel uplift saved as a receipt automatically");
 
+            // ground service receipts from GSX and airport charges
+            {
+                var watch = new GsxServiceWatch();
+                var seen = new List<string>();
+                foreach (var st in new[] { 1, 4, 5, 5, 6, 6, 1 })
+                    seen.AddRange(watch.Update(new Dictionary<string, double> { ["FSDT_GSX_DEPARTURE_STATE"] = st, ["FSDT_GSX_BOARDING_STATE"] = 6 }));
+                Check(seen.SequenceEqual(new[] { "Pushback" }), "a GSX pushback that is requested then completed gets one receipt (services already completed do not)");
+                var plan = new JsonObject
+                {
+                    ["dep"] = "EGLL", ["arr"] = "EHAM", ["distanceNm"] = 200.0,
+                    ["plan"] = new JsonObject { ["maxTow"] = 79000.0, ["pax"] = 150.0 },
+                    ["load"] = new JsonObject { ["final"] = new JsonObject { ["pax"] = 160.0 } },
+                };
+                var rates = new JsonObject { ["currency"] = "EUR" };
+                var charges = GroundCharges.AirportCharges(plan, rates, clock);
+                double Amount(string type) => J.Num(charges.FirstOrDefault(c => J.Str(c["type"]) == type)?["amount"]) ?? -1;
+                Check(charges.Count == 4 && Amount("Landing fee") == 553 && Amount("Ground handling") == 632 && Amount("Passenger charges") == 1920
+                      && Math.Abs(Amount("Navigation charges") - 279.35) < 0.6, $"airport charges worked out from the plan ({string.Join(", ", charges.Select(c => $"{J.Str(c["type"])} {J.Num(c["amount"])}"))})");
+                var board = GroundCharges.ServiceReceipt("Boarding", plan, rates, clock);
+                Check(J.Num(board?["amount"]) == 400 && J.Str(board?["text"]).Contains("160 passengers"), "boarding receipt uses the final passenger figure");
+            }
+
             // go-around detection on its own, with synthetic approaches (samples every 0.25 s)
             {
                 int Fly(bool raWorks, bool? gear, params (double FromAgl, double ToAgl, double Fpm)[] legs)

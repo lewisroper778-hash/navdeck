@@ -12,6 +12,7 @@ internal sealed class FlightEngine
     private readonly FlightTracker _tracker = new();
     private readonly GoAroundDetector _goAround = new();
     private readonly FaultMonitor _faults = new();
+    private readonly GsxServiceWatch _gsx = new();
     private Sample? _lastSample;
     private DateTime? _engineOnSince;
 
@@ -154,6 +155,7 @@ internal sealed class FlightEngine
                             if (airport.Length > 0) f["arr"] = airport;
                         }
                         _store.Notify("On blocks", $"{now:HH:mm}z. The flight is ready to sign and close.", "good");
+                        if (J.Bool(_store.Settings["autoCharges"], true)) AddAirportCharges(_store, f, now);
                         changed = true;
                         break;
                 }
@@ -312,6 +314,40 @@ internal sealed class FlightEngine
                 _store.MarkFault(J.Str(item["id"]), FaultSink?.Invoke(item) == true ? "sending" : "off");
             }
         }
+    }
+
+    // Called every couple of seconds with GSX's service states: completed services get a receipt.
+    public void GsxUpdate(IReadOnlyDictionary<string, double> states, DateTime realUtc, DateTime? simUtc)
+    {
+        var done = _gsx.Update(states);
+        if (done.Count == 0) return;
+        lock (_store.Gate)
+        {
+            var f = _store.Flight;
+            if (f["closed"] is not null || !J.Bool(_store.Settings["autoCharges"], true)) return;
+            var now = Clock(realUtc, simUtc);
+            foreach (var service in done)
+                if (GroundCharges.ServiceReceipt(service, f, _store.Settings, now) is { } receipt)
+                {
+                    Arr(Obj(f, "gsx"), "receipts").Add(receipt);
+                    _store.Notify($"{service} receipt saved", $"{J.Str(receipt["text"])}: {J.Num(receipt["amount"]):N2} {J.Str(receipt["currency"])}.", "good");
+                }
+            _store.Touch("flight");
+        }
+    }
+
+    // Landing fee, passenger charges, ground handling and navigation charges, once per flight. Call inside lock (Gate).
+    public static bool AddAirportCharges(Store store, JsonObject f, DateTime now)
+    {
+        var gsx = Obj(f, "gsx");
+        if (J.Bool(gsx["airportCharges"], false)) return false;
+        var list = GroundCharges.AirportCharges(f, store.Settings, now);
+        if (list.Count == 0) return false;
+        foreach (var r in list) Arr(gsx, "receipts").Add(r);
+        gsx["airportCharges"] = true;
+        var total = list.Sum(r => J.Num(r["amount"]) ?? 0);
+        store.Notify("Airport charges added", $"{list.Count} receipts, {total:N2} {J.Str(list[0]["currency"])}. See GSX > Receipts.", "good");
+        return true;
     }
 
     public string PhaseName() => _tracker.Stage switch
