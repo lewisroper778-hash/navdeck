@@ -1,0 +1,47 @@
+name: Safety Discord test
+
+on:
+  push:
+    branches:
+      - tools/safety-discord-test
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post a test safety report to the safety channel (link never printed)
+        shell: pwsh
+        env:
+          HOOK: ${{ secrets.EFB_DISCORD_SAFETY_WEBHOOK }}
+        run: |
+          $hook = "$env:HOOK".Trim()
+          if (-not $hook) { Write-Host '::error::EFB_DISCORD_SAFETY_WEBHOOK is not set.'; exit 1 }
+          $now = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss') + 'z'
+          $field = { param($n, $v, $i = $true) @{ name = $n; value = $v; inline = $i } }
+          $payload = @{
+            content = '**Safety report SR-TEST-0001: Bird strike** (test message, please ignore)'
+            allowed_mentions = @{ parse = @() }
+            embeds = @(@{
+              title = 'Safety report SR-TEST-0001: Bird strike - TEST from NAVDECK EFB'
+              description = 'This is a test of the safety reports channel. Closed safety reports from NAVDECK EFB 1.5.1 and later will appear here like this.'
+              color = 0xF59E0B
+              fields = @(
+                (& $field 'Report' 'SR-TEST-0001'), (& $field 'Type' 'Bird strike'), (& $field 'Severity' 'Medium'),
+                (& $field 'Flight' 'NVD123'), (& $field 'Route' 'EGLL-EHAM'), (& $field 'Aircraft' 'A20N G-NVDK'),
+                (& $field 'Reported by' 'NAVDECK test'), (& $field 'Opened' $now), (& $field 'Closed' $now),
+                (& $field 'Phase of flight' 'Initial climb'), (& $field 'Altitude (ft)' '1200'), (& $field 'Effect on the flight' 'None'),
+                (& $field 'Outcome' 'Test only - no action needed' $false), (& $field 'Closed by' 'NAVDECK test')
+              )
+              footer = @{ text = 'NAVDECK EFB | Safety report closed (test)' }
+            })
+          } | ConvertTo-Json -Depth 6
+          try {
+            $r = Invoke-WebRequest -Uri ($hook + '?wait=true') -Method Post -ContentType 'application/json' -Body $payload -UseBasicParsing
+            Write-Host "Discord answered HTTP $($r.StatusCode): test safety report posted."
+          } catch {
+            Write-Host "::error::Discord did not accept the test (HTTP $($_.Exception.Response.StatusCode.value__))."
+            exit 1
+          }
