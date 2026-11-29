@@ -66,6 +66,19 @@ async function sign(page) {
     await page.waitForSelector('#rail a');
     await page.waitForTimeout(400);
     check(await page.locator('.modal h3:has-text("Welcome")').count() === 0, 'the name is only asked for once');
+    // a pilot who already had a name from an older version is asked once to confirm it, with the name filled in
+    const older = await browser.newPage();
+    await post('/api/patch', { doc: 'settings', ops: [{ op: 'set', path: ['picConfirmed'], value: false }] });
+    await older.goto(BASE);
+    await older.waitForSelector('.modal h3:has-text("Welcome to NAVDECK EFB")');
+    check(await older.inputValue('.modal input') === 'Lewis Roper' && /confirm your name/.test(await older.locator('.modal').innerText()), 'an existing name is confirmed once after updating');
+    await older.click('.modal-foot .btn.primary');
+    await older.waitForTimeout(300);
+    check((await (await fetch(BASE + '/api/state')).json()).settings.picConfirmed === true, 'confirmation remembered');
+    await older.close();
+    await page.reload();
+    await page.waitForSelector('#rail a');
+    await page.waitForTimeout(300);
     await shot('01-start');
     check(await page.locator('text=Start a flight').count() === 1, 'start screen shown');
     check(await page.locator('#rail .brand img[src="img/logo.svg"]').count() === 1, 'logo shown in the app');
