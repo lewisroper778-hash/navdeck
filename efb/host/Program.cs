@@ -41,6 +41,8 @@ internal static class Program
         poller.Start();
         using var outbox = new ReportOutbox(store);
         server.Outbox = outbox;
+        server.Engine = engine;
+        engine.FaultSink = fault => J.Bool(store.Settings["sendReports"], true) && J.Bool(store.Settings["sendFaults"], true) && outbox.EnqueueFault(fault);
         var hidden = args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
         var form = new MainForm(store, server, hidden);
         outbox.PdfRenderer = form.RenderPdfAsync;
@@ -73,6 +75,7 @@ internal sealed class SimPoller : IDisposable
         using var link = new FsuipcLink();
         var token = _cts.Token;
         var wasOpen = false;
+        var lastFaultRead = DateTime.MinValue;
         while (!token.IsCancellationRequested)
         {
             try
@@ -94,6 +97,13 @@ internal sealed class SimPoller : IDisposable
 
                 if (link.Read() is not { } sample) continue;
                 _engine.Feed(sample, DateTime.UtcNow, link.SimUtc, link.AircraftTitle);
+
+                // Aircraft warning lights every 2 seconds.
+                if ((DateTime.UtcNow - lastFaultRead).TotalSeconds >= 2)
+                {
+                    lastFaultRead = DateTime.UtcNow;
+                    if (link.ReadFaults() is { } reading) _engine.FaultsUpdate(reading, DateTime.UtcNow, link.SimUtc, link.AircraftTitle);
+                }
 
                 // Faster sampling near the ground so the touchdown point is precise.
                 var nearGround = !sample.OnGround && double.IsFinite(sample.AglFt) && sample.AglFt < 400;

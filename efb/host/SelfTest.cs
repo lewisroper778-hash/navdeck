@@ -269,7 +269,7 @@ internal static class SelfTest
                 Check(!noWebhook.Available && !noWebhook.Enqueue(probe), "an app built without the Discord link does not queue reports");
                 foreach (var f in Directory.EnumerateFiles(Path.Combine(dataDir, "outbox"), "*.json")) File.Delete(f);
 
-                using var outbox = new ReportOutbox(store, $"http://localhost:{port}/api/webhooks/123/token", safetyWebhookUrl: $"http://localhost:{port}/api/webhooks/456/safety")
+                using var outbox = new ReportOutbox(store, $"http://localhost:{port}/api/webhooks/123/token", safetyWebhookUrl: $"http://localhost:{port}/api/webhooks/456/safety", faultsWebhookUrl: $"http://localhost:{port}/api/webhooks/789/faults")
                 {
                     PdfRenderer = _ => Task.FromResult(Encoding.ASCII.GetBytes("%PDF-1.7 selftest journey log")),
                 };
@@ -317,8 +317,45 @@ internal static class SelfTest
                 string journeyPath;
                 lock (bodies) journeyPath = bodies.FirstOrDefault(b => b.Contains("Journey log")) ?? "";
                 Check(journeyPath.StartsWith("/api/webhooks/123/token"), "journey logs go to the journey log channel");
+                // aircraft faults: detection rules, then the post to the faults channel
+                {
+                    Check(FaultProfiles.For("Fenix A320 CFM - Fenix House", "").Name == "Fenix A320 family"
+                          && FaultProfiles.For("PMDG 737-800 British Airways", "").Name == "PMDG 737"
+                          && FaultProfiles.For("Airbus A320 Neo Asobo", "SimObjects\\Airplanes\\Asobo_A320_NEO").Name == "Simulator default",
+                          "fault profile chosen from the loaded aircraft");
+                    var fenix = FaultProfiles.For("Fenix A320", "");
+                    FaultReading R(bool mc, bool fire = false, int engFail = 0) => new(fenix,
+                        new Dictionary<string, bool> { ["I_MIP_MASTER_CAUTION_CAPT"] = mc, ["I_OH_FIRE_ENG1_BUTTON"] = fire }, false, false, engFail);
+                    var mon = new FaultMonitor();
+                    var t0 = new DateTime(2026, 11, 29, 21, 0, 0, DateTimeKind.Utc);
+                    var first = mon.Update(R(true), "f1", airborne: true, engineRunning: true, t0);
+                    var second = mon.Update(R(true), "f1", true, true, t0.AddSeconds(2));
+                    var third = mon.Update(R(true), "f1", true, true, t0.AddSeconds(4));
+                    Check(first.Count == 0 && second.Count == 1 && second[0].Label == "Master caution" && third.Count == 0, "a master caution is reported once it stays on, and only once");
+                    mon.Update(R(false), "f1", true, true, t0.AddSeconds(6));
+                    mon.Update(R(true), "f1", true, true, t0.AddSeconds(8));
+                    Check(mon.Update(R(true), "f1", true, true, t0.AddSeconds(10)).Count == 0, "the same fault is not reported again within 10 minutes");
+                    var ground = new FaultMonitor();
+                    ground.Update(R(true, fire: true), "f2", airborne: false, engineRunning: true, t0);
+                    var onGround = ground.Update(R(true, fire: true), "f2", false, true, t0.AddSeconds(2));
+                    Check(onGround.Count == 1 && onGround[0].Label == "Engine 1 fire", "on the ground only fires are reported, not cautions");
+                    var sim = new FaultMonitor();
+                    sim.Update(R(false, engFail: 2), "f3", true, true, t0);
+                    Check(sim.Update(R(false, engFail: 2), "f3", true, true, t0.AddSeconds(2)).Any(d => d.Label == "Engine 2 failure"), "a simulator engine failure is reported");
+
+                    JsonObject fault;
+                    lock (store.Gate) fault = store.AddFault(new JsonObject { ["key"] = "mc", ["label"] = "Master caution", ["level"] = "caution", ["source"] = "auto", ["profile"] = "Fenix A320 family", ["phase"] = "In flight", ["altFt"] = 35000.0 }, clock);
+                    Check(outbox.EnqueueFault(fault) && outbox.SendDueAsync(ignoreSchedule: true).GetAwaiter().GetResult() == 1, "aircraft fault posted to Discord");
+                    lock (bodies) last = bodies.Count > 0 ? bodies[^1] : "";
+                    Check(last.StartsWith("/api/webhooks/789/faults") && last.Contains("Aircraft fault: Master caution") && last.Contains("35,000 ft"), "faults go to their own Discord channel with the flight details");
+                    bool faultPosted;
+                    lock (store.Gate) faultPosted = (store.Flight["faults"] as JsonArray)?.OfType<JsonObject>().Any(x => J.Time(x["discord"]) is not null) == true;
+                    Check(faultPosted, "fault marked as posted");
+                }
                 using (var oneChannel = new ReportOutbox(store, $"http://localhost:{port}/api/webhooks/123/token", useBuiltIn: false))
                     Check(oneChannel.SafetyAvailable && !oneChannel.SafetySeparate, "without a safety webhook, safety reports use the journey log channel");
+                using (var twoChannels = new ReportOutbox(store, $"http://localhost:{port}/api/webhooks/123/token", useBuiltIn: false, safetyWebhookUrl: $"http://localhost:{port}/api/webhooks/456/safety"))
+                    Check(twoChannels.FaultsAvailable && !twoChannels.FaultsSeparate, "without a faults webhook, faults use the safety reports channel");
                 bool srPosted;
                 lock (store.Gate) srPosted = J.Time(store.Safety["reports"]?[srId]?["discord"]) is not null;
                 Check(srPosted, "report marked as posted");

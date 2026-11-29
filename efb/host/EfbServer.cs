@@ -15,7 +15,7 @@ namespace NavdeckEfb;
 // load the same pages from it and stay in step through /api/events.
 internal sealed class EfbServer : IAsyncDisposable
 {
-    public const string Version = "1.6.0";
+    public const string Version = "1.7.0";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     private readonly Store _store;
     private readonly FlightEngine _engine;
@@ -27,6 +27,7 @@ internal sealed class EfbServer : IAsyncDisposable
     public int Port { get; private set; }
     public Func<string, Task<byte[]>>? PdfRenderer { get; set; }
     public ReportOutbox? Outbox { get; set; }
+    public FlightEngine? Engine { get; set; }
 
     public EfbServer(Store store, FlightEngine engine)
     {
@@ -200,6 +201,47 @@ internal sealed class EfbServer : IAsyncDisposable
             }
             if (error is null) await Json(ctx, new JsonObject { ["ok"] = true, ["sending"] = sending });
             else await Json(ctx, new JsonObject { ["error"] = error }, 400);
+        });
+
+        // A fault the pilot reports by hand (any ECAM / EICAS message, including from add-ons the EFB cannot read).
+        app.MapPost("/api/fault", async ctx =>
+        {
+            var body = await Body(ctx);
+            var message = J.Str(body?["message"]).Trim();
+            if (message.Length == 0)
+            {
+                await Json(ctx, new JsonObject { ["error"] = "Enter the ECAM / EICAS message or describe the fault." }, 400);
+                return;
+            }
+            JsonObject fault;
+            lock (_store.Gate)
+            {
+                if (_store.Flight["closed"] is not null)
+                {
+                    fault = new JsonObject();
+                }
+                else fault = _store.AddFault(new JsonObject
+                {
+                    ["key"] = "pilot",
+                    ["label"] = "Pilot report",
+                    ["level"] = "fault",
+                    ["source"] = "pilot",
+                    ["message"] = message.Length > 300 ? message[..300] : message,
+                    ["system"] = J.Str(body?["system"]).Trim(),
+                    ["remarks"] = J.Str(body?["remarks"]).Trim(),
+                    ["aircraft"] = J.Str(_store.Flight["type"]),
+                    ["phase"] = Engine?.PhaseName() ?? "",
+                    ["altFt"] = J.Num(body?["altFt"]),
+                }, DateTime.UtcNow);
+            }
+            if (fault["id"] is null)
+            {
+                await Json(ctx, new JsonObject { ["error"] = "The flight is already closed." }, 400);
+                return;
+            }
+            var sending = Outbox is not null && J.Bool(_store.Settings["sendReports"], true) && J.Bool(_store.Settings["sendFaults"], true) && Outbox.EnqueueFault(fault);
+            _store.MarkFault(J.Str(fault["id"]), sending ? "sending" : "off");
+            await Json(ctx, new JsonObject { ["ok"] = true, ["sending"] = sending });
         });
 
         app.MapPost("/api/safety/open", async ctx =>

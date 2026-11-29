@@ -77,6 +77,7 @@ internal sealed class Store : IDisposable
         ["fuel"] = new JsonObject(),
         ["navlog"] = new JsonArray(),
         ["goArounds"] = new JsonArray(),
+        ["faults"] = new JsonArray(),
         ["fuelChecks"] = new JsonArray(),
         ["crew"] = new JsonArray(),
         ["safety"] = new JsonArray(),
@@ -143,6 +144,32 @@ internal sealed class Store : IDisposable
         if (J.Str(pic["name"]) == name) return false;
         pic["name"] = name;
         return true;
+    }
+
+    // Adds an aircraft fault (automatic or reported by the pilot) to the current flight. Call inside lock (Gate).
+    public JsonObject AddFault(JsonObject fault, DateTime now)
+    {
+        if (Flight["faults"] is not JsonArray list) Flight["faults"] = list = new JsonArray();
+        fault["id"] = Guid.NewGuid().ToString("N")[..10];
+        fault["time"] = J.Iso(now);
+        fault["flightId"] = J.Str(Flight["id"]);
+        fault["flightNo"] = J.Str(Flight["flightNo"]) is { Length: > 0 } n ? n : J.Str(Flight["callsign"]);
+        fault["route"] = $"{J.Str(Flight["dep"])}-{J.Str(Flight["arr"])}";
+        fault["type"] = string.Join(" ", new[] { J.Str(Flight["type"]), J.Str(Flight["reg"]) }.Where(x => x.Length > 0));
+        fault["pilot"] = J.Str(Settings["picName"]);
+        list.Add(fault);
+        Touch("flight");
+        return (JsonObject)fault.DeepClone();
+    }
+
+    public void MarkFault(string id, string state)
+    {
+        lock (Gate)
+        {
+            if (Flight["faults"] is not JsonArray list) return;
+            foreach (var x in list.OfType<JsonObject>())
+                if (J.Str(x["id"]) == id) { x["discord"] = state; Touch("flight"); }
+        }
     }
 
     public void ReplaceFlight(JsonObject flight)

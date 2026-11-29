@@ -68,7 +68,7 @@ export const DEFAULT_SETTINGS = {
   hardLandingFpm: 600, minLandingFuelKg: 1500,
   simbriefUser: '', picName: '', fuelCheckOn: true, fuelCheckMin: 30, hideTocTod: false, autoMessages: true,
   tabs: null, profiles: [], activeProfile: '', gsx: { host: '127.0.0.1', port: 8380, path: '/' },
-  vatsimCid: '', vatsimFriends: [], sendReports: true,
+  vatsimCid: '', vatsimFriends: [], sendReports: true, sendFaults: true,
   currency: 'EUR', fuelPrice: 0.95, fuelDensity: 0.8, customDelays: [], company: '', companyEmail: '',
 };
 function normalize() {
@@ -221,7 +221,7 @@ export function blankFlight() {
     times: { std: null, sta: null, out: null, off: null, on: null, in: null, tsat: null, ctot: null, planBlockMin: null, planAirMin: null },
     fuel: { out: null, off: null, on: null, in: null, planRamp: null, planTakeoff: null, planLanding: null, planTaxi: null, planTrip: null, planAltn: null, planReserve: null, uplift: null },
     navlog: [], fuelChecks: [], lastFuelCheck: null,
-    landing: null, goArounds: [], diversion: null,
+    landing: null, goArounds: [], faults: [], diversion: null,
     occ: { messages: {}, turnaround: {}, delays: [] },
     load: null, gsx: { receipts: [] },
     crew: [], safety: [], movement: [],

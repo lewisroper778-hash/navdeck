@@ -88,7 +88,7 @@ function sampleVatsim() {
 // ---------------------------------------------------------------- scripted flight (what the Windows host does from FSUIPC data)
 function simStep(action) {
   const f = state.flight, iso = new Date().toISOString();
-  const tele = extra => { sim = { connected: true, hasPosition: true, stage: 0, lat: 51.47, lon: -0.46, altFt: 80, gsKt: 0, vsFpm: 0, fobKg: 7600, onGround: true, simUtc: iso, aircraft: 'Airbus A320neo', ...sim, ...extra, connected: true }; send({ t: 'sim', d: sim }); };
+  const tele = extra => { sim = { connected: true, hasPosition: true, stage: 0, lat: 51.47, lon: -0.46, altFt: 80, gsKt: 0, vsFpm: 0, fobKg: 7600, onGround: true, simUtc: iso, aircraft: 'Airbus A320neo', faultProfile: 'Fenix A320 family', ...sim, ...extra, connected: true }; send({ t: 'sim', d: sim }); };
   if (action === 'connect') tele({});
   else if (action === 'refuel') { f.fuel.uplift = 3100; f.gsx.receipts.push({ id: 'auto-fuel', time: iso, type: 'Fuel', text: '3,100 kg Jet A-1 uplift', amount: 2945, currency: 'EUR', auto: true }); notify('Receipt saved', 'Fuel uplift 3,100 kg'); pushDoc('flight'); }
   else if (action === 'out') { f.times.out = iso; f.fuel.out = 7580; tele({ stage: 1, gsKt: 14, fobKg: 7580 }); notify('Off blocks', 'Recorded automatically', 'good'); pushDoc('flight'); }
@@ -106,6 +106,12 @@ function simStep(action) {
     }
   } else if (action === 'fuelcheck') { f.fuelChecks.push({ time: iso, fob: sim.fobKg, plan: sim.fobKg + 120, auto: true }); f.lastFuelCheck = iso; notify('Fuel check', 'Recorded automatically'); pushDoc('flight'); }
   else if (action === 'touchandgo') { f.goArounds.push({ time: iso, raFt: 0, kind: 'touch-and-go', reason: '', remark: '' }); notify('Touch-and-go', 'The flight continues', 'warn'); pushDoc('flight'); }
+  else if (action === 'mastercaution') {   // as the host does when the aircraft's master caution stays on in flight
+    const x = { id: Math.random().toString(36).slice(2, 12), time: iso, key: 'mc', label: 'Master caution', level: 'caution', source: 'auto', profile: 'Fenix A320 family', phase: 'In flight', altFt: 25000, discord: 'sending' };
+    (f.faults = f.faults || []).push(x); state.posted = [...(state.posted || []), 'fault:' + x.label];
+    notify('Master caution', 'Reported to the NAVDECK faults channel. Add the ECAM/EICAS message under Flight > Aircraft faults.', 'warn'); pushDoc('flight');
+    setTimeout(() => { x.discord = new Date().toISOString(); pushDoc('flight'); }, 300);
+  }
   else if (action === 'goaround') { f.goArounds.push({ time: iso, raFt: 410, reason: '', remark: '' }); notify('Go-around detected', 'A reason is required before closing', 'warn'); pushDoc('flight'); }
   else if (action === 'on') {
     f.times.on = iso; f.fuel.on = 5290;
@@ -158,6 +164,17 @@ http.createServer(async (req, res) => {
       sim = { ...sim, stage: 2, onGround: false }; send({ t: 'sim', d: sim });
       notify('Landing removed', 'The flight continues; the next landing will be recorded.', 'good'); pushDoc('flight');
       return json(res, 200, { ok: true });
+    }
+    if (p === '/api/fault' && req.method === 'POST') {
+      const b = JSON.parse(await readBody(req));
+      if (!(b.message || '').trim()) return json(res, 400, { error: 'Enter the ECAM / EICAS message or describe the fault.' });
+      if (state.flight.closed) return json(res, 400, { error: 'The flight is already closed.' });
+      const x = { id: Math.random().toString(36).slice(2, 12), time: new Date().toISOString(), key: 'pilot', label: 'Pilot report', level: 'fault', source: 'pilot',
+        message: b.message.trim(), system: b.system || '', remarks: b.remarks || '', phase: 'In flight', altFt: b.altFt ?? null, discord: 'sending' };
+      (state.flight.faults = state.flight.faults || []).push(x); state.posted = [...(state.posted || []), 'fault:' + x.message];
+      pushDoc('flight');
+      setTimeout(() => { x.discord = new Date().toISOString(); pushDoc('flight'); }, 300);
+      return json(res, 200, { ok: true, sending: true });
     }
     if (p === '/api/safety/open' && req.method === 'POST') {
       const b = JSON.parse(await readBody(req));
