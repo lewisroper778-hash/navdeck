@@ -60,8 +60,50 @@ internal sealed class FsuipcLink : IDisposable
     private readonly Offset<short> _dayOfYear = new(Group, 0x023E);
     private readonly Offset<short> _year = new(Group, 0x0240);
 
+    // Fault monitoring, read every couple of seconds (see FaultMonitor).
+    private const string FaultGroup = "navdeck-faults";
+    private readonly Offset<byte> _stallWarning = new(FaultGroup, 0x036C);
+    private readonly Offset<byte> _overspeed = new(FaultGroup, 0x036D);
+    private readonly Offset<byte> _engineFailed = new(FaultGroup, 0x0B6B);     // one bit per engine
+    private readonly Offset<string> _aircraftPath = new(FaultGroup, 0x3C00, 256);
+    private DateTime _lvarsPausedUntil = DateTime.MinValue;
+
     public bool IsOpen => FSUIPCConnection.IsOpen;
     public string AircraftTitle { get; private set; } = "";
+
+    // Reads the warning lights of the loaded aircraft. Add-on lights are local variables (L:vars), read through
+    // FSUIPC7's WASM module; when that is not installed, only the simulator's own fault indications are used.
+    public FaultReading? ReadFaults()
+    {
+        try
+        {
+            FSUIPCConnection.Process(FaultGroup);
+            var profile = FaultProfiles.For(AircraftTitle, (_aircraftPath.Value ?? "").Trim('\0', ' '));
+            var lights = new Dictionary<string, bool>();
+            if (DateTime.UtcNow >= _lvarsPausedUntil)
+            {
+                var failures = 0;
+                var names = profile.Signals.SelectMany(x => x.LVars).Distinct().ToList();
+                foreach (var name in names)
+                {
+                    try
+                    {
+                        lights[name] = Math.Abs(FSUIPCConnection.ReadLVar("L:" + name)) > 0.5;
+                    }
+                    catch (Exception)
+                    {
+                        failures++;
+                    }
+                }
+                if (names.Count > 0 && failures == names.Count) _lvarsPausedUntil = DateTime.UtcNow.AddMinutes(1);   // no WASM module: try again later
+            }
+            return new FaultReading(profile, lights, _stallWarning.Value != 0, _overspeed.Value != 0, _engineFailed.Value & 0x0F);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
     public DateTime? SimUtc { get; private set; }
 
     private DateTime? ReadSimClock()

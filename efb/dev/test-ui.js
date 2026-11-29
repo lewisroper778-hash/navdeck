@@ -172,6 +172,19 @@ async function sign(page) {
     await page.waitForTimeout(200);
     check(await page.locator('tr.next td:nth-child(7) .good, tr.next td:nth-child(7) .bad').count() === 1, 'FOB typed on the keypad updates the comparison live');
 
+    // aircraft faults: one detected automatically, one reported by the pilot, both posted to the faults channel
+    await sim('mastercaution');
+    await tab('flight');
+    await page.waitForSelector('td:has-text("Master caution")');
+    await page.click('button:has-text("Add message")');
+    await page.fill('.modal input.mono', 'HYD G RSVR LO LVL');
+    await page.locator('.modal select').selectOption('Hydraulics');
+    await page.click('.modal-foot .btn.primary');
+    await page.waitForSelector('td:has-text("HYD G RSVR LO LVL")');
+    await page.waitForTimeout(500);
+    const faultsNow = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.flight.faults.map(x => `${x.label}|${x.message || ''}|${x.system || ''}|${typeof x.discord === 'string' && x.discord.includes('T') ? 'posted' : x.discord}`)));
+    check(faultsNow.length === 2 && faultsNow[0] === 'Master caution|||posted' && faultsNow[1] === 'Pilot report|HYD G RSVR LO LVL|Hydraulics|posted', 'faults detected and reported by hand are both posted: ' + JSON.stringify(faultsNow));
+    await shot('23-faults');
     await sim('goaround');
     await sim('touchandgo');
     for (let i = 0; i < 6; i++) await sim('fix');
@@ -388,6 +401,7 @@ async function sign(page) {
     check(/Unstable approach/.test(text), 'journey log includes the go-around reason');
     check(/British Airways BA \/ BAW/.test(text), 'journey log names the airline from the flight');
     check(/SR-\d{4}-0001/.test(text), 'journey log lists the flight\'s safety reports');
+    check(/HYD G RSVR LO LVL/.test(text) && /Master caution/.test(text), 'journey log lists the aircraft faults');
     check(await report.locator('.band img.airline').count() === 1, 'journey log carries the airline logo from the profile');
     const guess = await report.evaluate(() => import('/js/airlines.js').then(m => [m.airlineOf({ flightNo: 'EZY45TK' })?.name, m.airlineOf({ callsign: 'U22041' })?.name, m.airlineOf({ flightNo: 'FR1234' })?.name, m.airlineOf({ flightNo: 'XYZ1' })]));
     check(guess[0] === 'easyJet' && guess[1] === 'easyJet' && guess[2] === 'Ryanair' && guess[3] === null, 'airline recognised from ICAO or IATA flight numbers: ' + JSON.stringify(guess));

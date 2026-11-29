@@ -11,6 +11,13 @@ internal sealed class FlightEngine
     private readonly Task<RunwayDb> _db;
     private readonly FlightTracker _tracker = new();
     private readonly GoAroundDetector _goAround = new();
+    private readonly FaultMonitor _faults = new();
+    private Sample? _lastSample;
+    private DateTime? _engineOnSince;
+
+    // Receives each aircraft fault to post to Discord (set by Program to the report outbox).
+    public Func<JsonObject, bool>? FaultSink { get; set; }
+    public string FaultProfile => _faults.ProfileName;
 
     private string _flightId = "";
     private bool _resumeChecked;
@@ -42,6 +49,8 @@ internal sealed class FlightEngine
     // realUtc is passed in so the self-test can run a whole flight in a moment.
     public void Feed(Sample s, DateTime realUtc, DateTime? simUtc, string aircraft)
     {
+        _lastSample = s;
+        if (s.Engine1On) _engineOnSince ??= realUtc; else _engineOnSince = null;
         lock (_store.Gate)
         {
             var f = _store.Flight;
@@ -175,6 +184,7 @@ internal sealed class FlightEngine
                     ["simUtc"] = simUtc is { } st ? J.Iso(st) : null,
                     ["aircraft"] = aircraft,
                     ["nextDistNm"] = _nextDistNm is { } nd ? Math.Round(nd, 1) : null,
+                    ["faultProfile"] = _faults.ProfileName,
                 };
                 _store.Broadcast(new JsonObject { ["t"] = "sim", ["d"] = _telemetry.DeepClone() });
             }
@@ -267,6 +277,50 @@ internal sealed class FlightEngine
     {
         if (value is { } v && J.Num(obj[key]) is null) obj[key] = v;
     }
+
+    // ---------------------------------------------------------------- aircraft faults
+
+    // Called every couple of seconds with the aircraft's warning lights. New faults are added to the flight,
+    // shown in the EFB and posted to the faults Discord channel.
+    public void FaultsUpdate(FaultReading reading, DateTime realUtc, DateTime? simUtc, string aircraft)
+    {
+        lock (_store.Gate)
+        {
+            var f = _store.Flight;
+            if (f["closed"] is not null) return;
+            var now = Clock(realUtc, simUtc);
+            var airborne = _tracker.Stage == Stage.Airborne;
+            // engines settled: a minute after start, so start-up cautions are not reported
+            var running = _engineOnSince is { } on && realUtc - on > TimeSpan.FromSeconds(60);
+            var fresh = _faults.Update(reading, J.Str(f["id"]), airborne, running, now);
+            if (fresh.Count == 0) return;
+            foreach (var d in fresh)
+            {
+                var item = _store.AddFault(new JsonObject
+                {
+                    ["key"] = d.Key,
+                    ["label"] = d.Label,
+                    ["level"] = d.Level.ToString().ToLowerInvariant(),
+                    ["source"] = "auto",
+                    ["profile"] = reading.Profile.Name,
+                    ["aircraft"] = aircraft,
+                    ["phase"] = PhaseName(),
+                    ["altFt"] = _lastSample is { } s ? Math.Round(s.AltFt / 10) * 10 : null,
+                }, now);
+                var hint = d.Key is "mc" or "mw" ? " Add the ECAM/EICAS message under Flight > Aircraft faults." : "";
+                _store.Notify(d.Label, $"Reported to the NAVDECK faults channel.{hint}", d.Level == FaultLevel.Caution ? "warn" : "bad");
+                _store.MarkFault(J.Str(item["id"]), FaultSink?.Invoke(item) == true ? "sending" : "off");
+            }
+        }
+    }
+
+    public string PhaseName() => _tracker.Stage switch
+    {
+        Stage.Airborne => "In flight",
+        Stage.TaxiIn => "Taxi in",
+        Stage.TaxiOut => "Taxi out",
+        _ => "On the ground",
+    };
 
     // ---------------------------------------------------------------- airborne: fixes, go-arounds, fuel checks
 

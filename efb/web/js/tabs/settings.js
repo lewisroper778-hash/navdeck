@@ -121,6 +121,12 @@ function topics() {
         toggle(['sendReports'], st.sendReports !== false, 'Post journey logs to the NAVDECK Discord')),
       row('Waiting to be sent', 'Logs are kept and retried automatically when the PC is offline.', h('span', { class: 'mono' }, String(S.info.outbox ?? 0))),
     ] },
+    { id: 'faults', label: 'Aircraft faults', rows: [
+      row('Post aircraft faults to the NAVDECK Discord', 'Faults that come up on the aircraft are posted to the faults channel automatically, and so are faults you report by hand from the Flight page.',
+        toggle(['sendFaults'], st.sendFaults !== false, 'Post aircraft faults to the NAVDECK Discord')),
+      row('Monitoring', 'Warning lights of Fenix, PMDG 737, FlyByWire A32NX and Aerosoft CRJ are read through FSUIPC7 (install its WASM module), plus the simulator\'s own master warning and caution, engine failures, stall and overspeed. For other add-ons (for example FSLabs), report ECAM / EICAS messages with Report a fault.',
+        h('span', { class: 'tag accent' }, S.sim.connected ? (S.sim.faultProfile || 'Starting…') : 'Simulator not connected')),
+    ] },
     { id: 'safety', label: 'Safety reports', rows: [
       row('Hard landing limit (fpm)', 'A landing at or above this rate needs a hard landing safety report before the flight can be closed.', text(['hardLandingFpm'], st.hardLandingFpm, '600', 'number')),
       row('Minimum fuel at landing (kg)', 'For airliners (3 times this or more on board at off-blocks), landing with less needs a fuel event safety report before the flight can be closed. Light aircraft such as general aviation only need one when they land below the SimBrief planned final reserve. Always in kg.', text(['minLandingFuelKg'], st.minLandingFuelKg, '1500', 'number')),

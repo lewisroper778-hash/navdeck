@@ -87,8 +87,11 @@ function build() {
   const linked = Object.values(S.safety?.reports || {}).filter(r => r.flight?.id === f.id);
   const safetyRows = [...f.safety.map(r => [fmtT(r.time) + 'z', r.category, r.text]),
     ...linked.map(r => [r.number, `${r.typeName}${r.severity ? ' (' + r.severity + ')' : ''}`, `${r.status === 'closed' ? 'Closed' : 'Open'}. ${r.title || r.narrative || ''}`])];
+  if ((f.faults || []).length) crewAndSafety.push(section('Aircraft faults', tbl(['Time', 'Fault', 'Phase'], f.faults.map(x => h('tr', null,
+    td(fmtT(x.time) + 'z'), td((x.message || x.label) + (x.source === 'pilot' ? ' (pilot report)' : '') + (x.system ? ', ' + x.system : '')), td([x.phase, x.altFt != null ? Math.round(x.altFt) + ' ft' : ''].filter(Boolean).join(', ')))))));
   if (safetyRows.length) crewAndSafety.push(section('Safety reports', tbl(['Ref', 'Type', 'Report'], safetyRows.map(c => h('tr', null, td(c[0]), td(c[1]), td(c[2]))))));
-  if (crewAndSafety.length) body.append(crewAndSafety.length === 2 ? h('div', { class: 'cols' }, crewAndSafety) : crewAndSafety[0]);
+  for (let i = 0; i < crewAndSafety.length; i += 2)   // two sections side by side per row
+    body.append(crewAndSafety[i + 1] ? h('div', { class: 'cols' }, crewAndSafety.slice(i, i + 2)) : crewAndSafety[i]);
   if (f.movement.length) body.append(section('Movement messages', h('div', { class: 'cols' }, f.movement.map(m => h('pre', null, m.text)))));
 
   // signature

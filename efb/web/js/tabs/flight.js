@@ -90,6 +90,52 @@ function safetyCard() {
       : !tips.length && h('div', { class: 'empty' }, 'No safety reports for this flight.'));
 }
 
+// Aircraft faults: detected automatically from the aircraft's warning lights, or reported by the pilot.
+// Each one is posted to the NAVDECK faults Discord channel.
+const FAULT_SYSTEMS = ['Engines', 'APU', 'Electrical', 'Hydraulics', 'Flight controls', 'Landing gear and brakes', 'Fuel', 'Air and pressurisation', 'Ice and rain', 'Navigation', 'Autoflight', 'Fire protection', 'Doors', 'Cabin', 'Other'];
+
+async function reportFault(prefill = '') {
+  const message = h('input', { class: 'input mono', type: 'text', maxlength: 300, value: prefill, placeholder: 'ECAM / EICAS message, for example HYD G RSVR LO LVL', autocapitalize: 'characters' });
+  const system = h('select', { class: 'input' }, h('option', { value: '' }, 'Choose the system…'), FAULT_SYSTEMS.map(x => h('option', null, x)));
+  const remarks = h('input', { class: 'input', type: 'text', placeholder: 'What you did, effect on the flight (optional)' });
+  const ok = await modal({
+    title: 'Report a fault',
+    body: h('div', { class: 'stack' },
+      h('p', { class: 'muted' }, 'Posted to the NAVDECK faults channel straight away, with the flight, aircraft, phase and altitude.'),
+      h('label', { class: 'field' }, h('span', null, 'ECAM / EICAS message or fault'), message),
+      h('label', { class: 'field' }, h('span', null, 'System'), system),
+      h('label', { class: 'field' }, h('span', null, 'Remarks'), remarks)),
+    buttons: [{ label: 'Cancel', value: false }, { label: 'Report fault', value: true, primary: true, validate: () => (message.value.trim() ? true : (message.focus(), false)) }],
+    onOpen: () => setTimeout(() => message.focus(), 50),
+  });
+  if (!ok) return;
+  try {
+    const res = await api('/api/fault', { method: 'POST', body: { message: message.value.trim(), system: system.value, remarks: remarks.value.trim(), altFt: S.sim.connected ? S.sim.altFt : null } });
+    toast(res.sending ? 'Posted to the NAVDECK faults channel.' : 'Saved with the flight. Posting faults is switched off or not available.', 'good', 'Fault reported');
+  } catch (err) {
+    toast(err.message, 'bad', 'Could not report the fault');
+  }
+}
+
+function faultsCard() {
+  const f = S.flight;
+  const list = [...(f.faults || [])].reverse();
+  const levelTag = x => h('span', { class: 'tag ' + (x.level === 'warning' ? 'bad' : x.level === 'caution' ? 'warn' : 'accent') }, x.source === 'pilot' ? 'Pilot report' : x.level === 'warning' ? 'Warning' : x.level === 'caution' ? 'Caution' : 'Fault');
+  const posted = x => (x.discord === 'sending' ? 'Posting…' : x.discord === 'failed' ? 'Not accepted by Discord' : x.discord === 'off' ? 'Not posted' : x.discord ? 'Posted' : '');
+  return h('div', { class: 'card c12' },
+    h('h3', null, 'Aircraft faults', h('span', { class: 'spacer' }), S.sim.connected && S.sim.faultProfile && h('span', { class: 'tag' }, 'Monitoring: ' + S.sim.faultProfile),
+      !f.closed && h('button', { class: 'btn small', onclick: () => reportFault() }, 'Report a fault')),
+    list.length ? h('table', { class: 'tbl' }, h('tbody', null, list.map(x => h('tr', null,
+      h('td', { class: 'mono', style: { width: '70px' } }, fmtT(x.time) + 'z'),
+      h('td', { style: { width: '120px' } }, levelTag(x)),
+      h('td', null, h('b', null, x.message || x.label), x.system ? h('small', { class: 'muted' }, '  ' + x.system) : null,
+        x.remarks ? h('div', { class: 'muted', style: { fontSize: '13px' } }, x.remarks) : null),
+      h('td', { class: 'muted', style: { whiteSpace: 'nowrap' } }, [x.phase, x.altFt != null ? Math.round(x.altFt).toLocaleString('en-GB') + ' ft' : ''].filter(Boolean).join(' · ')),
+      h('td', { class: 'muted', style: { whiteSpace: 'nowrap', textAlign: 'right' } }, posted(x),
+        !f.closed && (x.key === 'mc' || x.key === 'mw') && h('button', { class: 'btn small', style: { marginLeft: '8px' }, onclick: () => reportFault() }, 'Add message'))))))
+      : h('div', { class: 'empty' }, 'No faults on this flight. Faults the aircraft shows are reported to Discord automatically; use Report a fault for anything else.'));
+}
+
 function historyCard() {
   const open = async item => { window.open('report.html?id=' + encodeURIComponent(item.id), '_blank'); };
   const remove = async item => {
@@ -141,7 +187,7 @@ export default {
               h('div', null, h('span', null, 'Cruise'), h('b', null, f.cruiseFl || '--')))),
           phaseBar(),
           f.route && h('div', { class: 'muted mono', style: { marginTop: '10px', fontSize: '12px', wordBreak: 'break-word' } }, f.route)),
-        eventsCard(), nextCard(), crewCard(), safetyCard(), historyCard()));
+        eventsCard(), nextCard(), crewCard(), safetyCard(), faultsCard(), historyCard()));
   },
   live() {
     const bar = document.getElementById('phase-bar');
