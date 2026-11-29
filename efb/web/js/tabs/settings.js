@@ -123,7 +123,7 @@ function topics() {
     ] },
     { id: 'safety', label: 'Safety reports', rows: [
       row('Hard landing limit (fpm)', 'A landing at or above this rate needs a hard landing safety report before the flight can be closed.', text(['hardLandingFpm'], st.hardLandingFpm, '600', 'number')),
-      row('Minimum fuel at landing (kg)', 'Landing with less fuel than this needs a fuel event safety report before the flight can be closed. Always in kg.', text(['minLandingFuelKg'], st.minLandingFuelKg, '1500', 'number')),
+      row('Minimum fuel at landing (kg)', 'For airliners (3 times this or more on board at off-blocks), landing with less needs a fuel event safety report before the flight can be closed. Light aircraft such as general aviation only need one when they land below the SimBrief planned final reserve. Always in kg.', text(['minLandingFuelKg'], st.minLandingFuelKg, '1500', 'number')),
       row('Go-arounds', 'Every go-around or touch-and-go needs an unstable approach / go-around safety report before the flight can be closed.', h('span', { class: 'muted' }, 'Always required')),
     ] },
     { id: 'units', label: 'Units', rows: [

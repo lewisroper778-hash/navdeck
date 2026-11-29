@@ -224,6 +224,21 @@ internal static class SelfTest
                 List<Store.RequiredReport> need;
                 lock (store.Gate) need = store.RequiredSafety(hard);
                 Check(need.Select(n => n.Type).SequenceEqual(new[] { "hardlanding", "fuel" }), "hard landing (600 fpm) and landing below 1,500 kg need a report");
+                JsonObject Light(double outKg, double onKg, double? reserve) => new()
+                {
+                    ["id"] = "ga", ["goArounds"] = new JsonArray(), ["landing"] = new JsonObject { ["rate"] = 150 },
+                    ["fuel"] = new JsonObject { ["out"] = outKg, ["on"] = onKg, ["planReserve"] = reserve },
+                };
+                int gaNone, gaLow, atr, jet;
+                lock (store.Gate)
+                {
+                    gaNone = store.RequiredSafety(Light(180, 110, null)).Count;
+                    gaLow = store.RequiredSafety(Light(180, 35, 45)).Count(n => n.Type == "fuel");
+                    atr = store.RequiredSafety(Light(2600, 1100, 600)).Count;
+                    jet = store.RequiredSafety(Light(9000, 1400, 1100)).Count(n => n.Type == "fuel");
+                }
+                Check(gaNone == 0 && atr == 0, "light aircraft (general aviation) are not held to the 1,500 kg minimum");
+                Check(gaLow == 1 && jet == 1, "light aircraft below their planned final reserve, and airliners below 1,500 kg, still need a report");
             }
             Check(store.CloseFlight() is null, "closes once signed, the reason is entered and the safety report is closed");
             Check(store.History.Count == 1, "closed flight added to the logbook");

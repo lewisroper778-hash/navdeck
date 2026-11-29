@@ -351,8 +351,13 @@ async function sign(page) {
       m.requiredReports({ id: 'a', goArounds: [], landing: { rate: 640 }, fuel: { on: 3000 } }, {}, {}).map(r => r.type).join(','),
       m.requiredReports({ id: 'b', goArounds: [], landing: { rate: 300 }, fuel: { on: 1400 } }, {}, {}).map(r => r.type).join(','),
       m.requiredReports({ id: 'c', goArounds: [], landing: { rate: 300 }, fuel: { on: 1600 } }, {}, {}).length,
-      m.requiredReports({ id: 'd', goArounds: [], landing: { rate: 640 }, fuel: { on: 3000 } }, {}, { hardLandingFpm: 700 }).length]));
-    check(rules[0] === 'hardlanding' && rules[1] === 'fuel' && rules[2] === 0 && rules[3] === 0, 'hard landing (600 fpm) and landing below 1,500 kg need a report: ' + JSON.stringify(rules));
+      m.requiredReports({ id: 'd', goArounds: [], landing: { rate: 640 }, fuel: { on: 3000 } }, {}, { hardLandingFpm: 700 }).length,
+      m.requiredReports({ id: 'e', goArounds: [], landing: { rate: 200 }, fuel: { out: 180, on: 110 } }, {}, {}).length,
+      m.requiredReports({ id: 'f', goArounds: [], landing: { rate: 200 }, fuel: { out: 180, on: 35, planReserve: 45 } }, {}, {}).map(r => r.why).join(','),
+      m.requiredReports({ id: 'g', goArounds: [], landing: { rate: 200 }, fuel: { out: 2600, on: 1100, planReserve: 600 } }, {}, {}).length,
+      m.requiredReports({ id: 'h', goArounds: [], landing: { rate: 200 }, fuel: { out: 9000, on: 1400 } }, {}, {}).length]));
+    check(rules[0] === 'hardlanding' && rules[1] === 'fuel' && rules[2] === 0 && rules[3] === 0 && rules[7] === 1, 'hard landing (600 fpm) and an airliner landing below 1,500 kg need a report: ' + JSON.stringify(rules));
+    check(rules[4] === 0 && rules[6] === 0 && /planned final reserve of 45 kg/.test(rules[5]), 'light aircraft (general aviation) only need a fuel report below their planned final reserve: ' + JSON.stringify(rules.slice(4, 7)));
     const shortPage = await browser.newPage({ viewport: { width: 1180, height: 700 } });
     await shortPage.goto(BASE + '/#flight');
     await shortPage.waitForSelector('#rail .lbl');

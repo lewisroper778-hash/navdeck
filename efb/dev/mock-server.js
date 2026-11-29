@@ -195,7 +195,9 @@ http.createServer(async (req, res) => {
       const need = [];
       if ((f.goArounds || []).length) need.push(['unstable', 'Unstable approach / go-around']);
       if (f.landing && f.landing.rate >= (state.settings.hardLandingFpm || 600)) need.push(['hardlanding', 'Hard landing / tailstrike']);
-      if (f.fuel && f.fuel.on != null && f.fuel.on < (state.settings.minLandingFuelKg || 1500)) need.push(['fuel', 'Fuel event']);
+      const minFuel = state.settings.minLandingFuelKg || 1500, dep = f.fuel && (f.fuel.out ?? f.fuel.planRamp);
+      const fuelLimit = dep == null || dep >= minFuel * 3 ? minFuel : f.fuel.planReserve > 0 ? f.fuel.planReserve : null;
+      if (f.fuel && f.fuel.on != null && fuelLimit != null && f.fuel.on < fuelLimit) need.push(['fuel', 'Fuel event']);
       const missingSr = need.filter(([t]) => !mine.includes(t));
       if (missingSr.length) return json(res, 400, { error: 'Complete and close the required safety report first: ' + missingSr.map(x => x[1]).join('; ') + '.' });
       state.archive[f.id] = JSON.parse(JSON.stringify(f));

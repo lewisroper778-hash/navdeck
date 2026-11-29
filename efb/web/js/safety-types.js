@@ -102,7 +102,7 @@ export const SAFETY_TYPES = [
     id: 'fuel', name: 'Fuel event', short: 'FUEL', icon: 'M6 20V5a1 1 0 011-1h7a1 1 0 011 1v15M4 20h13M15 9h2l2 2v6a1 1 0 01-2 0v-3h-2',
     hint: 'Minimum or emergency fuel, low fuel on arrival, an imbalance or a suspected leak.',
     fields: [
-      { k: 'event', label: 'Event', kind: 'select', auto: (f, st) => (f.fuel?.on != null && f.fuel.on < minLandingFuelKg(st) ? 'Landed below minimum fuel' : ''), options: ['Landed below minimum fuel', 'Minimum fuel declared', 'MAYDAY fuel declared', 'Landed below final reserve', 'Fuel imbalance', 'Suspected fuel leak', 'Fuel below plan'], req: true },
+      { k: 'event', label: 'Event', kind: 'select', auto: (f, st) => (landedLow(f, st) ? 'Landed below minimum fuel' : ''), options: ['Landed below minimum fuel', 'Minimum fuel declared', 'MAYDAY fuel declared', 'Landed below final reserve', 'Fuel imbalance', 'Suspected fuel leak', 'Fuel below plan'], req: true },
       { k: 'fuelArr', label: 'Fuel at landing (kg)', kind: 'num', auto: f => (f.fuel?.on ?? f.fuel?.in) != null ? Math.round(f.fuel.on ?? f.fuel.in) : '' },
       { k: 'reserve', label: 'Final reserve (kg)', kind: 'num' },
       { k: 'cause', label: 'Main cause', kind: 'select', options: ['Holding / delays', 'Weather', 'Routing', 'Higher burn than planned', 'Planning error', 'Technical', 'Other'], req: true },
@@ -114,6 +114,19 @@ export const safetyType = id => SAFETY_TYPES.find(t => t.id === id);
 
 export const hardLandingFpm = st => (+st?.hardLandingFpm > 0 ? +st.hardLandingFpm : 600);
 export const minLandingFuelKg = st => (+st?.minLandingFuelKg > 0 ? +st.minLandingFuelKg : 1500);
+
+// Landing fuel below which a fuel event report is needed, or null when the rule does not apply.
+// Airliners (3 x the minimum or more at off-blocks) use the minimum from Settings; light aircraft only
+// need a report below the SimBrief planned final reserve. Same rule as Store.LowFuelLimit on the host.
+export function lowFuelLimit(f, st) {
+  const min = minLandingFuelKg(st);
+  const dep = f?.fuel?.out ?? f?.fuel?.planRamp;
+  const kg = n => Math.round(n).toLocaleString('en-GB');
+  if (dep == null || dep >= min * 3) return { kg: min, text: `the ${kg(min)} kg minimum` };
+  const res = f.fuel?.planReserve;
+  return res > 0 ? { kg: res, text: `the planned final reserve of ${kg(res)} kg` } : null;
+}
+const landedLow = (f, st) => { const l = lowFuelLimit(f, st); return f?.fuel?.on != null && l && f.fuel.on < l.kg ? l : null; };
 
 // Safety reports this flight must have, filed and closed, before it can be signed and closed:
 // any go-around or touch-and-go, a hard landing, or landing below the minimum fuel.
@@ -130,6 +143,7 @@ export function requiredReports(f, reports, st) {
   const ga = f.goArounds?.length || 0;
   if (ga) add('unstable', ga === 1 ? 'go-around detected' : `${ga} go-arounds detected`);
   if (f.landing?.rate >= hardLandingFpm(st)) add('hardlanding', `landing rate ${Math.round(f.landing.rate)} fpm`);
-  if (f.fuel?.on != null && f.fuel.on < minLandingFuelKg(st)) add('fuel', `landed with ${Math.round(f.fuel.on).toLocaleString('en-GB')} kg, below the ${minLandingFuelKg(st).toLocaleString('en-GB')} kg minimum`);
+  const low = landedLow(f, st);
+  if (low) add('fuel', `landed with ${Math.round(f.fuel.on).toLocaleString('en-GB')} kg, below ${low.text}`);
   return out;
 }
