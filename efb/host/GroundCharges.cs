@@ -37,6 +37,29 @@ internal static class GroundCharges
         ["navUnitRate"] = 60.0,       // en-route charge unit rate: per 100 km x sqrt(MTOW t / 50)
     };
 
+    // Size class of the aircraft, from its maximum take-off weight (or ICAO type when the plan has no weights).
+    // Flat and per-passenger service prices are multiplied by the class factor: a 747 pushback costs more than an ATR's.
+    public static readonly (string Name, double Factor, double CateringFactor)[] Classes =
+    {
+        ("turboprop / light", 0.5, 0.6),
+        ("regional jet", 0.75, 0.8),
+        ("narrow-body", 1.0, 1.0),
+        ("wide-body", 2.0, 2.2),
+        ("very large", 3.0, 2.6),
+    };
+
+    public static int SizeClass(JsonObject f)
+    {
+        var type = J.Str(f["type"]).ToUpperInvariant();
+        if (type.StartsWith("A38") || type.StartsWith("B74")) return 4;
+        if (MtowTonnes(f) is { } t) return t < 25 ? 0 : t < 52 ? 1 : t < 110 ? 2 : t < 400 ? 3 : 4;
+        if (type.StartsWith("AT") || type.StartsWith("DH8") || type.StartsWith("C") && !type.StartsWith("CRJ") || type.StartsWith("PC") || type.StartsWith("BE") || type.StartsWith("TBM")) return 0;
+        if (type.StartsWith("CRJ") || type.StartsWith("E1") || type.StartsWith("E2") || type.StartsWith("E7") || type.StartsWith("BCS1") || type.StartsWith("B46") || type.StartsWith("RJ")) return 1;
+        if (type.StartsWith("A30") || type == "A310" || type.StartsWith("A33") || type.StartsWith("A34") || type.StartsWith("A35")
+            || type.StartsWith("B76") || type.StartsWith("B77") || type.StartsWith("B78") || type.StartsWith("MD11")) return 3;
+        return 2;
+    }
+
     public static double Rate(JsonObject settings, string key) =>
         J.Num(settings["charges"]?[key]) is { } v && v >= 0 ? v : Defaults[key];
 
@@ -50,16 +73,17 @@ internal static class GroundCharges
     public static JsonObject? ServiceReceipt(string service, JsonObject f, JsonObject settings, DateTime now)
     {
         var pax = Passengers(f);
+        var size = Classes[SizeClass(f)];
         var (amount, text) = service switch
         {
-            "Pushback" => (Rate(settings, "pushback"), $"Pushback at {Airport(f, departure: true)}"),
-            "Boarding" => (pax * Rate(settings, "boardingPerPax"), $"{pax} passengers boarded at {Airport(f, departure: true)}"),
-            "Deboarding" => (pax * Rate(settings, "deboardingPerPax"), $"{pax} passengers deboarded at {Airport(f, departure: false)}"),
-            "Catering" => (pax * Rate(settings, "cateringPerPax"), $"Catering for {pax} passengers"),
-            "De-icing" => (Rate(settings, "deicing"), $"De-icing at {Airport(f, departure: true)}"),
+            "Pushback" => (Rate(settings, "pushback") * size.Factor, $"Pushback at {Airport(f, departure: true)}"),
+            "Boarding" => (pax * Rate(settings, "boardingPerPax") * size.Factor, $"{pax} passengers boarded at {Airport(f, departure: true)}"),
+            "Deboarding" => (pax * Rate(settings, "deboardingPerPax") * size.Factor, $"{pax} passengers deboarded at {Airport(f, departure: false)}"),
+            "Catering" => (pax * Rate(settings, "cateringPerPax") * size.CateringFactor, $"Catering for {pax} passengers"),
+            "De-icing" => (Rate(settings, "deicing") * size.Factor, $"De-icing at {Airport(f, departure: true)}"),
             _ => (0.0, service),
         };
-        return amount > 0 ? Receipt(service, text + " (GSX)", amount, settings, now) : null;
+        return amount > 0 ? Receipt(service, $"{text} (GSX, {size.Name})", amount, settings, now) : null;
     }
 
     // Airport and navigation charges for the whole flight.
@@ -73,7 +97,7 @@ internal static class GroundCharges
         if (mtow is { } t)
         {
             list.Add(Receipt("Landing fee", $"{arr}, {t:N1} t MTOW", Math.Round(t * Rate(settings, "landingPerTonne"), 2), settings, now));
-            list.Add(Receipt("Ground handling", $"Turnaround at {arr}, {t:N1} t MTOW", Math.Round(t * Rate(settings, "handlingPerTonne"), 2), settings, now));
+            list.Add(Receipt("Ground handling", $"Turnaround at {arr}, {t:N1} t MTOW ({Classes[SizeClass(f)].Name})", Math.Round(t * Rate(settings, "handlingPerTonne"), 2), settings, now));
             if (J.Num(f["distanceNm"]) is { } nm && nm > 0)
             {
                 var km = nm * 1.852;

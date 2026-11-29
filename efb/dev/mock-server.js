@@ -142,7 +142,7 @@ function simStep(action) {
     tele({ stage: 3, gsKt: 60, altFt: 0, onGround: true, fobKg: 5290 }); notify('Landed', '164 fpm on runway 18R', 'good'); pushDoc('flight');
   } else if (action === 'in') { f.times.in = iso; f.fuel.in = 5180; tele({ stage: 4, gsKt: 0, fobKg: 5180 }); notify('On blocks', 'Flight ready to sign and close', 'good'); addAirportCharges(f, iso); pushDoc('flight'); }
   else if (action === 'gsxpush') {   // as the host does when GSX reports the pushback completed
-    const r = { id: Math.random().toString(36).slice(2, 12), time: iso, type: 'Pushback', text: `Pushback at ${f.dep} (GSX)`, amount: rate('pushback'), currency: state.settings.currency || 'EUR', auto: true };
+    const r = { id: Math.random().toString(36).slice(2, 12), time: iso, type: 'Pushback', text: `Pushback at ${f.dep} (GSX, narrow-body)`, amount: rate('pushback'), currency: state.settings.currency || 'EUR', auto: true };
     f.gsx.receipts.push(r); notify('Pushback receipt saved', `${r.text}: ${r.amount} ${r.currency}.`, 'good'); pushDoc('flight');
   }
 }
