@@ -328,10 +328,10 @@ internal static class SelfTest
                         new Dictionary<string, bool> { ["I_MIP_MASTER_CAUTION_CAPT"] = mc, ["I_OH_FIRE_ENG1_BUTTON"] = fire }, false, false, engFail);
                     var mon = new FaultMonitor();
                     var t0 = new DateTime(2026, 11, 29, 21, 0, 0, DateTimeKind.Utc);
-                    var first = mon.Update(R(true), "f1", airborne: true, engineRunning: true, t0);
-                    var second = mon.Update(R(true), "f1", true, true, t0.AddSeconds(2));
-                    var third = mon.Update(R(true), "f1", true, true, t0.AddSeconds(4));
-                    Check(first.Count == 0 && second.Count == 1 && second[0].Label == "Master caution" && third.Count == 0, "a master caution is reported once it stays on, and only once");
+                    var mc1 = mon.Update(R(true), "f1", airborne: true, engineRunning: true, t0);
+                    var mc2 = mon.Update(R(true), "f1", true, true, t0.AddSeconds(2));
+                    var mc3 = mon.Update(R(true), "f1", true, true, t0.AddSeconds(4));
+                    Check(mc1.Count == 0 && mc2.Count == 1 && mc2[0].Label == "Master caution" && mc3.Count == 0, "a master caution is reported once it stays on, and only once");
                     mon.Update(R(false), "f1", true, true, t0.AddSeconds(6));
                     mon.Update(R(true), "f1", true, true, t0.AddSeconds(8));
                     Check(mon.Update(R(true), "f1", true, true, t0.AddSeconds(10)).Count == 0, "the same fault is not reported again within 10 minutes");
