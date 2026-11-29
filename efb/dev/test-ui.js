@@ -29,6 +29,9 @@ async function sign(page) {
   try {
     const ctx = await browser.newContext({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 });   // iPad landscape
     const page = await ctx.newPage();
+    // the public airline logo service (no internet here): answer with a small PNG
+    const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    await ctx.route('https://pics.avs.io/**', route => route.fulfill({ contentType: 'image/png', body: tinyPng }));
     const mapCalls = { markers: 0 };
     await page.exposeFunction('__countMarker', () => { mapCalls.markers++; });
     await ctx.route('**/vendor/leaflet/leaflet.js', route => route.fulfill({ contentType: 'text/javascript', body: `
@@ -90,6 +93,9 @@ async function sign(page) {
     await page.click('text=Pull latest plan');
     await page.waitForSelector('.big:has-text("EGLL → EHAM")');
     check(true, 'latest SimBrief plan pulled by username');
+    await page.waitForTimeout(300);
+    const railLogo = await page.locator('#rail .brand img').getAttribute('src');
+    check(/pics\.avs\.io\/240\/96\/BA@2x\.png/.test(railLogo || ''), 'the airline logo for the imported flight is shown automatically: ' + railLogo);
     const crewNow = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.flight.crew));
     check(crewNow[0]?.role === 'PIC' && crewNow[0]?.name === 'Lewis Roper' && crewNow.filter(c => c.role === 'PIC').length === 1, 'the pilot is PIC on the sector, not the SimBrief captain name: ' + JSON.stringify(crewNow[0]));
     await sim('connect');

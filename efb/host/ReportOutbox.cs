@@ -73,6 +73,9 @@ internal sealed class ReportOutbox : IDisposable
             ["id"] = id,
             ["airline"] = string.Join(" ", new[] { J.Str(flight["airlineName"]), airlineCode.Length > 0 ? $"({airlineCode})" : "" }.Where(x => x.Length > 0)),
             ["logo"] = AirlineLogo(airlineCode),
+            // no logo of the pilot's own: Discord shows the airline's logo from a public logo service by IATA code
+            ["logoUrl"] = J.Bool(_store.Settings["autoLogos"], true) && J.Str(flight["airlineIata"]) is { Length: 2 } iata && iata.All(char.IsLetterOrDigit)
+                ? $"https://pics.avs.io/240/96/{iata.ToUpperInvariant()}@2x.png" : null,
             ["flight"] = flightNo,
             ["route"] = $"{J.Str(flight["dep"])}-{arrival}",
             ["aircraft"] = string.Join(" ", new[] { J.Str(flight["type"]), J.Str(flight["reg"]) }.Where(x => x.Length > 0)),
@@ -263,6 +266,8 @@ internal sealed class ReportOutbox : IDisposable
             ((JsonArray)payload["attachments"]!).Add(new JsonObject { ["id"] = 1, ["filename"] = "airline-logo.png" });
             ((JsonObject)((JsonArray)payload["embeds"]!)[0]!)["thumbnail"] = new JsonObject { ["url"] = "attachment://airline-logo.png" };
         }
+        else if (J.Str(item["logoUrl"]) is { Length: > 0 } logoUrl)
+            ((JsonObject)((JsonArray)payload["embeds"]!)[0]!)["thumbnail"] = new JsonObject { ["url"] = logoUrl };
 
         using var form = new MultipartFormDataContent();
         form.Add(new StringContent(payload.ToJsonString(), System.Text.Encoding.UTF8, "application/json"), "payload_json");

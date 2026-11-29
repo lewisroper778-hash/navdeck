@@ -4,7 +4,7 @@ import { drawTouchdown, lateralText, rateRating } from './widgets.js';
 import { navTimes } from './tabs/navlog.js';
 import { loadSheetText, loadFigures } from './tabs/loads.js';
 import { SPECIAL_CODES } from './data.js';
-import { airlinesReady, airlineOf } from './airlines.js';
+import { airlinesReady, airlineOf, airlineLogoImg } from './airlines.js';
 
 const q = new URLSearchParams(location.search);
 const section = (title, ...kids) => h('div', { class: 'section' }, h('h2', null, title), ...kids);
@@ -19,7 +19,7 @@ function build() {
   const page = document.getElementById('page');
   const parts = [];
 
-  parts.push(h('div', { class: 'band' }, profile?.logo ? h('img', { class: 'airline', src: profile.logo, alt: '' }) : h('img', { src: 'img/logo.svg', alt: '' }),
+  parts.push(h('div', { class: 'band' }, airlineLogoImg(f, profile, st, h),
     h('h1', null, profile?.name || airline?.name || st.company || 'NAVDECK'), h('div', { class: 'right' }, 'JOURNEY LOG', h('br'), fmtDate(t.out || t.off || f.created))));
 
   const body = h('div', { class: 'body' });
@@ -125,6 +125,9 @@ async function start() {
     document.getElementById('page').append(h('p', { style: { padding: '20mm' } }, 'The journey log could not be loaded: ' + e.message));
   }
   document.title = `NAVDECK ${S.flight.flightNo || S.flight.callsign || ''} ${S.flight.dep}-${S.flight.arr}`.trim();
+  // wait (up to 5 s) for the airline logo so it is in the PDF
+  await Promise.race([new Promise(r => setTimeout(r, 5000)), Promise.all([...document.images].map(img => (img.complete ? null : new Promise(r => { img.addEventListener('load', r, { once: true }); img.addEventListener('error', r, { once: true }); }))))]);
+  await new Promise(r => setTimeout(r, 50));   // let a failed logo switch to its fallback
   window.reportReady = true;
   try { window.chrome?.webview?.postMessage('report-ready'); } catch { /* not in the Windows app */ }
   if (q.get('print')) setTimeout(() => window.print(), 400);

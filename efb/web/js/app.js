@@ -1,6 +1,6 @@
 // App shell: navigation, top bar, themes, airline profiles, notifications and automatic company messages.
 import { S, on, loadState, connectEvents, h, fmtT, now, usingSimClock, fmtW, fmtAlt, num, stageName, flightTitle, setF, setS, onError, addNotice, nowIso } from './core.js';
-import { airlinesReady, airlineCode } from './airlines.js';
+import { airlinesReady, airlineCode, airlineOf, airlineLogoImg } from './airlines.js';
 import { ALL_TABS, OCC_TEMPLATES } from './data.js';
 import { toast, modal } from './widgets.js';
 import flight from './tabs/flight.js';
@@ -69,9 +69,9 @@ function renderRail() {
   const tabs = activeTabs().filter(t => t.on);
   const sections = RAIL_GROUPS.map(g => tabs.filter(t => (t.group || 'flight') === g)).filter(list => list.length);
   rail.replaceChildren(
-    h('a', { class: 'brand', href: '#flight', title: profile?.name || 'NAVDECK EFB' },
-      profile?.logo ? h('img', { class: 'airline', src: profile.logo, alt: '' }) : h('img', { src: 'img/logo.svg', alt: 'NAVDECK' }),
-      profile?.icao && h('span', null, profile.icao)),
+    h('a', { class: 'brand', href: '#flight', title: profile?.name || airlineOf(S.flight)?.name || 'NAVDECK EFB' },
+      airlineLogoImg(S.flight, profile, S.settings, h),
+      (profile?.icao || airlineOf(S.flight)?.icao) && h('span', null, profile?.icao || airlineOf(S.flight).icao)),
     h('div', { class: 'rail-groups' }, sections.map(list => h('div', { class: 'rail-group' }, list.map(link)))),
     h('div', { class: 'rail-foot' }, tabs.filter(t => t.group === 'system').map(link)));
 }

@@ -168,7 +168,7 @@ export async function signAndClose() {
   });
   if (!sig) return;
   const airline = airlineOf(f);   // kept with the flight for the logbook and the Discord post
-  if (airline && (f.airline !== airline.icao || f.airlineName !== airline.name)) { await setF(['airline'], airline.icao); await setF(['airlineName'], airline.name); }
+  if (airline && (f.airline !== airline.icao || f.airlineName !== airline.name || f.airlineIata !== airline.iata)) { await setF(['airline'], airline.icao); await setF(['airlineName'], airline.name); await setF(['airlineIata'], airline.iata || ''); }
   await setF(['closed'], { time: nowIso(), name: sig.name, signature: sig.image });
   if (!S.settings.picName) setS(['picName'], sig.name);
   let closing = null;
