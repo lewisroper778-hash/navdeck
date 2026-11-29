@@ -320,7 +320,7 @@ internal sealed class ReportOutbox : IDisposable
         var title = $"Safety report {S(r["number"])}: {S(r["typeName"])}";
         var payload = new JsonObject
         {
-            ["username"] = "NAVDECK EFB",
+            // no "username": the safety webhook's own name and picture are shown in Discord
             ["content"] = $"**{title}**",
             ["allowed_mentions"] = new JsonObject { ["parse"] = new JsonArray() },
             ["embeds"] = new JsonArray(new JsonObject
