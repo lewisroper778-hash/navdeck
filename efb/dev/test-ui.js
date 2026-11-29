@@ -405,13 +405,13 @@ async function sign(page) {
     await report.waitForFunction(() => window.reportReady === true);
     const text = await report.locator('#page').innerText();
     check(/Unstable approach/.test(text), 'journey log includes the go-around reason');
-    check(/British Airways BA \/ BAW/.test(text), 'journey log names the airline from the flight');
+    check(/British Airways \(BA \/ BAW\)/.test(text), 'journey log names the airline from the flight');
     check(/SR-\d{4}-0001/.test(text), 'journey log lists the flight\'s safety reports');
     check(/HYD G RSVR LO LVL/.test(text) && /Master caution/.test(text), 'journey log lists the aircraft faults');
     check(await report.locator('.band img.airline').count() === 1, 'journey log carries the airline logo from the profile');
     const guess = await report.evaluate(() => import('/js/airlines.js').then(m => [m.airlineOf({ flightNo: 'EZY45TK' })?.name, m.airlineOf({ callsign: 'U22041' })?.name, m.airlineOf({ flightNo: 'FR1234' })?.name, m.airlineOf({ flightNo: 'XYZ1' })]));
     check(guess[0] === 'easyJet' && guess[1] === 'easyJet' && guess[2] === 'Ryanair' && guess[3] === null, 'airline recognised from ICAO or IATA flight numbers: ' + JSON.stringify(guess));
-    check(/GSX RECEIPTS/i.test(text) && /signed and closed/.test(text), 'journey log ends with GSX receipts and carries the PIC signature');
+    check(/GSX RECEIPTS/i.test(text) && /Signed and closed/.test(text), 'journey log ends with GSX receipts and carries the PIC signature');
     await report.pdf({ path: path.join(OUT, 'journey-log.pdf'), format: 'A4', printBackground: true });
     await report.screenshot({ path: path.join(OUT, '17-journey-log.png'), fullPage: true });
 

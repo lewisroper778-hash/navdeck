@@ -19,18 +19,36 @@ function build() {
   const page = document.getElementById('page');
   const parts = [];
 
+  const arrCode = f.diversion ? f.diversion.to : (f.arr || '----');
+  const rateTile = f.landing?.rate != null ? (f.landing.rate < 250 ? 'good' : f.landing.rate < 600 ? 'warn' : 'bad') : '';
+  const fuelDiff = fu.in != null && fu.planLanding != null ? fu.in - fu.planLanding : null;
   parts.push(h('div', { class: 'band' }, airlineLogoImg(f, profile, st, h),
-    h('h1', null, profile?.name || airline?.name || st.company || 'NAVDECK'), h('div', { class: 'right' }, 'JOURNEY LOG', h('br'), fmtDate(t.out || t.off || f.created))));
+    h('div', { class: 'who' }, h('h1', null, profile?.name || airline?.name || st.company || 'NAVDECK'), h('div', null, 'Journey log')),
+    h('div', { class: 'right' },
+      h('div', { class: 'fno' }, f.flightNo || f.callsign || '----'),
+      h('div', { class: 'date' }, fmtDate(t.out || t.off || f.created) + (f.reg ? '  ·  ' + f.reg : '')),
+      h('span', { class: 'stamp ' + (f.closed ? 'ok' : 'draft') }, f.closed ? 'SIGNED AND CLOSED' : 'DRAFT, NOT SIGNED'))));
 
   const body = h('div', { class: 'body' });
   body.append(
-    h('div', { class: 'route' }, f.dep || '----', h('span', null, '→'), f.diversion ? f.diversion.to : (f.arr || '----')),
-    h('div', { class: 'sub' }, [f.flightNo || f.callsign, airline && [airline.name, [airline.iata, airline.icao].filter(Boolean).join(' / ')].filter(Boolean).join(' '), [f.type, f.reg].filter(Boolean).join(' '), f.depName && f.arrName ? `${f.depName} to ${f.arrName}` : '', f.closed ? '' : 'DRAFT, NOT SIGNED'].filter(Boolean).join('   |   ')),
+    h('div', { class: 'trip' },
+      h('div', { class: 'apt' }, h('b', null, f.dep || '----'), h('span', null, f.depName || 'Departure'), h('small', null, 'OFF BLOCKS ' + (t.out ? fmtT(t.out) + 'z' : '--:--'))),
+      h('div', { class: 'mid' },
+        h('div', null, h('b', null, [f.type, f.reg].filter(Boolean).join('  ') || 'Aircraft')),
+        h('div', { class: 'line' }, h('i', null, '✈')),
+        h('div', null, 'Block ', h('b', null, fmtDur(diffMs(t.out, t.in))), '   ·   Airborne ', h('b', null, fmtDur(diffMs(t.off, t.on))))),
+      h('div', { class: 'apt to' }, h('b', null, arrCode), h('span', null, (f.diversion ? 'Diverted · ' : '') + (f.arrName || 'Arrival')), h('small', null, 'ON BLOCKS ' + (t.in ? fmtT(t.in) + 'z' : '--:--')))),
+    h('div', { class: 'meta' },
+      airline && h('span', null, 'Airline ', h('b', null, `${airline.name}${airline.iata || airline.icao ? ' (' + [airline.iata, airline.icao].filter(Boolean).join(' / ') + ')' : ''}`)),
+      f.altn && h('span', null, 'Alternate ', h('b', null, f.altn)),
+      f.crew.find(c => c.role === 'PIC') && h('span', null, 'PIC ', h('b', null, f.crew.find(c => c.role === 'PIC').name)),
+      h('span', null, 'Weights in ', h('b', null, wUnit()))),
     h('div', { class: 'tiles' },
       h('div', { class: 'tile' }, h('span', null, 'Block time'), h('b', null, fmtDur(diffMs(t.out, t.in))), h('small', null, 'Plan ' + (t.planBlockMin != null ? fmtDur(t.planBlockMin * 60000) : '--'))),
       h('div', { class: 'tile' }, h('span', null, 'Flight time'), h('b', null, fmtDur(diffMs(t.off, t.on))), h('small', null, 'Plan ' + (t.planAirMin != null ? fmtDur(t.planAirMin * 60000) : '--'))),
       h('div', { class: 'tile' }, h('span', null, 'Fuel burned'), h('b', null, fmtW(burn)), h('small', null, 'Plan trip ' + fmtW(fu.planTrip))),
-      h('div', { class: 'tile' }, h('span', null, 'Landing rate'), h('b', null, f.landing?.rate != null ? num(f.landing.rate) + ' fpm' : '--'), h('small', null, rateRating(f.landing?.rate) || ''))));
+      h('div', { class: 'tile ' + (fuelDiff == null ? '' : fuelDiff >= 0 ? 'good' : 'bad') }, h('span', null, 'Fuel vs plan'), h('b', null, fuelDiff == null ? '--' : fmtSignedW(fuelDiff)), h('small', null, 'Arrived ' + fmtW(fu.in))),
+      h('div', { class: 'tile ' + rateTile }, h('span', null, 'Landing rate'), h('b', null, f.landing?.rate != null ? num(f.landing.rate) + ' fpm' : '--'), h('small', null, rateRating(f.landing?.rate) || (f.goArounds.length ? f.goArounds.length + ' go-around(s)' : '')))));
 
   // times and fuel
   const ev = [['Off blocks', t.out, fu.out], ['Take-off', t.off, fu.off], ['Landing', t.on, fu.on], ['On blocks', t.in, fu.in]];
@@ -95,9 +113,11 @@ function build() {
   if (f.movement.length) body.append(section('Movement messages', h('div', { class: 'cols' }, f.movement.map(m => h('pre', null, m.text)))));
 
   // signature
-  body.append(section('Pilot in command', f.closed
-    ? h('div', { class: 'sig' }, h('img', { src: f.closed.signature, alt: '' }), h('small', null, `${f.closed.name}, signed and closed ${fmtDate(f.closed.time)} ${fmtT(f.closed.time)}z`))
-    : h('p', { class: 'draft' }, 'This journey log has not been signed and closed yet.')));
+  body.append(section('Pilot in command', h('div', { class: 'signoff' + (f.closed ? '' : ' draft') },
+    f.closed ? h('div', { class: 'sig' }, h('img', { src: f.closed.signature, alt: '' })) : null,
+    h('div', { class: 'who' }, h('b', null, f.closed?.name || f.crew.find(c => c.role === 'PIC')?.name || '--'),
+      h('div', { class: 'muted' }, f.closed ? `Signed and closed ${fmtDate(f.closed.time)} at ${fmtT(f.closed.time)}z. I confirm this journey log is complete and correct.` : 'This journey log has not been signed and closed yet.')),
+    h('div', { class: 'seal' }, f.closed ? 'NAVDECK\nSIGNED' : 'NOT\nSIGNED'))));
 
   // GSX receipts close the log
   const rc = f.gsx.receipts || [];
