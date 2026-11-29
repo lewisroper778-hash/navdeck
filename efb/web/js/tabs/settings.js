@@ -160,6 +160,8 @@ function topics() {
       row('Fuel price per kg', 'Used for the automatic fuel receipt.', text(['fuelPrice'], st.fuelPrice, '0.95', 'number')),
     ] },
     { id: 'profiles', label: 'Airline profiles', rows: [
+      row('Airline logos', 'Show the logo of the airline you are flying automatically, from the flight number, callsign or SimBrief plan. Logos are loaded from a public airline logo service on the internet. A logo you add in an airline profile below is used instead.',
+        toggle(['autoLogos'], st.autoLogos !== false, 'Show airline logos automatically')),
       row('Airline profiles', 'Logo and colour for each airline. Add a logo once: every journey log, the top bar and the Discord post for that airline then use it automatically. The airline is recognised from the SimBrief plan, the flight number or the callsign.', profilesControl()),
     ] },
     { id: 'tabs', label: 'Tabs', rows: [

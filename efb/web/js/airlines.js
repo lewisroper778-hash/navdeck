@@ -30,3 +30,31 @@ export function airlineOf(f) {
 }
 
 export const airlineCode = f => airlineOf(f)?.icao || '';
+
+// Airline logos. A logo the pilot added in Settings > Airline profiles always wins. Otherwise the logo is loaded
+// from a public airline logo image service by IATA code (not bundled with the app), unless switched off in Settings.
+const AUTO_LOGO_SOURCES = [
+  iata => `https://pics.avs.io/240/96/${iata}@2x.png`,
+  iata => `https://img.wway.io/pics/root/${iata}@png?exar=1&rs=fit:240:96`,
+];
+export function logoSources(f, profile, settings) {
+  const list = [];
+  if (profile?.logo) list.push(profile.logo);
+  const iata = airlineOf(f)?.iata;
+  if (iata && settings?.autoLogos !== false) AUTO_LOGO_SOURCES.forEach(src => list.push(src(iata)));
+  return list;
+}
+
+// An <img> that tries each logo source in turn and falls back to the NAVDECK logo.
+export function airlineLogoImg(f, profile, settings, h, fallback = 'img/logo.svg') {
+  const sources = logoSources(f, profile, settings);
+  if (!sources.length) return h('img', { src: fallback, alt: 'NAVDECK' });
+  let i = 0;
+  const img = h('img', { class: 'airline', src: sources[0], alt: airlineOf(f)?.name || '', referrerpolicy: 'no-referrer' });
+  img.addEventListener('error', () => {
+    i++;
+    if (i < sources.length) img.src = sources[i];
+    else { img.classList.remove('airline'); img.src = fallback; }
+  });
+  return img;
+}
