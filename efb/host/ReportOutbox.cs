@@ -14,7 +14,7 @@ internal sealed class ReportOutbox : IDisposable
 
     private readonly Store _store;
     private readonly string _dir, _failedDir;
-    private readonly string? _webhook;
+    private readonly string? _webhook, _safetyWebhook;
     private readonly CancellationTokenSource _cts = new();
     private readonly SemaphoreSlim _wake = new(0);
     private readonly SemaphoreSlim _sending = new(1, 1);
@@ -22,24 +22,29 @@ internal sealed class ReportOutbox : IDisposable
 
     public Func<string, Task<byte[]>>? PdfRenderer { get; set; }
 
-    public ReportOutbox(Store store, string? webhookUrl = null, bool useBuiltIn = true)
+    public ReportOutbox(Store store, string? webhookUrl = null, bool useBuiltIn = true, string? safetyWebhookUrl = null)
     {
         _store = store;
         _webhook = Valid(webhookUrl) ? webhookUrl : useBuiltIn && Valid(BuiltInWebhook()) ? BuiltInWebhook() : null;
+        // Safety reports go to their own channel when a second webhook is set, otherwise with the journey logs.
+        _safetyWebhook = Valid(safetyWebhookUrl) ? safetyWebhookUrl
+            : useBuiltIn && Valid(BuiltInWebhook("DiscordSafetyWebhook")) ? BuiltInWebhook("DiscordSafetyWebhook") : _webhook;
         _dir = Path.Combine(store.DataDir, "outbox");
         _failedDir = Path.Combine(_dir, "not-sent");
         Directory.CreateDirectory(_dir);
     }
 
     public bool Available => _webhook is not null;
+    public bool SafetyAvailable => _safetyWebhook is not null;
+    public bool SafetySeparate => _safetyWebhook is not null && _safetyWebhook != _webhook;
     public int Pending => Directory.EnumerateFiles(_dir, "*.json").Count();
 
     private static bool Valid(string? url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.IsLoopback);
 
-    private static string? BuiltInWebhook() =>
+    private static string? BuiltInWebhook(string key = "DiscordWebhook") =>
         typeof(ReportOutbox).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .FirstOrDefault(a => a.Key == "DiscordWebhook")?.Value?.Trim();
+            .FirstOrDefault(a => a.Key == key)?.Value?.Trim();
 
     public void Start() => _loop = Task.Run(LoopAsync);
 
@@ -84,7 +89,7 @@ internal sealed class ReportOutbox : IDisposable
     // Called when a safety report is closed. Safety reports are posted as a Discord message (no PDF).
     public bool EnqueueSafety(JsonObject report)
     {
-        if (!Available) return false;
+        if (!SafetyAvailable) return false;
         var id = new string(J.Str(report["id"]).Where(char.IsLetterOrDigit).Take(40).ToArray());
         if (id.Length == 0) return false;
         var item = new JsonObject
@@ -131,7 +136,7 @@ internal sealed class ReportOutbox : IDisposable
     // Sends every report whose retry time has come. Returns how many were sent.
     public async Task<int> SendDueAsync(CancellationToken token = default, bool ignoreSchedule = false)
     {
-        if (!Available || PdfRenderer is null) return 0;
+        if ((!Available && !SafetyAvailable) || PdfRenderer is null) return 0;
         if (!J.Bool(_store.Settings["sendReports"], true)) return 0;
         await _sending.WaitAsync(token);
         var sent = 0;
@@ -331,7 +336,7 @@ internal sealed class ReportOutbox : IDisposable
         form.Add(new StringContent(payload.ToJsonString(), System.Text.Encoding.UTF8, "application/json"), "payload_json");
         try
         {
-            var url = _webhook + (_webhook!.Contains('?') ? "&" : "?") + "wait=true";
+            var url = _safetyWebhook + (_safetyWebhook!.Contains('?') ? "&" : "?") + "wait=true";
             using var response = await Http.PostAsync(url, form, token);
             if (response.IsSuccessStatusCode) return (Outcome.Sent, null);
             if (response.StatusCode == HttpStatusCode.TooManyRequests)

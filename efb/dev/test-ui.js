@@ -45,9 +45,24 @@ async function sign(page) {
     const shot = name => page.screenshot({ path: path.join(OUT, name + '.png') });
     const tab = async id => { await page.click(`#rail a[href="#${id}"]`); await page.waitForTimeout(250); };
 
-    await post('/api/patch', { doc: 'settings', ops: [{ op: 'set', path: ['simbriefUser'], value: 'demo' }, { op: 'set', path: ['picName'], value: 'L ROPER' }] });
+    await post('/api/patch', { doc: 'settings', ops: [{ op: 'set', path: ['simbriefUser'], value: 'demo' }] });
     await page.goto(BASE);
     await page.waitForSelector('#rail a');
+    // first start: the pilot must enter their name before using the app
+    await page.waitForSelector('.modal h3:has-text("Welcome to NAVDECK EFB")');
+    await shot('00-welcome');
+    await page.click('.modal-foot .btn.primary');
+    await page.waitForSelector('text=Please enter your name to continue.');
+    check(await page.locator('.modal h3:has-text("Welcome to NAVDECK EFB")').count() === 1, 'first start asks for the pilot name and will not continue without it');
+    await page.fill('.modal input', 'Lewis Roper');
+    await page.click('.modal-foot .btn.primary');
+    await page.waitForTimeout(300);
+    const savedName = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.settings.picName));
+    check(savedName === 'Lewis Roper' && await page.locator('.modal').count() === 0, 'pilot name saved on first start');
+    await page.reload();
+    await page.waitForSelector('#rail a');
+    await page.waitForTimeout(400);
+    check(await page.locator('.modal h3:has-text("Welcome")').count() === 0, 'the name is only asked for once');
     await shot('01-start');
     check(await page.locator('text=Start a flight').count() === 1, 'start screen shown');
     check(await page.locator('#rail .brand img[src="img/logo.svg"]').count() === 1, 'logo shown in the app');
@@ -75,6 +90,8 @@ async function sign(page) {
     await page.click('text=Pull latest plan');
     await page.waitForSelector('.big:has-text("EGLL → EHAM")');
     check(true, 'latest SimBrief plan pulled by username');
+    const crewNow = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.flight.crew));
+    check(crewNow[0]?.role === 'PIC' && crewNow[0]?.name === 'Lewis Roper' && crewNow.filter(c => c.role === 'PIC').length === 1, 'the pilot is PIC on the sector, not the SimBrief captain name: ' + JSON.stringify(crewNow[0]));
     await sim('connect');
     await page.waitForTimeout(300);
     await shot('02-flight');

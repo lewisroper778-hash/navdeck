@@ -1,5 +1,5 @@
 // Turns a SimBrief OFP (JSON) into a NAVDECK EFB flight document. Weights are converted to kilograms.
-import { blankFlight, KG_LB } from './core.js';
+import { S, blankFlight, KG_LB } from './core.js';
 
 const n = v => { const x = parseFloat(v); return Number.isFinite(x) ? x : null; };
 const s = v => (v == null || typeof v === 'object' ? '' : String(v));
@@ -89,7 +89,7 @@ export function flightFromOfp(ofp) {
 
   const crew = ofp.crew || {};
   const add = (role, name) => { if (s(name)) f.crew.push({ role, name: s(name) }); };
-  add('PIC', crew.cpt); add('FO', crew.fo); add('Purser', crew.pu);
+  add('PIC', S.settings?.picName || crew.cpt); add('FO', crew.fo);   // the pilot's own name is always the PIC add('Purser', crew.pu);
   (Array.isArray(crew.fa) ? crew.fa : crew.fa ? [crew.fa] : []).forEach(x => add('Cabin crew', x));
   return f;
 }

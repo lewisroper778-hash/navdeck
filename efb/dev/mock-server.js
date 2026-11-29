@@ -9,6 +9,16 @@ const PORT = +process.argv[2] || 8640;
 const WEB = path.join(__dirname, '..', 'web');
 const LIB = fs.mkdtempSync(path.join(os.tmpdir(), 'navdeck-efb-lib-'));
 // like the Windows host: the bundled QRH and FCOM manuals are in Documents from the start
+// like Store.EnsurePic on the host: the pilot's own name is the PIC on every sector
+function ensurePic(f) {
+  const name = (state.settings.picName || '').trim();
+  if (!name) return false;
+  f.crew = f.crew || [];
+  const pic = f.crew.find(c => c.role === 'PIC');
+  if (!pic) { f.crew.unshift({ role: 'PIC', name }); return true; }
+  if (pic.name === name) return false;
+  pic.name = name; return true;
+}
 const MANUALS = path.join(__dirname, '..', 'manuals');
 if (fs.existsSync(MANUALS)) fs.cpSync(MANUALS, path.join(LIB, 'docs'), { recursive: true });
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.pdf': 'application/pdf', '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
@@ -135,9 +145,10 @@ http.createServer(async (req, res) => {
         applyOp(state[body.doc], op);
       });
       pushDoc(body.doc);
+      if (body.doc === 'settings' && !state.flight.closed && ensurePic(state.flight)) pushDoc('flight');
       return json(res, 200, { ok: true });
     }
-    if (p === '/api/flight/new' && req.method === 'POST') { state.flight = JSON.parse(await readBody(req)).flight; pushDoc('flight'); return json(res, 200, { ok: true }); }
+    if (p === '/api/flight/new' && req.method === 'POST') { state.flight = JSON.parse(await readBody(req)).flight; ensurePic(state.flight); pushDoc('flight'); return json(res, 200, { ok: true }); }
     if (p === '/api/flight/undo-landing' && req.method === 'POST') {
       const f = state.flight;
       if (f.closed) return json(res, 400, { error: 'The flight is already closed.' });

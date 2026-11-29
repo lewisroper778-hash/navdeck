@@ -11,7 +11,7 @@
     <AssemblyName>NavdeckEFB</AssemblyName>
     <RootNamespace>NavdeckEfb</RootNamespace>
     <ApplicationIcon>navdeck-efb.ico</ApplicationIcon>
-    <Version>1.4.3</Version>
+    <Version>1.5.0</Version>
     <Product>NAVDECK EFB</Product>
     <Company>NAVDECK</Company>
     <Authors>NAVDECK</Authors>
@@ -38,6 +38,15 @@
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>DiscordWebhook</_Parameter1>
       <_Parameter2>$(EFB_DISCORD_WEBHOOK)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <!-- Optional second webhook for safety reports (GitHub secret EFB_DISCORD_SAFETY_WEBHOOK).
+       Without it, safety reports go to the journey log channel. -->
+  <ItemGroup Condition="'$(EFB_DISCORD_SAFETY_WEBHOOK)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>DiscordSafetyWebhook</_Parameter1>
+      <_Parameter2>$(EFB_DISCORD_SAFETY_WEBHOOK)</_Parameter2>
     </AssemblyAttribute>
   </ItemGroup>
 

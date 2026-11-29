@@ -33,6 +33,31 @@ export function activeTabs() {
 // Sidebar: sections (flight, ground and traffic, library) split by thin dividers, Settings pinned at the bottom.
 // Counts show unread OCC messages and open safety reports.
 const RAIL_GROUPS = ['flight', 'ground', 'library'];
+// First start: the pilot enters their name once. It is the PIC (captain) on every sector after that.
+let askingName = false;
+async function askPilotName() {
+  if (askingName || (S.settings.picName || '').trim()) return;
+  askingName = true;
+  const name = h('input', { class: 'input', type: 'text', autocomplete: 'name', autocapitalize: 'words', placeholder: 'First and last name', maxlength: 60 });
+  const err = h('div', { class: 'warn-text', style: { minHeight: '1.2em' } });
+  for (;;) {
+    const ok = await modal({
+      title: 'Welcome to NAVDECK EFB',
+      body: h('div', { class: 'stack' },
+        h('img', { src: 'img/logo.svg', alt: '', style: { width: '56px', height: '56px' } }),
+        h('p', null, 'Enter your name. It is shown as PIC (captain) on every sector, on your journey logs and safety reports. You can change it later in Settings.'),
+        h('label', { class: 'field' }, h('span', null, 'Your name'), name), err),
+      buttons: [{ label: 'Save', value: true, primary: true }],
+      onOpen: () => setTimeout(() => name.focus(), 50),
+    });
+    const v = name.value.trim().replace(/\s+/g, ' ');
+    if (ok && v.length >= 2) { await setS(['picName'], v); toast(`Welcome, ${v}. You are PIC on every sector.`, 'good'); break; }
+    err.textContent = 'Please enter your name to continue.';
+    if ((S.settings.picName || '').trim()) break;   // entered on another device meanwhile
+  }
+  askingName = false;
+}
+
 function renderRail() {
   const profile = activeProfile();
   const unread = Object.values(S.flight.occ.messages || {}).filter(m => !m.ack).length;
@@ -238,6 +263,7 @@ async function start() {
   renderTopbar();
   autoMessages();
   go(location.hash.slice(1) || 'flight');
+  askPilotName();
   tickClock();
   setInterval(() => { tickClock(); if (current?.tick) current.tick(); }, 1000);
   setInterval(fuelCheckReminder, 20000);
