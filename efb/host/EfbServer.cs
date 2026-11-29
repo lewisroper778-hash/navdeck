@@ -15,7 +15,7 @@ namespace NavdeckEfb;
 // load the same pages from it and stay in step through /api/events.
 internal sealed class EfbServer : IAsyncDisposable
 {
-    public const string Version = "1.8.2";
+    public const string Version = "1.8.3";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     private readonly Store _store;
     private readonly FlightEngine _engine;
@@ -226,6 +226,7 @@ internal sealed class EfbServer : IAsyncDisposable
                     ["label"] = "Pilot report",
                     ["level"] = "fault",
                     ["source"] = "pilot",
+                    ["reportedBy"] = J.Str(body?["reportedBy"]).Trim() is { Length: > 0 and <= 40 } by ? by : "Flight crew",
                     ["message"] = message.Length > 300 ? message[..300] : message,
                     ["system"] = J.Str(body?["system"]).Trim(),
                     ["remarks"] = J.Str(body?["remarks"]).Trim(),

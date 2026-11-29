@@ -92,16 +92,19 @@ function safetyCard() {
 
 // Aircraft faults: detected automatically from the aircraft's warning lights, or reported by the pilot.
 // Each one is posted to the NAVDECK faults Discord channel.
+export const FAULT_REPORTERS = ['Aircraft (ECAM / EICAS)', 'Flight crew', 'Engineer', 'Cabin crew', 'Ground crew', 'ATC', 'Passenger'];
 const FAULT_SYSTEMS = ['Engines', 'APU', 'Electrical', 'Hydraulics', 'Flight controls', 'Landing gear and brakes', 'Fuel', 'Air and pressurisation', 'Ice and rain', 'Navigation', 'Autoflight', 'Fire protection', 'Doors', 'Cabin', 'Other'];
 
 async function reportFault(prefill = '') {
   const message = h('input', { class: 'input mono', type: 'text', maxlength: 300, value: prefill, placeholder: 'ECAM / EICAS message, for example HYD G RSVR LO LVL', autocapitalize: 'characters' });
   const system = h('select', { class: 'input' }, h('option', { value: '' }, 'Choose the system…'), FAULT_SYSTEMS.map(x => h('option', null, x)));
+  const reporter = h('select', { class: 'input' }, FAULT_REPORTERS.map(x => h('option', null, x)));
   const remarks = h('input', { class: 'input', type: 'text', placeholder: 'What you did, effect on the flight (optional)' });
   const ok = await modal({
     title: 'Report a fault',
     body: h('div', { class: 'stack' },
       h('p', { class: 'muted' }, 'Posted to the NAVDECK faults channel straight away, with the flight, aircraft, phase and altitude.'),
+      h('label', { class: 'field' }, h('span', null, 'Reported by'), reporter),
       h('label', { class: 'field' }, h('span', null, 'ECAM / EICAS message or fault'), message),
       h('label', { class: 'field' }, h('span', null, 'System'), system),
       h('label', { class: 'field' }, h('span', null, 'Remarks'), remarks)),
@@ -110,7 +113,7 @@ async function reportFault(prefill = '') {
   });
   if (!ok) return;
   try {
-    const res = await api('/api/fault', { method: 'POST', body: { message: message.value.trim(), system: system.value, remarks: remarks.value.trim(), altFt: S.sim.connected ? S.sim.altFt : null } });
+    const res = await api('/api/fault', { method: 'POST', body: { message: message.value.trim(), reportedBy: reporter.value, system: system.value, remarks: remarks.value.trim(), altFt: S.sim.connected ? S.sim.altFt : null } });
     toast(res.sending ? 'Posted to the NAVDECK faults channel.' : 'Saved with the flight. Posting faults is switched off or not available.', 'good', 'Fault reported');
   } catch (err) {
     toast(err.message, 'bad', 'Could not report the fault');
@@ -120,7 +123,7 @@ async function reportFault(prefill = '') {
 function faultsCard() {
   const f = S.flight;
   const list = [...(f.faults || [])].reverse();
-  const levelTag = x => h('span', { class: 'tag ' + (x.level === 'warning' ? 'bad' : x.level === 'caution' ? 'warn' : 'accent') }, x.source === 'pilot' ? 'Pilot report' : x.level === 'warning' ? 'Warning' : x.level === 'caution' ? 'Caution' : 'Fault');
+  const levelTag = x => h('span', { class: 'tag ' + (x.level === 'warning' ? 'bad' : x.level === 'caution' ? 'warn' : 'accent') }, x.source === 'pilot' ? (x.reportedBy || 'Pilot report') : x.level === 'warning' ? 'Warning' : x.level === 'caution' ? 'Caution' : 'Fault');
   const posted = x => (x.discord === 'sending' ? 'Posting…' : x.discord === 'failed' ? 'Not accepted by Discord' : x.discord === 'off' ? 'Not posted' : x.discord ? 'Posted' : '');
   return h('div', { class: 'card c12' },
     h('h3', null, 'Aircraft faults', h('span', { class: 'spacer' }), S.sim.connected && S.sim.faultProfile && h('span', { class: 'tag' }, 'Monitoring: ' + S.sim.faultProfile),
@@ -129,6 +132,7 @@ function faultsCard() {
       h('td', { class: 'mono', style: { width: '70px' } }, fmtT(x.time) + 'z'),
       h('td', { style: { width: '120px' } }, levelTag(x)),
       h('td', null, h('b', null, x.message || x.label), x.system ? h('small', { class: 'muted' }, '  ' + x.system) : null,
+        h('div', { class: 'muted', style: { fontSize: '12px' } }, 'Reported by ' + (x.source === 'pilot' ? (x.reportedBy || 'flight crew') : 'the aircraft (detected automatically)')),
         x.remarks ? h('div', { class: 'muted', style: { fontSize: '13px' } }, x.remarks) : null),
       h('td', { class: 'muted', style: { whiteSpace: 'nowrap' } }, [x.phase, x.altFt != null ? Math.round(x.altFt).toLocaleString('en-GB') + ' ft' : ''].filter(Boolean).join(' · ')),
       h('td', { class: 'muted', style: { whiteSpace: 'nowrap', textAlign: 'right' } }, posted(x),
