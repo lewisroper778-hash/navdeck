@@ -15,7 +15,7 @@ namespace NavdeckEfb;
 // load the same pages from it and stay in step through /api/events.
 internal sealed class EfbServer : IAsyncDisposable
 {
-    public const string Version = "1.7.3";
+    public const string Version = "1.8.0";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     private readonly Store _store;
     private readonly FlightEngine _engine;
@@ -321,6 +321,18 @@ internal sealed class EfbServer : IAsyncDisposable
             {
                 await Json(ctx, new JsonObject { ["error"] = "VATSIM is not reachable right now." }, 502);
             }
+        });
+
+        // Adds the airport and navigation charges now (normally added automatically on blocks).
+        app.MapPost("/api/gsx/charges", async ctx =>
+        {
+            bool added;
+            lock (_store.Gate)
+            {
+                added = _store.Flight["closed"] is null && FlightEngine.AddAirportCharges(_store, _store.Flight, DateTime.UtcNow);
+                if (added) _store.Touch("flight");
+            }
+            await Json(ctx, added ? new JsonObject { ["ok"] = true } : new JsonObject { ["error"] = "Airport charges are already on this flight, or the plan has no weights or passengers to charge for." }, added ? 200 : 400);
         });
 
         app.MapGet("/api/gsx/probe", async ctx =>

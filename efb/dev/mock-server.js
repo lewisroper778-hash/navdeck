@@ -9,6 +9,27 @@ const PORT = +process.argv[2] || 8640;
 const WEB = path.join(__dirname, '..', 'web');
 const LIB = fs.mkdtempSync(path.join(os.tmpdir(), 'navdeck-efb-lib-'));
 // like the Windows host: the bundled QRH and FCOM manuals are in Documents from the start
+// like GroundCharges on the host
+const CHARGE_DEFAULTS = { pushback: 250, boardingPerPax: 2.5, deboardingPerPax: 2, cateringPerPax: 6, deicing: 1500, landingPerTonne: 7, paxCharge: 12, handlingPerTonne: 8, navUnitRate: 60 };
+const rate = k => (state.settings.charges && state.settings.charges[k] >= 0 ? state.settings.charges[k] : CHARGE_DEFAULTS[k]);
+function addAirportCharges(f, iso) {
+  f.gsx = f.gsx || { receipts: [] };
+  if (f.gsx.airportCharges) return false;
+  const pax = (f.load && f.load.final && f.load.final.pax) || (f.plan && f.plan.pax) || 0;
+  const t = ((f.plan && (f.plan.maxTow || f.plan.estTow)) || 0) / 1000;
+  const arr = (f.diversion && f.diversion.to) || f.arr, dep = f.dep, cur = state.settings.currency || 'EUR';
+  const add = (type, text, amount) => amount > 0 && f.gsx.receipts.push({ id: Math.random().toString(36).slice(2, 12), time: iso, type, text, amount: Math.round(amount * 100) / 100, currency: cur, auto: true });
+  if (t > 0) {
+    add('Landing fee', `${arr}, ${t.toFixed(1)} t MTOW`, t * rate('landingPerTonne'));
+    add('Ground handling', `Turnaround at ${arr}, ${t.toFixed(1)} t MTOW`, t * rate('handlingPerTonne'));
+    if (f.distanceNm > 0) add('Navigation charges', `En-route ${dep}-${arr}, ${Math.round(f.distanceNm * 1.852)} km`, f.distanceNm * 1.852 / 100 * Math.sqrt(t / 50) * rate('navUnitRate'));
+  }
+  if (pax > 0) add('Passenger charges', `${pax} departing passengers at ${dep}`, pax * rate('paxCharge'));
+  f.gsx.airportCharges = true;
+  notify('Airport charges added', 'See GSX > Receipts.', 'good');
+  return true;
+}
+
 // like Store.EnsurePic on the host: the pilot's own name is the PIC on every sector
 function ensurePic(f) {
   const name = (state.settings.picName || '').trim();
@@ -119,7 +140,11 @@ function simStep(action) {
     const last = f.navlog[f.navlog.length - 1];
     if (last && !last.ata) { last.ata = iso; last.fob = 5290; last.auto = true; }
     tele({ stage: 3, gsKt: 60, altFt: 0, onGround: true, fobKg: 5290 }); notify('Landed', '164 fpm on runway 18R', 'good'); pushDoc('flight');
-  } else if (action === 'in') { f.times.in = iso; f.fuel.in = 5180; tele({ stage: 4, gsKt: 0, fobKg: 5180 }); notify('On blocks', 'Flight ready to sign and close', 'good'); pushDoc('flight'); }
+  } else if (action === 'in') { f.times.in = iso; f.fuel.in = 5180; tele({ stage: 4, gsKt: 0, fobKg: 5180 }); notify('On blocks', 'Flight ready to sign and close', 'good'); addAirportCharges(f, iso); pushDoc('flight'); }
+  else if (action === 'gsxpush') {   // as the host does when GSX reports the pushback completed
+    const r = { id: Math.random().toString(36).slice(2, 12), time: iso, type: 'Pushback', text: `Pushback at ${f.dep} (GSX)`, amount: rate('pushback'), currency: state.settings.currency || 'EUR', auto: true };
+    f.gsx.receipts.push(r); notify('Pushback receipt saved', `${r.text}: ${r.amount} ${r.currency}.`, 'good'); pushDoc('flight');
+  }
 }
 
 // ---------------------------------------------------------------- http
@@ -230,6 +255,11 @@ http.createServer(async (req, res) => {
     if (p === '/api/simbrief') return json(res, 200, sampleOfp());
     if (p === '/api/vatsim') return json(res, 200, sampleVatsim());
     if (p === '/api/gsx/probe') return json(res, 200, { ok: false });
+    if (p === '/api/gsx/charges' && req.method === 'POST') {
+      const ok = !state.flight.closed && addAirportCharges(state.flight, new Date().toISOString());
+      if (ok) pushDoc('flight');
+      return ok ? json(res, 200, { ok: true }) : json(res, 400, { error: 'Airport charges are already on this flight, or the plan has no weights or passengers to charge for.' });
+    }
     if (p === '/api/report.pdf') return json(res, 501, { error: 'PDF export needs the Windows app' });
     if (p === '/api/lib/list') return json(res, 200, listFiles(path.join(LIB, url.searchParams.get('kind'))));
     if (p === '/api/lib/file') {

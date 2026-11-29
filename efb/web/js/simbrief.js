@@ -89,7 +89,8 @@ export function flightFromOfp(ofp) {
 
   const crew = ofp.crew || {};
   const add = (role, name) => { if (s(name)) f.crew.push({ role, name: s(name) }); };
-  add('PIC', S.settings?.picName || crew.cpt); add('FO', crew.fo);   // the pilot's own name is always the PIC add('Purser', crew.pu);
+  add('PIC', S.settings?.picName || crew.cpt);   // the pilot's own name is always the PIC
+  add('FO', crew.fo); add('Purser', crew.pu);
   (Array.isArray(crew.fa) ? crew.fa : crew.fa ? [crew.fa] : []).forEach(x => add('Cabin crew', x));
   return f;
 }

@@ -99,7 +99,8 @@ export const GO_AROUND_REASONS = [
   'Traffic separation', 'Aircraft configuration', 'Long or deep landing expected', 'Training or practice', 'Other',
 ];
 
-export const RECEIPT_TYPES = ['Fuel', 'Catering', 'Handling', 'Pushback', 'De-icing', 'Cleaning', 'Water and waste', 'Ground power', 'Other'];
+export const RECEIPT_TYPES = ['Fuel', 'Pushback', 'Boarding', 'Deboarding', 'Catering', 'Ground handling', 'De-icing', 'Landing fee', 'Passenger charges', 'Navigation charges', 'Parking', 'Cleaning', 'Water and waste', 'Ground power', 'Other'];
+export const AIRPORT_CHARGE_TYPES = ['Landing fee', 'Passenger charges', 'Ground handling', 'Navigation charges', 'Parking'];
 
 export const SAFETY_CATEGORIES = ['Bird strike', 'Turbulence', 'TCAS RA', 'Technical', 'Medical', 'Unruly passenger', 'Ground incident', 'ATC', 'Other'];
 

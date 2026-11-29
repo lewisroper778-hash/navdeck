@@ -1,7 +1,7 @@
 // GSX: the GSX remote inside the EFB (or in its own window) plus receipts and invoices for the journey log.
 import { S, h, api, fmtT, setS, push, del, nowIso, num, addNotice, uid } from '../core.js';
 import { modal, toast } from '../widgets.js';
-import { RECEIPT_TYPES } from '../data.js';
+import { RECEIPT_TYPES, AIRPORT_CHARGE_TYPES } from '../data.js';
 
 let frame = null, shell = null, receipts = null, bar = null, shownUrl = '';
 
@@ -69,19 +69,31 @@ function renderBar() {
   if (url !== shownUrl) { shownUrl = url; frame.src = url; }
 }
 
+async function addAirportCharges() {
+  try {
+    await api('/api/gsx/charges', { method: 'POST' });
+  } catch (e) { toast(e.message, 'warn', 'No charges added'); }
+}
+
 function renderReceipts() {
   const f = S.flight, list = f.gsx.receipts || [];
   const total = list.reduce((a, r) => a + (r.amount || 0), 0);
+  const sum = test => list.filter(test).reduce((a, r) => a + (r.amount || 0), 0);
+  const groups = [['Fuel', sum(r => r.type === 'Fuel')], ['Ground services', sum(r => r.type !== 'Fuel' && !AIRPORT_CHARGE_TYPES.includes(r.type))], ['Airport and navigation', sum(r => AIRPORT_CHARGE_TYPES.includes(r.type))]];
   receipts.replaceChildren(
-    h('h3', null, 'Receipts and invoices', h('span', { class: 'spacer' }), list.length > 0 && h('span', { class: 'tag' }, `Total ${num(total, 2)} ${S.settings.currency}`),
+    h('h3', null, 'Receipts and invoices', h('span', { class: 'spacer' }),
+      !f.closed && !f.gsx.airportCharges && h('button', { class: 'btn small', onclick: addAirportCharges, title: 'Normally added automatically when you are on blocks' }, 'Add airport charges'),
       !f.closed && h('button', { class: 'btn small', onclick: addReceipt }, 'Add receipt')),
+    list.length > 0 && h('div', { class: 'kv', style: { marginBottom: '12px' } },
+      groups.map(([name, v]) => h('div', null, h('span', null, name), h('b', { class: 'mono' }, `${num(v, 2)}`), h('small', null, S.settings.currency))),
+      h('div', null, h('span', null, 'Total'), h('b', { class: 'mono', style: { color: 'var(--accent)' } }, `${num(total, 2)}`), h('small', null, S.settings.currency))),
     list.length ? h('table', { class: 'tbl' },
       h('thead', null, h('tr', null, ['Time', 'Service', 'Details', 'Amount', ''].map(x => h('th', null, x)))),
       h('tbody', null, list.map((r, i) => h('tr', null,
         h('td', { class: 'mono' }, fmtT(r.time) + 'z'), h('td', null, r.type, r.auto ? h('span', { class: 'tag accent', style: { marginLeft: '8px' } }, 'Automatic') : null),
         h('td', null, r.text), h('td', { class: 'num' }, `${num(r.amount, 2)} ${r.currency || ''}`),
         h('td', { style: { width: '44px' } }, !f.closed && h('button', { class: 'btn small', 'aria-label': 'Remove', onclick: () => del('flight', ['gsx', 'receipts', i]) }, '✕'))))))
-      : h('div', { class: 'empty' }, 'Fuel uplift is saved automatically when refuelling is detected in the simulator. Other receipts can be added here. All of them appear in the journey log PDF.'));
+      : h('div', { class: 'empty' }, 'Receipts are added automatically: fuel when refuelling is detected, pushback, boarding, deboarding, catering and de-icing when GSX completes them, and the airport charges when you are on blocks. You can also add your own. All of them appear in the journey log PDF.'));
 }
 
 export default {

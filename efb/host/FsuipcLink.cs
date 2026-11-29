@@ -68,6 +68,19 @@ internal sealed class FsuipcLink : IDisposable
     private readonly Offset<string> _aircraftPath = new(FaultGroup, 0x3C00, 256);
     private DateTime _lvarsPausedUntil = DateTime.MinValue;
 
+    // GSX service states (FSDT_GSX_*_STATE L:vars), for automatic ground service receipts.
+    public Dictionary<string, double>? ReadGsxStates()
+    {
+        if (DateTime.UtcNow < _lvarsPausedUntil) return null;
+        var states = new Dictionary<string, double>();
+        foreach (var (lvar, _) in GroundCharges.GsxServices)
+        {
+            try { states[lvar] = FSUIPCConnection.ReadLVar("L:" + lvar); }
+            catch (Exception) { }
+        }
+        return states.Count > 0 ? states : null;
+    }
+
     public bool IsOpen => FSUIPCConnection.IsOpen;
     public string AircraftTitle { get; private set; } = "";
 
