@@ -298,6 +298,7 @@ internal static class SelfTest
                 lock (bodies) last = bodies.Count > 0 ? bodies[^1] : "";
                 Check(last.Contains("Safety report SR-") && last.Contains("Bird strike") && last.Contains("Two gulls") && last.Contains("Initial climb"), "Discord message carries the safety report");
                 Check(last.StartsWith("/api/webhooks/456/safety"), "safety reports go to their own Discord channel");
+                Check(!last.Contains("\"username\""), "safety posts use the safety webhook's own name and picture");
                 string journeyPath;
                 lock (bodies) journeyPath = bodies.FirstOrDefault(b => b.Contains("Journey log")) ?? "";
                 Check(journeyPath.StartsWith("/api/webhooks/123/token"), "journey logs go to the journey log channel");
