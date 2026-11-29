@@ -58,11 +58,11 @@ async function editProfile(existing, preset) {
 
 // Ground charge rates; the same defaults as GroundCharges.Defaults on the Windows host.
 const CHARGE_RATES = [
-  ['pushback', 'Pushback', 'Per pushback.', 250],
+  ['pushback', 'Pushback', 'Per pushback, narrow-body.', 250],
   ['boardingPerPax', 'Boarding', 'Per passenger boarded.', 2.5],
   ['deboardingPerPax', 'Deboarding', 'Per passenger deboarded.', 2],
   ['cateringPerPax', 'Catering', 'Per passenger.', 6],
-  ['deicing', 'De-icing', 'Per de-icing.', 1500],
+  ['deicing', 'De-icing', 'Per de-icing, narrow-body.', 1500],
   ['landingPerTonne', 'Landing fee', 'Per tonne of maximum take-off weight.', 7],
   ['paxCharge', 'Passenger charges', 'Per departing passenger.', 12],
   ['handlingPerTonne', 'Ground handling', 'Per tonne of maximum take-off weight, per turnaround.', 8],
@@ -175,6 +175,7 @@ function topics() {
     { id: 'charges', label: 'Ground charges', rows: [
       row('Automatic receipts', 'Adds a receipt when GSX completes pushback, boarding, deboarding, catering or de-icing, and the airport charges (landing fee, passenger charges, ground handling and navigation charges) when you are on blocks. GSX services need FSUIPC7 with its WASM module.',
         toggle(['autoCharges'], st.autoCharges !== false, 'Add ground service receipts and airport charges automatically')),
+      row('Prices by aircraft size', 'Pushback, de-icing, boarding and deboarding prices are for a narrow-body (A320, 737). They are multiplied by 0.5 for turboprops and light aircraft, 0.75 for regional jets, 2 for wide-bodies and 3 for very large aircraft (747, A380); catering by 0.6, 0.8, 2.2 and 2.6. Landing fee, ground handling and navigation charges follow the maximum take-off weight.', h('span', { class: 'muted' }, 'Automatic')),
       ...CHARGE_RATES.map(([k, label, hint, def]) => row(`${label} (${st.currency || 'EUR'})`, hint, text(['charges', k], st.charges?.[k] ?? def, String(def), 'number'))),
     ] },
     { id: 'profiles', label: 'Airline profiles', rows: [
