@@ -5,8 +5,8 @@ import { h, num, fmtAlt } from './core.js';
 export function toast(text, kind = 'info', title = '') {
   let host = document.getElementById('toasts');
   if (!host) return;
-  const el = h('div', { class: 'toast k-' + kind }, title && h('b', null, title), h('span', null, text));
-  while (host.children.length >= 3) host.firstChild.remove();
+  const el = h('div', { class: 'toast k-' + kind, role: 'status', onclick: () => el.remove() }, title && h('b', null, title), h('span', null, text));
+  while (host.children.length >= 2) host.firstChild.remove();   // keep the screen clear: two at a time
   host.append(el);
   setTimeout(() => el.classList.add('out'), 4200);
   setTimeout(() => el.remove(), 4700);

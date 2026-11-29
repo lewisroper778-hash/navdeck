@@ -130,7 +130,7 @@ export default {
       !f.closed && needReason && h('div', { class: 'banner' }, h('div', null, h('b', null, (() => { const open = f.goArounds.filter(g => !g.reason); const tg = open.some(g => g.kind === 'touch-and-go'), ga = open.some(g => g.kind !== 'touch-and-go'); return (ga && tg ? 'Go-around and touch-and-go detected. ' : tg ? 'Touch-and-go detected. ' : 'Go-around detected. '); })()), 'The reason must be entered before the flight can be signed and closed.'), h('div', { class: 'spacer' }), h('button', { class: 'btn small', onclick: signAndClose }, 'Enter reason')),
       f.diversion && h('div', { class: 'banner b-bad' }, h('div', null, h('b', null, `Diverted to ${f.diversion.to}. `), `${fmtT(f.diversion.time)}z  ${f.diversion.reason || ''}`)),
       h('div', { class: 'grid' },
-        h('div', { class: 'card c12' },
+        h('div', { class: 'card c12 hero' },
           h('div', { class: 'row' },
             h('div', null, h('div', { class: 'big' }, flightTitle(f)), h('div', { class: 'muted' }, [f.depName, f.arrName].filter(Boolean).join('  →  ') || 'Airports are detected from the aircraft position')),
             h('div', { class: 'spacer' }),
