@@ -10,7 +10,7 @@ const WEB = path.join(__dirname, '..', 'web');
 const LIB = fs.mkdtempSync(path.join(os.tmpdir(), 'navdeck-efb-lib-'));
 // like the Windows host: the bundled QRH and FCOM manuals are in Documents from the start
 // like GroundCharges on the host
-const CHARGE_DEFAULTS = { pushback: 250, boardingPerPax: 2.5, deboardingPerPax: 2, cateringPerPax: 6, deicing: 1500, landingPerTonne: 7, paxCharge: 12, handlingPerTonne: 8, navUnitRate: 60 };
+const CHARGE_DEFAULTS = { pushback: 500, boardingPerPax: 5, deboardingPerPax: 4, cateringPerPax: 14, deicing: 3500, landingPerTonne: 15, paxCharge: 25, handlingPerTonne: 18, navUnitRate: 95 };
 const rate = k => (state.settings.charges && state.settings.charges[k] >= 0 ? state.settings.charges[k] : CHARGE_DEFAULTS[k]);
 function addAirportCharges(f, iso) {
   f.gsx = f.gsx || { receipts: [] };

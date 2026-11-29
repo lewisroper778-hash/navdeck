@@ -58,15 +58,15 @@ async function editProfile(existing, preset) {
 
 // Ground charge rates; the same defaults as GroundCharges.Defaults on the Windows host.
 const CHARGE_RATES = [
-  ['pushback', 'Pushback', 'Per pushback, narrow-body.', 250],
-  ['boardingPerPax', 'Boarding', 'Per passenger boarded.', 2.5],
-  ['deboardingPerPax', 'Deboarding', 'Per passenger deboarded.', 2],
-  ['cateringPerPax', 'Catering', 'Per passenger.', 6],
-  ['deicing', 'De-icing', 'Per de-icing, narrow-body.', 1500],
-  ['landingPerTonne', 'Landing fee', 'Per tonne of maximum take-off weight.', 7],
-  ['paxCharge', 'Passenger charges', 'Per departing passenger.', 12],
-  ['handlingPerTonne', 'Ground handling', 'Per tonne of maximum take-off weight, per turnaround.', 8],
-  ['navUnitRate', 'Navigation unit rate', 'En-route charge: distance in km / 100 x square root of (MTOW in tonnes / 50) x this rate.', 60],
+  ['pushback', 'Pushback', 'Per pushback, narrow-body.', 500],
+  ['boardingPerPax', 'Boarding', 'Per passenger boarded.', 5],
+  ['deboardingPerPax', 'Deboarding', 'Per passenger deboarded.', 4],
+  ['cateringPerPax', 'Catering', 'Per passenger.', 14],
+  ['deicing', 'De-icing', 'Per de-icing, narrow-body.', 3500],
+  ['landingPerTonne', 'Landing fee', 'Per tonne of maximum take-off weight.', 15],
+  ['paxCharge', 'Passenger charges', 'Per departing passenger.', 25],
+  ['handlingPerTonne', 'Ground handling', 'Per tonne of maximum take-off weight, per turnaround.', 18],
+  ['navUnitRate', 'Navigation unit rate', 'En-route charge: distance in km / 100 x square root of (MTOW in tonnes / 50) x this rate.', 95],
 ];
 
 function profilesControl() {

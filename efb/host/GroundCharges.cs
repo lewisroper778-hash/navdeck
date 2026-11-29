@@ -26,15 +26,15 @@ internal static class GroundCharges
     // Default rates in the receipt currency. Each can be changed in Settings > Ground charges.
     public static readonly Dictionary<string, double> Defaults = new()
     {
-        ["pushback"] = 250,           // per pushback
-        ["boardingPerPax"] = 2.5,     // per passenger boarded
-        ["deboardingPerPax"] = 2.0,   // per passenger deboarded
-        ["cateringPerPax"] = 6.0,     // per passenger
-        ["deicing"] = 1500,           // per de-icing
-        ["landingPerTonne"] = 7.0,    // landing fee per tonne of maximum take-off weight
-        ["paxCharge"] = 12.0,         // passenger service charge per departing passenger
-        ["handlingPerTonne"] = 8.0,   // ground handling per tonne of maximum take-off weight
-        ["navUnitRate"] = 60.0,       // en-route charge unit rate: per 100 km x sqrt(MTOW t / 50)
+        ["pushback"] = 500,           // per pushback
+        ["boardingPerPax"] = 5.0,     // per passenger boarded
+        ["deboardingPerPax"] = 4.0,   // per passenger deboarded
+        ["cateringPerPax"] = 14.0,     // per passenger
+        ["deicing"] = 3500,           // per de-icing
+        ["landingPerTonne"] = 15.0,    // landing fee per tonne of maximum take-off weight
+        ["paxCharge"] = 25.0,         // passenger service charge per departing passenger
+        ["handlingPerTonne"] = 18.0,   // ground handling per tonne of maximum take-off weight
+        ["navUnitRate"] = 95.0,       // en-route charge unit rate: per 100 km x sqrt(MTOW t / 50)
     };
 
     // Size class of the aircraft, from its maximum take-off weight (or ICAO type when the plan has no weights).

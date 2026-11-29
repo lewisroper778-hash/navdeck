@@ -113,14 +113,14 @@ internal static class SelfTest
                 var rates = new JsonObject { ["currency"] = "EUR" };
                 var charges = GroundCharges.AirportCharges(plan, rates, clock);
                 double Amount(string type) => J.Num(charges.FirstOrDefault(c => J.Str(c["type"]) == type)?["amount"]) ?? -1;
-                Check(charges.Count == 4 && Amount("Landing fee") == 553 && Amount("Ground handling") == 632 && Amount("Passenger charges") == 1920
-                      && Math.Abs(Amount("Navigation charges") - 279.35) < 0.6, $"airport charges worked out from the plan ({string.Join(", ", charges.Select(c => $"{J.Str(c["type"])} {J.Num(c["amount"])}"))})");
+                Check(charges.Count == 4 && Amount("Landing fee") == 1185 && Amount("Ground handling") == 1422 && Amount("Passenger charges") == 4000
+                      && Math.Abs(Amount("Navigation charges") - 442.31) < 0.6, $"airport charges worked out from the plan ({string.Join(", ", charges.Select(c => $"{J.Str(c["type"])} {J.Num(c["amount"])}"))})");
                 var board = GroundCharges.ServiceReceipt("Boarding", plan, rates, clock);
-                Check(J.Num(board?["amount"]) == 400 && J.Str(board?["text"]).Contains("160 passengers"), "boarding receipt uses the final passenger figure");
+                Check(J.Num(board?["amount"]) == 800 && J.Str(board?["text"]).Contains("160 passengers"), "boarding receipt uses the final passenger figure");
                 JsonObject Ac(string type, double? mtowKg) => new() { ["type"] = type, ["dep"] = "EGLL", ["plan"] = new JsonObject { ["maxTow"] = mtowKg } };
                 double Push(JsonObject f) => J.Num(GroundCharges.ServiceReceipt("Pushback", f, rates, clock)?["amount"]) ?? 0;
-                Check(Push(Ac("AT76", 23000)) == 125 && Push(Ac("CRJ9", 38330)) == 187.5 && Push(Ac("A20N", 79000)) == 250
-                      && Push(Ac("B77W", 351530)) == 500 && Push(Ac("B748", 447700)) == 750 && Push(Ac("A388", null)) == 750 && Push(Ac("B789", null)) == 500,
+                Check(Push(Ac("AT76", 23000)) == 250 && Push(Ac("CRJ9", 38330)) == 375 && Push(Ac("A20N", 79000)) == 500
+                      && Push(Ac("B77W", 351530)) == 1000 && Push(Ac("B748", 447700)) == 1500 && Push(Ac("A388", null)) == 1500 && Push(Ac("B789", null)) == 1000,
                       "service prices differ by aircraft size (ATR, CRJ, A320neo, 777, 747, A380, 787)");
             }
 
