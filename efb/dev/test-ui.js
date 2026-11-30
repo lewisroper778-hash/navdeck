@@ -197,10 +197,12 @@ async function sign(page) {
     await page.waitForSelector('td:has-text("Master caution")');
     await page.click('button:has-text("Add message")');
     await page.fill('.modal input.mono', 'HYD G RSVR LO LVL');
-    await page.locator('.modal select').selectOption('Hydraulics');
+    await page.locator('.modal select').nth(0).selectOption('Engineer');
+    await page.locator('.modal select').nth(1).selectOption('Hydraulics');
     await page.click('.modal-foot .btn.primary');
     await page.waitForSelector('td:has-text("HYD G RSVR LO LVL")');
     await page.waitForTimeout(500);
+    check(await page.locator('td:has-text("Reported by Engineer")').count() === 1, 'fault shows who reported it');
     const faultsNow = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.flight.faults.map(x => `${x.label}|${x.message || ''}|${x.system || ''}|${typeof x.discord === 'string' && x.discord.includes('T') ? 'posted' : x.discord}`)));
     check(faultsNow.length === 2 && faultsNow[0] === 'Master caution|||posted' && faultsNow[1] === 'Pilot report|HYD G RSVR LO LVL|Hydraulics|posted', 'faults detected and reported by hand are both posted: ' + JSON.stringify(faultsNow));
     await shot('23-faults');

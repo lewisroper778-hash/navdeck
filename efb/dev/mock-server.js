@@ -194,7 +194,7 @@ http.createServer(async (req, res) => {
       const b = JSON.parse(await readBody(req));
       if (!(b.message || '').trim()) return json(res, 400, { error: 'Enter the ECAM / EICAS message or describe the fault.' });
       if (state.flight.closed) return json(res, 400, { error: 'The flight is already closed.' });
-      const x = { id: Math.random().toString(36).slice(2, 12), time: new Date().toISOString(), key: 'pilot', label: 'Pilot report', level: 'fault', source: 'pilot',
+      const x = { id: Math.random().toString(36).slice(2, 12), time: new Date().toISOString(), key: 'pilot', label: 'Pilot report', level: 'fault', source: 'pilot', reportedBy: b.reportedBy || 'Flight crew',
         message: b.message.trim(), system: b.system || '', remarks: b.remarks || '', phase: 'In flight', altFt: b.altFt ?? null, discord: 'sending' };
       (state.flight.faults = state.flight.faults || []).push(x); state.posted = [...(state.posted || []), 'fault:' + x.message];
       pushDoc('flight');
