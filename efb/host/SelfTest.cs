@@ -372,6 +372,14 @@ internal static class SelfTest
                     var pdfText = saved is null ? "" : Encoding.ASCII.GetString(Convert.FromBase64String(J.Str(saved["pdf"])));
                     Check(up1 == 1 && withDrive.Pending == 0 && pdfText.StartsWith("%PDF-1.7 drive journey log") && path.EndsWith("BAW123 EGKK-EGLL.pdf") && path.Split('/').Length == 3,
                         "journey log PDF uploaded to Google Drive as <pilot>/<year>/<date flight route>.pdf (" + path + ")");
+                    var safetyProbe = new JsonObject { ["id"] = "abc123", ["number"] = "SR-2026-0007", ["typeName"] = "Bird strike", ["severity"] = "Low", ["openedAt"] = "2026-11-30T10:00:00Z",
+                        ["flight"] = new JsonObject { ["flightNo"] = "BAW123", ["dep"] = "EGKK", ["arr"] = "EGLL" } };
+                    Check(withDrive.EnqueueSafetyDrive(safetyProbe), "closed safety report queued for the Google Drive safety reports folder");
+                    var up2 = withDrive.SendDueAsync(ignoreSchedule: true).GetAwaiter().GetResult();
+                    JsonObject? safetySaved;
+                    lock (uploads) safetySaved = uploads.LastOrDefault();
+                    Check(up2 == 1 && J.Str(safetySaved?["folder"]) == "safety" && J.Str(safetySaved?["path"]) == "2026/SR-2026-0007 Bird strike BAW123 EGKK-EGLL.pdf",
+                        "safety report uploaded to the safety reports folder (" + J.Str(safetySaved?["path"]) + ")");
                     drive.Stop();
                 }
 

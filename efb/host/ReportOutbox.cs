@@ -114,6 +114,7 @@ internal sealed class ReportOutbox : IDisposable
         var item = new JsonObject
         {
             ["kind"] = "drive",
+            ["folder"] = "flight",
             ["id"] = id,
             ["flight"] = flightNo,
             ["route"] = $"{J.Str(flight["dep"])}-{arrival}",
@@ -123,6 +124,35 @@ internal sealed class ReportOutbox : IDisposable
             ["nextTry"] = J.Iso(DateTime.UtcNow),
         };
         File.WriteAllText(Path.Combine(_dir, id + "-drive.json"), item.ToJsonString());
+        _wake.Release();
+        return true;
+    }
+
+    // Called when a safety report is closed: queue its PDF for the safety reports folder on Google Drive.
+    // Saved as <safety reports folder> / <year> / SR-2026-0001 Bird strike BAW428 EGKK-EGLL.pdf
+    public bool EnqueueSafetyDrive(JsonObject report)
+    {
+        if (!DriveAvailable) return false;
+        var id = new string(J.Str(report["id"]).Where(char.IsLetterOrDigit).Take(40).ToArray());
+        if (id.Length == 0) return false;
+        var fl = report["flight"] as JsonObject;
+        var when = J.Time(report["openedAt"]) ?? DateTime.UtcNow;
+        var flightNo = J.Str(fl?["flightNo"]);
+        var sector = J.Str(fl?["dep"]).Length > 0 ? $"{J.Str(fl?["dep"])}-{J.Str(fl?["arr"])}" : "";
+        var name = string.Join(" ", new[] { J.Str(report["number"]), J.Str(report["typeName"]), flightNo, sector }.Where(x => x.Length > 0));
+        var item = new JsonObject
+        {
+            ["kind"] = "drive",
+            ["folder"] = "safety",
+            ["id"] = "safety:" + id,
+            ["flight"] = J.Str(report["number"]),
+            ["route"] = J.Str(report["typeName"]),
+            ["path"] = $"{when:yyyy}/{(name.Length > 0 ? name : "Safety report")}.pdf",
+            ["description"] = $"NAVDECK EFB safety report {J.Str(report["number"])}: {J.Str(report["typeName"])}, severity {J.Str(report["severity"])}. {flightNo} {sector}".Trim(),
+            ["tries"] = 0,
+            ["nextTry"] = J.Iso(DateTime.UtcNow),
+        };
+        File.WriteAllText(Path.Combine(_dir, "safety" + id + "-drive.json"), item.ToJsonString());
         _wake.Release();
         return true;
     }
@@ -221,7 +251,8 @@ internal sealed class ReportOutbox : IDisposable
                 {
                     File.Delete(file);
                     sent++;
-                    if (drive) _store.Notify("Journey log saved to Google Drive", $"{J.Str(item["flight"])} {J.Str(item["route"])} is in the NAVDECK journey logs folder.", "good");
+                    if (drive) _store.Notify(J.Str(item["folder"]) == "safety" ? "Safety report saved to Google Drive" : "Journey log saved to Google Drive",
+                        $"{J.Str(item["flight"])} {J.Str(item["route"])} is in the {(J.Str(item["folder"]) == "safety" ? "safety reports" : "flight reports")} folder.", "good");
                     else if (fault) _store.MarkFault(J.Str(item["faultId"]), J.Iso(DateTime.UtcNow));
                     else if (safety)
                     {
@@ -347,6 +378,7 @@ internal sealed class ReportOutbox : IDisposable
         var body = new JsonObject
         {
             ["app"] = "NAVDECK EFB",
+            ["folder"] = J.Str(item["folder"]) is { Length: > 0 } folder ? folder : "flight",
             ["path"] = J.Str(item["path"]),
             ["description"] = J.Str(item["description"]),
             ["pdf"] = Convert.ToBase64String(pdf),

@@ -1,14 +1,17 @@
 /**
- * NAVDECK EFB: saves journey log PDFs to your Google Drive.
+ * NAVDECK EFB: saves journey logs and safety reports (PDF) to your Google Drive.
  *
- * Paste this into a new project at https://script.google.com, then Deploy > New deployment > Web app,
- * "Execute as: Me" and "Who has access: Anyone". Put the web app link (…/exec) in the GitHub secret EFB_GDRIVE_URL.
- * Keep that link private, like a Discord webhook: anyone with it could add files to the folder.
+ * 1. Paste the links of your two Drive folders below (open the folder in Google Drive and copy the address bar).
+ * 2. Deploy > New deployment > Web app, "Execute as: Me", "Who has access: Anyone".
+ * 3. Put the web app link (…/exec) in the GitHub secret EFB_GDRIVE_URL.
+ *    Keep that link private, like a Discord webhook: anyone with it could add files to the folders.
  *
- * Files are saved as:  NAVDECK Journey logs / <pilot> / <year> / 2026-11-30 BAW428 EGLL-EHAM.pdf
- * A journey log saved again (same name) replaces the older copy.
+ * Journey logs:    <flight reports folder> / <pilot> / <year> / 2026-11-30 BAW428 EGLL-EHAM.pdf
+ * Safety reports:  <safety reports folder> / <year> / SR-2026-0001 Bird strike BAW428 EGLL-EHAM.pdf
+ * A file saved again with the same name replaces the older copy.
  */
-const ROOT_FOLDER = 'NAVDECK Journey logs';
+const FLIGHT_REPORTS_FOLDER = 'PASTE THE LINK OF YOUR FLIGHT REPORTS FOLDER HERE';
+const SAFETY_REPORTS_FOLDER = 'PASTE THE LINK OF YOUR SAFETY REPORTS FOLDER HERE';
 const MAX_BYTES = 20 * 1024 * 1024;
 
 function doPost(e) {
@@ -24,7 +27,8 @@ function doPost(e) {
     if (!/\.pdf$/i.test(name)) name += '.pdf';
 
     lock.waitLock(30000);            // two pilots closing at once must not create the same folder twice
-    let folder = folderIn(DriveApp.getRootFolder(), ROOT_FOLDER);
+    const safety = body.folder === 'safety';
+    let folder = baseFolder(safety ? SAFETY_REPORTS_FOLDER : FLIGHT_REPORTS_FOLDER, safety ? 'NAVDECK Safety reports' : 'NAVDECK Flight reports');
     for (const p of parts.slice(0, 3)) folder = folderIn(folder, p);
     const old = folder.getFilesByName(name);
     while (old.hasNext()) old.next().setTrashed(true);
@@ -41,6 +45,13 @@ function doPost(e) {
 // Lets the NAVDECK build check the link works (no data is returned).
 function doGet() {
   return answer({ ok: true, service: 'NAVDECK journey logs' });
+}
+
+// The folder from its link or id; if it was not filled in, a folder of that name in My Drive.
+function baseFolder(link, fallbackName) {
+  const id = (String(link).match(/folders\/([\w-]{10,})/) || String(link).match(/^([\w-]{20,})$/) || [])[1];
+  if (id) return DriveApp.getFolderById(id);
+  return folderIn(DriveApp.getRootFolder(), fallbackName);
 }
 
 function folderIn(parent, name) {

@@ -498,6 +498,12 @@ async function sign(page) {
     check(/GSX RECEIPTS/i.test(text) && /Signed and closed/.test(text), 'journey log ends with GSX receipts and carries the PIC signature');
     await report.pdf({ path: path.join(OUT, 'journey-log.pdf'), format: 'A4', landscape: true, printBackground: true });
     await report.screenshot({ path: path.join(OUT, '17-journey-log.png'), fullPage: true });
+    const srId = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => Object.values(s.safety.reports).find(r => r.status === 'closed')?.id));
+    await report.goto(`${BASE}/report.html?embed=1&safety=${srId}`);
+    await report.waitForFunction(() => window.reportReady === true);
+    const srPdfText = await report.locator('#page').innerText();
+    check(/SR-\d{4}-\d{4}/.test(srPdfText) && /What happened/i.test(srPdfText) && /closed/i.test(srPdfText) && await report.locator('.sheet').count() === 1, 'a closed safety report prints as a one-page PDF for the safety reports folder');
+    await report.pdf({ path: path.join(OUT, 'safety-report.pdf'), format: 'A4', landscape: true, printBackground: true });
 
     // phone-width sanity check
     const small = await browser.newContext({ viewport: { width: 820, height: 1180 } });

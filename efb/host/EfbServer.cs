@@ -280,6 +280,7 @@ internal sealed class EfbServer : IAsyncDisposable
             }
             var sending = Outbox is not null && J.Bool(_store.Settings["sendReports"], true) && Outbox.EnqueueSafety(closed!);
             _store.MarkSafety(id, "discord", sending ? "sending" : "off");
+            if (Outbox is not null && J.Bool(_store.Settings["driveUpload"], true)) Outbox.EnqueueSafetyDrive(closed!);
             await Json(ctx, new JsonObject { ["ok"] = true, ["sending"] = sending });
         });
 
