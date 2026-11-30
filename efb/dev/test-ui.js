@@ -190,7 +190,12 @@ async function sign(page) {
     await page.waitForTimeout(200);
     check((await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.flight.times.tsat))) !== null, 'TSAT entered with the keypad');
 
-    await sim('refuel'); await sim('out'); await sim('off');
+    await sim('refuel'); await sim('out');
+    await page.waitForTimeout(400);
+    check(await page.evaluate(() => location.hash) === '#flight' && /Now: Taxi out/i.test(await page.locator('#now-card').innerText()), 'pushback opens the Flight page with the taxi-out information');
+    await sim('off');
+    await page.waitForTimeout(400);
+    check(await page.evaluate(() => location.hash) === '#navlog', 'after takeoff the NavLog is shown');
     for (let i = 0; i < 4; i++) await sim('fix');
     await sim('fuelcheck');
     await tab('navlog');
@@ -247,7 +252,12 @@ async function sign(page) {
     await page.waitForTimeout(400);
     const undone = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => ({ on: s.flight.times.on || null, landing: s.flight.landing || null })));
     check(undone.on === null && undone.landing === null, 'Undo landing clears the landing so the flight continues');
-    await sim('on'); await sim('in');
+    await sim('on');
+    await page.waitForTimeout(400);
+    check(await page.evaluate(() => location.hash) === '#landing', 'after touchdown the Landing page is shown');
+    await sim('in');
+    await page.waitForTimeout(400);
+    check(await page.evaluate(() => location.hash) === '#flight' && /Now: Arrived/i.test(await page.locator('#now-card').innerText()), 'on blocks shows the Flight page with the arrival summary');
     await page.waitForTimeout(300);
 
     await tab('times');

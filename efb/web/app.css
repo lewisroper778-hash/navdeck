@@ -437,3 +437,7 @@ table.tbl { font-size: 14px; border-collapse: separate; border-spacing: 0; }
 .flap-opt { min-width: 64px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font: 700 17px var(--mono, ui-monospace), monospace; cursor: pointer; }
 .flap-opt:hover { border-color: var(--accent); }
 .flap-opt.on { background: var(--accent); border-color: transparent; color: #fff; box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 35%, transparent); }
+/* ---------- "Now" panel on the Flight page */
+.now-card { border-color: color-mix(in srgb, var(--accent) 35%, var(--line-soft)); background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, var(--card)), var(--card) 60%); }
+.now-card > h3 { color: var(--text); font-size: 12.5px; }
+.now-card .kv > div > b .tap { font-size: 19px; }

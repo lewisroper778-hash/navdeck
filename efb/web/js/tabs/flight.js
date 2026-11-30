@@ -27,6 +27,52 @@ function startCard() {
         h('button', { class: 'btn', onclick: newBlank }, 'New flight without SimBrief'))));
 }
 
+// What matters right now, for the current stage of the flight, in one place.
+function nowCard() {
+  const f = S.flight, t = f.times, fu = f.fuel, sim = S.sim;
+  const fob = sim.connected && sim.fobKg > 0 ? sim.fobKg : null;
+  const flapsBtn = phase => h('button', { class: 'tap', onclick: () => chooseFlaps(phase) }, f.flaps?.[phase] || 'Choose');
+  const cell = (label, value, small) => h('div', null, h('span', null, label), h('b', { class: 'mono' }, value ?? '--'), small ? h('small', null, small) : null);
+  const since = iso => (iso ? fmtDur(diffMs(iso, now().toISOString())) : '--');
+  let title, cells, hint = null;
+  if (!t.out) {
+    title = 'Before departure';
+    cells = [cell('STD', t.std ? fmtT(t.std) + 'z' : '--', t.tsat ? 'TSAT ' + fmtT(t.tsat) + 'z' : null), cell('CTOT', t.ctot ? fmtT(t.ctot) + 'z' : '--'),
+      cell('Fuel on board', fmtW(fob ?? fu.out), 'Plan block ' + fmtW(fu.planRamp)), cell('Passengers', f.load?.final ? String(f.load.final.pax) : f.load ? String(f.load.booked) + ' booked' : '--', f.load?.sheetSig ? 'Load sheet signed' : 'Load sheet signed at pushback'),
+      h('div', null, h('span', null, 'Takeoff flaps'), h('b', null, flapsBtn('takeoff')))];
+    hint = 'Off blocks is recorded when you push back or start to taxi.';
+  } else if (!t.off) {
+    title = 'Taxi out';
+    cells = [cell('Off blocks', fmtT(t.out) + 'z', since(t.out) + ' ago'), cell('CTOT', t.ctot ? fmtT(t.ctot) + 'z' : '--'),
+      cell('Fuel on board', fmtW(fob ?? fu.out), 'Taxi burn ' + (fob != null && fu.out != null ? fmtW(fu.out - fob) : '--')),
+      cell('Departure', f.dep, f.altn ? 'Alternate ' + f.altn : null), h('div', null, h('span', null, 'Takeoff flaps'), h('b', null, flapsBtn('takeoff')))];
+  } else if (!t.on) {
+    const next = f.navlog.find(x => !x.ata);
+    const last = [...f.navlog].reverse().find(x => x.ata && x.fob != null && x.planFob != null);
+    const diff = last ? last.fob - last.planFob : null;
+    title = 'In flight';
+    cells = [cell('Next fix', next ? next.ident : '--', next && sim.nextDistNm != null ? Math.round(sim.nextDistNm) + ' nm to go' : null),
+      cell('Fuel vs plan', diff == null ? '--' : (diff >= 0 ? '+' : '−') + fmtW(Math.abs(diff)), last ? 'at ' + last.ident : 'after the first fix'),
+      cell('Fuel on board', fmtW(fob), 'Plan landing ' + fmtW(fu.planLanding)), cell('Airborne', since(t.off), t.sta ? 'STA ' + fmtT(t.sta) + 'z' : null),
+      h('div', null, h('span', null, 'Landing flaps'), h('b', null, flapsBtn('landing')))];
+  } else if (!t.in) {
+    title = 'Landed, taxi in';
+    cells = [cell('Landing', fmtT(t.on) + 'z', since(t.on) + ' ago'), cell('Landing rate', f.landing?.rate != null ? f.landing.rate + ' fpm' : '--', rateRating(f.landing?.rate)),
+      cell('Runway', f.landing?.runway ? `${f.landing.airport || f.arr} ${f.landing.runway}` : '--'), cell('Fuel on board', fmtW(fob ?? fu.on)),
+      h('div', null, h('span', null, 'Landing flaps'), h('b', null, flapsBtn('landing')))];
+    hint = 'On blocks is recorded when you stop at the gate.';
+  } else {
+    title = 'Arrived';
+    cells = [cell('Block time', fmtDur(diffMs(t.out, t.in)), 'Plan ' + (t.planBlockMin != null ? fmtDur(t.planBlockMin * 60000) : '--')),
+      cell('Fuel burned', fu.out != null && fu.in != null ? fmtW(fu.out - fu.in) : '--', 'Plan trip ' + fmtW(fu.planTrip)),
+      cell('Landing rate', f.landing?.rate != null ? f.landing.rate + ' fpm' : '--', rateRating(f.landing?.rate)), cell('On blocks', fmtT(t.in) + 'z')];
+    hint = 'Shut down the engines and the EFB asks you to sign and close.';
+  }
+  return h('div', { class: 'card c12 now-card', id: 'now-card' },
+    h('h3', null, 'Now: ' + title, h('span', { class: 'spacer' }), hint && h('small', { class: 'muted', style: { textTransform: 'none', letterSpacing: '0', fontWeight: '500' } }, hint)),
+    h('div', { class: 'kv' }, cells));
+}
+
 function eventsCard() {
   const f = S.flight, t = f.times, fu = f.fuel;
   const cell = (label, time, fuel) => h('div', null, h('span', null, label), h('b', { class: 'mono' }, fmtT(time) + (time ? 'z' : '')), h('small', null, 'FOB ' + fmtW(fuel)));
@@ -182,6 +228,7 @@ export default {
       !f.closed && needReason && h('div', { class: 'banner' }, h('div', null, h('b', null, (() => { const open = f.goArounds.filter(g => !g.reason); const tg = open.some(g => g.kind === 'touch-and-go'), ga = open.some(g => g.kind !== 'touch-and-go'); return (ga && tg ? 'Go-around and touch-and-go detected. ' : tg ? 'Touch-and-go detected. ' : 'Go-around detected. '); })()), 'The reason must be entered before the flight can be signed and closed.'), h('div', { class: 'spacer' }), h('button', { class: 'btn small', onclick: signAndClose }, 'Enter reason')),
       f.diversion && h('div', { class: 'banner b-bad' }, h('div', null, h('b', null, `Diverted to ${f.diversion.to}. `), `${fmtT(f.diversion.time)}z  ${f.diversion.reason || ''}`)),
       h('div', { class: 'grid' },
+        !f.closed && nowCard(),
         !f.closed && stepsCard(),
         h('div', { class: 'card c12 hero' },
           h('div', { class: 'row' },
@@ -202,5 +249,7 @@ export default {
   live() {
     const bar = document.getElementById('phase-bar');
     if (bar) bar.replaceWith(phaseBar());
+    const nowEl = document.getElementById('now-card');
+    if (nowEl && !nowEl.contains(document.activeElement)) nowEl.replaceWith(nowCard());
   },
 };
