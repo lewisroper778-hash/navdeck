@@ -108,8 +108,9 @@ internal sealed class MainForm : Form
             settings.ShouldPrintBackgrounds = true;
             settings.ShouldPrintHeaderAndFooter = false;
             settings.MarginTop = settings.MarginBottom = settings.MarginLeft = settings.MarginRight = 0;
-            settings.PageWidth = 8.27;      // A4 in inches
+            settings.PageWidth = 8.27;      // A4 in inches, turned to landscape: the journey log is A4 landscape
             settings.PageHeight = 11.69;
+            settings.Orientation = CoreWebView2PrintOrientation.Landscape;
             if (!await core.PrintToPdfAsync(file, settings))
                 throw new InvalidOperationException("The PDF could not be created.");
             return await File.ReadAllBytesAsync(file);

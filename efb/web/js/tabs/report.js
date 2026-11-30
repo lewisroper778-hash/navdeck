@@ -22,7 +22,7 @@ async function sendToCompany() {
 
 function renderHead() {
   const f = S.flight;
-  head.replaceChildren(h('h2', null, 'Report'), h('div', { class: 'spacer' }),
+  head.replaceChildren(h('h2', null, 'Journey log'), h('div', { class: 'spacer' }),
     f.closed ? h('span', { class: 'tag good' }, `Signed by ${f.closed.name}, ${fmtT(f.closed.time)}z`) : h('span', { class: 'tag warn' }, 'Draft, not signed'),
     !f.closed && h('button', { class: 'btn', onclick: signAndClose, disabled: !f.dep }, 'Sign and close flight'),
     h('button', { class: 'btn', onclick: sendToCompany, disabled: !f.dep }, 'Send to company'),

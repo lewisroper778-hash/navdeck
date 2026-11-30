@@ -467,15 +467,20 @@ async function sign(page) {
     check(/Unstable approach/.test(text), 'journey log includes the go-around reason');
     check(/British Airways \(BA \/ BAW\)/.test(text), 'journey log names the airline from the flight');
     check(/SR-\d{4}-0001/.test(text), 'journey log lists the flight\'s safety reports');
-    check(/Flaps\s+T\/O 1\+F\s+·\s+LDG FULL/.test(text), 'journey log shows the flap settings');
-    const sectionOrder = await report.$$eval('h2', els => els.map(e => e.textContent.trim()));
-    check(sectionOrder.indexOf('Load sheet and LID') === sectionOrder.indexOf('Times and fuel') + 2, 'load sheet sits under times and fuel: ' + sectionOrder.join(' | '));
+    check(/Flaps\s+T\/O 1\+F\s+·\s+LDG FULL/i.test(text), 'journey log shows the flap settings');
+    const pages = await report.$$eval('.sheet', els => els.map(e => ({ title: e.dataset.title, w: e.offsetWidth, h: e.offsetHeight, over: e.querySelector('.body').scrollHeight > e.querySelector('.body').clientHeight + 2, tables: e.querySelectorAll('table').length })));
+    const titles = pages.map(p => p.title);
+    check(pages.every(p => p.w > p.h), 'journey log pages are landscape: ' + titles.join(' | '));
+    check(titles[0] === 'Flight summary' && titles[1] === 'Load and fuel' && titles[2] === 'Navigation log' && titles[titles.length - 1] === "Commander's certification", 'journey log goes page by page: ' + titles.join(' | '));
+    check(pages.filter(p => p.title === 'Navigation log').every(p => p.tables === 1), 'the waypoints are on their own page');
+    check(pages.every(p => !p.over), 'no page is overfilled: ' + pages.filter(p => p.over).map(p => p.title).join(', '));
+    check(/Page 1 of \d/.test(text), 'pages are numbered');
     check(/HYD G RSVR LO LVL/.test(text) && /Master caution/.test(text), 'journey log lists the aircraft faults');
     check(await report.locator('.band img.airline').count() === 1, 'journey log carries the airline logo from the profile');
     const guess = await report.evaluate(() => import('/js/airlines.js').then(m => [m.airlineOf({ flightNo: 'EZY45TK' })?.name, m.airlineOf({ callsign: 'U22041' })?.name, m.airlineOf({ flightNo: 'FR1234' })?.name, m.airlineOf({ flightNo: 'XYZ1' })]));
     check(guess[0] === 'easyJet' && guess[1] === 'easyJet' && guess[2] === 'Ryanair' && guess[3] === null, 'airline recognised from ICAO or IATA flight numbers: ' + JSON.stringify(guess));
     check(/GSX RECEIPTS/i.test(text) && /Signed and closed/.test(text), 'journey log ends with GSX receipts and carries the PIC signature');
-    await report.pdf({ path: path.join(OUT, 'journey-log.pdf'), format: 'A4', printBackground: true });
+    await report.pdf({ path: path.join(OUT, 'journey-log.pdf'), format: 'A4', landscape: true, printBackground: true });
     await report.screenshot({ path: path.join(OUT, '17-journey-log.png'), fullPage: true });
 
     // phone-width sanity check
