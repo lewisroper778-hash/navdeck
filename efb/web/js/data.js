@@ -107,19 +107,20 @@ export const SAFETY_CATEGORIES = ['Bird strike', 'Turbulence', 'TCAS RA', 'Techn
 export const CREW_ROLES = ['PIC', 'FO', 'Relief', 'Purser', 'Cabin crew', 'Observer'];
 
 export const ALL_TABS = [
-  { id: 'flight', group: 'flight', label: 'Flight', icon: 'M3 12l18-8-6 16-3-7-9-1z' },
-  { id: 'occ', group: 'flight', label: 'OCC', icon: 'M4 5h16v11H8l-4 4V5z' },
-  { id: 'loads', group: 'flight', label: 'Loads', icon: 'M4 7h16v12H4zM8 7V4h8v3' },
-  { id: 'navlog', group: 'flight', label: 'NavLog', icon: 'M5 4h14v16H5zM8 8h8M8 12h8M8 16h5' },
-  { id: 'times', group: 'flight', label: 'Times', icon: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 3' },
-  { id: 'landing', group: 'flight', label: 'Landing', icon: 'M3 19h18M4 14l6 1 9-4-2-3-8 3-3-3-2 1 2 4z' },
-  { id: 'gsx', group: 'ground', label: 'GSX', icon: 'M3 16h13V8H3zM16 11h3l2 3v2h-5M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z' },
-  { id: 'live', group: 'ground', label: 'Live', icon: 'M12 12m-2 0a2 2 0 104 0 2 2 0 10-4 0M7.8 7.8a6 6 0 000 8.4M16.2 7.8a6 6 0 010 8.4M4.9 4.9a10 10 0 000 14.2M19.1 4.9a10 10 0 010 14.2' },
-  { id: 'safety', group: 'library', label: 'Safety', icon: 'M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6zM9 12l2 2 4-4' },
-  { id: 'docs', group: 'library', label: 'Documents', icon: 'M6 3h9l4 4v14H6zM15 3v4h4' },
-  { id: 'report', group: 'library', label: 'Report', icon: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h3' },
-  { id: 'settings', group: 'system', label: 'Settings', icon: 'M12 9a3 3 0 100 6 3 3 0 000-6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4' },
+  { id: 'flight', code: 'FLT', label: 'Flight', icon: 'M3 12l18-8-6 16-3-7-9-1z' },
+  { id: 'navlog', code: 'RTE', label: 'Route', icon: 'M5 19c3 0 3-5 7-5s4-8 7-8M5 19a2 2 0 100-.1M19 6a2 2 0 100-.1' },
+  { id: 'ops', code: 'OPS', label: 'Ops', icon: 'M4 5h16v11H8l-4 4V5zM8 9h8M8 12h5' },
+  { id: 'safety', code: 'SAF', label: 'Safety', icon: 'M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6zM9 12l2 2 4-4' },
+  { id: 'report', code: 'LOG', label: 'Journey log', icon: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h3' },
+  { id: 'docs', code: 'DOC', label: 'Documents', icon: 'M6 3h9l4 4v14H6zM15 3v4h4' },
+  { id: 'settings', code: 'SYS', label: 'Settings', icon: 'M12 9a3 3 0 100 6 3 3 0 000-6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4' },
 ];
+
+// Pages that became part of another page in 1.11. Old links and buttons still work.
+// "page/section" opens the page and scrolls to that section.
+export const PAGE_ALIASES = { times: 'flight/times', landing: 'flight/arrival', loads: 'flight/loads', occ: 'ops', gsx: 'ops/gsx' };
+// Pages reached from inside another page, shown as that page in the sidebar.
+export const SUB_PAGES = { live: 'navlog' };
 
 // Company messages sent by "OCC" as the flight progresses. {placeholders} are filled from the flight.
 export const OCC_TEMPLATES = {

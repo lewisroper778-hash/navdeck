@@ -87,12 +87,14 @@ function renderReceipts() {
     list.length > 0 && h('div', { class: 'kv', style: { marginBottom: '12px' } },
       groups.map(([name, v]) => h('div', null, h('span', null, name), h('b', { class: 'mono' }, `${num(v, 2)}`), h('small', null, S.settings.currency))),
       h('div', null, h('span', null, 'Total'), h('b', { class: 'mono', style: { color: 'var(--accent)' } }, `${num(total, 2)}`), h('small', null, S.settings.currency))),
-    list.length ? h('table', { class: 'tbl' },
-      h('thead', null, h('tr', null, ['Time', 'Service', 'Details', 'Amount', ''].map(x => h('th', null, x)))),
-      h('tbody', null, list.map((r, i) => h('tr', null,
-        h('td', { class: 'mono' }, fmtT(r.time) + 'z'), h('td', null, r.type, r.auto ? h('span', { class: 'tag accent', style: { marginLeft: '8px' } }, 'Automatic') : null),
-        h('td', null, r.text), h('td', { class: 'num' }, `${num(r.amount, 2)} ${r.currency || ''}`),
-        h('td', { style: { width: '44px' } }, !f.closed && h('button', { class: 'btn small', 'aria-label': 'Remove', onclick: () => del('flight', ['gsx', 'receipts', i]) }, '✕'))))))
+    list.length ? h('div', { class: 'tickets' }, list.map((r, i) => h('div', { class: 'ticket' + (r.type === 'Fuel' ? ' t-fuel' : AIRPORT_CHARGE_TYPES.includes(r.type) ? ' t-airport' : '') },
+      h('div', { class: 'ticket-main' },
+        h('div', { class: 'ticket-top' }, h('small', null, r.type), h('span', { class: 'mono muted' }, fmtT(r.time) + 'z')),
+        h('div', { class: 'ticket-text' }, r.text),
+        r.auto ? h('span', { class: 'tag accent' }, 'Automatic') : h('span', { class: 'tag' }, 'Added by hand')),
+      h('div', { class: 'ticket-stub' },
+        h('b', { class: 'mono' }, num(r.amount, 2)), h('small', null, r.currency || S.settings.currency || ''),
+        !f.closed && h('button', { class: 'ticket-x', 'aria-label': 'Remove', onclick: () => del('flight', ['gsx', 'receipts', i]) }, '✕')))))
       : h('div', { class: 'empty' }, 'Receipts are added automatically: fuel when refuelling is detected, pushback, boarding, deboarding, catering and de-icing when GSX completes them, and the airport charges when you are on blocks. You can also add your own. All of them appear in the journey log PDF.'));
 }
 

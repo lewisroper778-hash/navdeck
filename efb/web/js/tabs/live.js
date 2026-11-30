@@ -1,4 +1,5 @@
 // Live: pilots online on the VATSIM network, on a map and in a list. Friends are kept in Settings.
+import { routeTabs } from '../sections.js';
 import { S, h, api, setS, num, fmtT, fmtAlt } from '../core.js';
 import { toast } from '../widgets.js';
 
@@ -144,7 +145,7 @@ export default {
     listEl = h('div', { class: 'live-list' });
     mapEl = h('div', { class: 'live-map' }, !window.L && h('div', { class: 'empty' }, 'The map is not available on this device. The list shows everyone online.'));
     root.append(h('div', { class: 'vlive' },
-      h('div', { class: 'live-top' }, h('h2', null, 'Live'), h('span', { class: 'tag' }, 'VATSIM network'), seg, search, h('div', { class: 'spacer' }), headEl),
+      h('div', { class: 'live-top' }, h('h2', null, 'Route'), routeTabs('live'), h('span', { class: 'tag' }, 'VATSIM network'), seg, search, h('div', { class: 'spacer' }), headEl),
       h('div', { class: 'live-body' }, mapEl, listEl)));
     map = null; lastFit = '';
     if (data) renderAll();

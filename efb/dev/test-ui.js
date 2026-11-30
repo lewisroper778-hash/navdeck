@@ -46,7 +46,11 @@ async function sign(page) {
     page.on('pageerror', e => errors.push('pageerror: ' + e.message));
     page.on('console', m => { if (m.type() === 'error' && !/pdf\.min\.js|Failed to load resource/.test(m.text())) errors.push('console: ' + m.text()); });
     const shot = name => page.screenshot({ path: path.join(OUT, name + '.png') });
-    const tab = async id => { await page.click(`#rail a[href="#${id}"]`); await page.waitForTimeout(250); };
+    const tab = async id => {   // old page names (times, landing, occ...) open the section of the page they are part of now
+      if (await page.locator(`#rail a[href="#${id}"]`).count()) await page.click(`#rail a[href="#${id}"]`);
+      else await page.evaluate(h => { location.hash = h; }, id);
+      await page.waitForTimeout(300);
+    };
 
     await post('/api/patch', { doc: 'settings', ops: [{ op: 'set', path: ['simbriefUser'], value: 'demo' }] });
     await page.goto(BASE);
@@ -96,7 +100,7 @@ async function sign(page) {
     await page.click('text=Load SimBrief plan');
     await page.waitForSelector('text=Import a SimBrief file');
     await page.setInputFiles('.modal input[type=file]', xmlFile);
-    await page.waitForSelector('.big:has-text("EGLL → EHRD")');
+    await page.waitForSelector('.bpass:has-text("EHRD")');
     const nav = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.flight.navlog.length));
     check(nav === 9, 'SimBrief XML file imported with its NavLog');
     await page.click('button:has-text("Load SimBrief plan")');
@@ -104,7 +108,7 @@ async function sign(page) {
     await page.waitForSelector('text=Pull from SimBrief');
     await shot('00-simbrief');
     await page.click('text=Pull latest plan');
-    await page.waitForSelector('.big:has-text("EGLL → EHAM")');
+    await page.waitForSelector('.bpass:has-text("EHAM")');
     check(true, 'latest SimBrief plan pulled by username');
     await page.waitForTimeout(300);
     const railLogo = await page.locator('#rail .brand img').getAttribute('src');
@@ -184,7 +188,7 @@ async function sign(page) {
     await shot('04-occ');
 
     await tab('times');
-    await page.click('.kv button.tap >> nth=6');            // TSAT
+    await page.click('#sec-times .kv button.tap >> nth=6');   // TSAT
     for (const k of '1015') await page.click(`.key:text-is("${k}")`);
     await page.click('.keypad .btn.primary');
     await page.waitForTimeout(200);
@@ -254,7 +258,7 @@ async function sign(page) {
     check(undone.on === null && undone.landing === null, 'Undo landing clears the landing so the flight continues');
     await sim('on');
     await page.waitForTimeout(400);
-    check(await page.evaluate(() => location.hash) === '#landing', 'after touchdown the Landing page is shown');
+    check(await page.evaluate(() => location.hash) === '#flight/arrival', 'after touchdown the Landing page is shown');
     await sim('in');
     await page.waitForTimeout(400);
     check(await page.evaluate(() => location.hash) === '#flight' && /Now: Arrived/i.test(await page.locator('#now-card').innerText()), 'on blocks shows the Flight page with the arrival summary');
@@ -439,7 +443,7 @@ async function sign(page) {
     const railOk = await shortPage.evaluate(() => {
       const r = document.getElementById('rail');
       const labels = [...r.querySelectorAll('a .lbl')];
-      return labels.length >= 12 && labels.every(l => l.offsetWidth > 0) && r.scrollHeight <= r.clientHeight + 1;
+      return labels.length === 7 && labels.every(l => l.offsetWidth > 0) && r.scrollHeight <= r.clientHeight + 1;
     });
     check(railOk, 'sidebar shows every section name and fits a short screen without scrolling');
     await shortPage.screenshot({ path: path.join(OUT, '22-sidebar-short.png') });
