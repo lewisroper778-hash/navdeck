@@ -1,0 +1,18 @@
+name: NAVDECK EFB Google Drive test
+
+# Sends a test PDF to the flight reports and safety reports folders through the NAVDECK Google Drive script.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload a test PDF to each folder
+        env:
+          DRIVE_URL: ${{ secrets.EFB_GDRIVE_URL }}
+        run: python3 .github/scripts/drive-test.py
