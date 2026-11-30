@@ -1,142 +1,260 @@
-// Journey log: one printable page set used for the on-screen report and the PDF export.
+// Journey log: A4 landscape, page by page, laid out like airline flight paperwork.
+// Used for the on-screen Journey log, the PDF export and the journey log posted to Discord.
+//
+//   1  Flight summary         route, block times, key figures, flight details, crew
+//   2  Load and fuel          mass and balance, fuel plan against actual, schedule, delays, signatures
+//   3+ Navigation log         the waypoints on their own page(s)
+//   .  Landing                touchdown, go-arounds, fuel checks
+//   .  Occurrences            aircraft faults, safety reports, diversion (only when there are any)
+//   .  Ground handling        GSX receipts and airport charges (only when there are any)
+//   .  Commander's certification   movement messages and the PIC signature
 import { S, h, api, loadState, useFlight, fmtT, fmtDate, fmtDur, fmtW, fmtSignedW, fmtVol, fmtAlt, diffMs, num, wUnit } from './core.js';
 import { drawTouchdown, lateralText, rateRating } from './widgets.js';
 import { navTimes } from './tabs/navlog.js';
-import { loadSheetText, loadFigures } from './tabs/loads.js';
+import { loadFigures } from './tabs/loads.js';
 import { SPECIAL_CODES } from './data.js';
 import { airlinesReady, airlineOf, airlineLogoImg } from './airlines.js';
 import { flapsText } from './flaps.js';
 
 const q = new URLSearchParams(location.search);
-const section = (title, ...kids) => h('div', { class: 'section' }, h('h2', null, title), ...kids);
-const tbl = (heads, rows) => h('table', null, h('thead', null, h('tr', null, heads.map(x => h('th', { class: x.startsWith('#') ? 'num' : '' }, x.replace(/^#/, ''))))), h('tbody', null, rows));
+const NAV_ROWS = 20;        // waypoints per page
+const RECEIPT_ROWS = 15;    // receipts per page
+
+const cell = (label, value, small, cls = '') => h('div', null, h('span', { class: 'lbl' }, label), h('b', { class: cls }, value ?? '--'), small ? h('small', null, small) : null);
+const tbl = (heads, rows, foot) => h('table', null,
+  h('thead', null, h('tr', null, heads.map(x => h('th', { class: x.startsWith('#') ? 'num' : '' }, x.replace(/^#/, ''))))),
+  h('tbody', null, rows, foot));
 const td = (v, cls) => h('td', { class: cls || '' }, v);
+const block = (title, ...kids) => h('div', { class: 'blk' }, h('h2', null, title), ...kids);
+const z = iso => (iso ? fmtT(iso) + 'z' : '--:--');
+const plan = min => (min != null ? fmtDur(min * 60000) : '--');
+const chunk = (list, n) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out.length ? out : [[]]; };
+const toWr = kg => Math.round(Number(fmtW(kg, false).replace(/[^\d.-]/g, '')) / 10) * 10;
+const PLANE = '<svg viewBox="0 0 24 24"><path d="M21 12l-7-2-4-7H8l2 7-5 1-2-2H2l1 3-1 3h1l2-2 5 1-2 7h2l4-7z"/></svg>';
 
 function build() {
   const f = S.flight, t = f.times, fu = f.fuel, st = S.settings;
   const airline = airlineOf(f);
   const profile = (st.profiles || []).find(p => p.id === f.profile) || (st.profiles || []).find(p => p.icao && p.icao.toUpperCase() === (airline?.icao || ''));
+  if (profile?.color) {
+    document.documentElement.style.setProperty('--brand', profile.color);
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(profile.color.slice(i, i + 2), 16));
+    document.documentElement.style.setProperty('--brand-soft', `rgba(${r}, ${g}, ${b}, .08)`);
+  }
+  const company = profile?.name || airline?.name || st.company || 'NAVDECK';
+  const fno = f.flightNo || f.callsign || '----';
+  const date = fmtDate(t.out || t.off || t.std || f.created);
+  const arr = f.diversion ? f.diversion.to : (f.arr || '----');
+  const pic = f.closed?.name || f.crew.find(c => c.role === 'PIC')?.name || st.picName || '--';
+  const sheets = [];
+
+  // one sheet: header with the airline and the flight, the page title, the contents, and the footer
+  const sheet = (title, sub, ...content) => {
+    const first = !sheets.length;
+    const el = h('section', { class: 'sheet', 'data-title': title },
+      h('header', { class: 'head' + (first ? ' band' : '') },
+        h('div', { class: 'who' }, first ? airlineLogoImg(f, profile, st, h) : airlineLogoImg(f, profile, st, h),
+          h('div', { class: 'name' }, h('b', null, company), h('small', null, 'Journey log'))),
+        h('div', { class: 'title' }, h('b', null, title), sub && h('small', null, sub)),
+        h('div', { class: 'ids' },
+          h('div', null, h('span', null, 'Flight'), h('b', null, fno)),
+          h('div', null, h('span', null, 'Date'), h('b', null, date || '--')),
+          h('div', null, h('span', null, 'Sector'), h('b', null, `${f.dep || '----'}-${arr}`)),
+          h('div', null, h('span', null, 'Reg'), h('b', null, f.reg || '--')))),
+      h('div', { class: 'body' }, ...content),
+      h('footer', { class: 'foot' },
+        h('span', null, `NAVDECK EFB  ·  Electronic journey log  ·  Ref JL-${String(f.id || '').slice(0, 8).toUpperCase()}`),
+        h('span', { class: 'mid ' + (f.closed ? 'ok' : 'draft') }, f.closed ? 'Signed and closed' : 'Draft, not signed'),
+        h('span', { class: 'pg' })));
+    // only the first page's logo counts as "the" airline logo (smaller copies on the other pages)
+    if (!first) el.querySelector('.head img')?.classList.remove('airline');
+    sheets.push(el);
+    return el;
+  };
+
+  // ------------------------------------------------------------------ 1. flight summary
   const burn = fu.out != null && fu.in != null ? fu.out - fu.in : null;
-  const page = document.getElementById('page');
-  const parts = [];
-
-  const arrCode = f.diversion ? f.diversion.to : (f.arr || '----');
-  const rateTile = f.landing?.rate != null ? (f.landing.rate < 250 ? 'good' : f.landing.rate < 600 ? 'warn' : 'bad') : '';
   const fuelDiff = fu.in != null && fu.planLanding != null ? fu.in - fu.planLanding : null;
-  parts.push(h('div', { class: 'band' }, airlineLogoImg(f, profile, st, h),
-    h('div', { class: 'who' }, h('h1', null, profile?.name || airline?.name || st.company || 'NAVDECK'), h('div', null, 'Journey log')),
-    h('div', { class: 'right' },
-      h('div', { class: 'fno' }, f.flightNo || f.callsign || '----'),
-      h('div', { class: 'date' }, fmtDate(t.out || t.off || f.created) + (f.reg ? '  ·  ' + f.reg : '')),
-      h('span', { class: 'stamp ' + (f.closed ? 'ok' : 'draft') }, f.closed ? 'SIGNED AND CLOSED' : 'DRAFT, NOT SIGNED'))));
+  const blockMs = diffMs(t.out, t.in), airMs = diffMs(t.off, t.on);
+  const rate = f.landing?.rate;
+  const rateCls = rate == null ? '' : rate < 250 ? 'good' : rate < 600 ? 'warn' : 'bad';
+  const linked = Object.values(S.safety?.reports || {}).filter(r => r.flight?.id === f.id);
+  const faults = f.faults || [];
+  sheet('Flight summary', `${f.depName || f.dep || ''}${f.arrName || f.arr ? ' to ' + (f.diversion ? f.diversion.to : f.arrName || f.arr) : ''}`,
+    h('div', { class: 'route' },
+      h('div', { class: 'apt' }, h('b', null, f.dep || '----'), h('span', null, f.depName || 'Departure')),
+      h('div', { class: 'path', html: PLANE }, h('small', null, [f.type, f.cruiseFl, f.distanceNm ? num(f.distanceNm) + ' nm' : ''].filter(Boolean).join('  ·  '))),
+      h('div', { class: 'apt to' }, h('b', null, arr), h('span', null, f.diversion ? `Diverted, planned ${f.arr}` : f.arrName || 'Arrival'))),
+    h('div', { class: 'cols c64' },
+      h('div', { class: 'blk' },
+        h('h2', null, 'Block times (UTC)'),
+        tbl(['', '#Scheduled', '#Actual', '#Fuel on board', '#Used'], [
+          ['Off blocks', t.std, t.out, fu.out], ['Take-off', null, t.off, fu.off], ['Landing', null, t.on, fu.on], ['On blocks', t.sta, t.in, fu.in],
+        ].map(([n, sched, act, fob], i) => h('tr', null, td(h('b', null, n)), td(sched ? z(sched) : '', 'num muted'), td(z(act), 'num'), td(fmtW(fob), 'num'),
+          td(i && fu.out != null && fob != null ? fmtW(fu.out - fob) : '', 'num muted'))))),
+      block('Flight details', h('div', { class: 'form f2' },
+        cell('Airline', airline ? `${airline.name}${airline.iata || airline.icao ? ' (' + [airline.iata, airline.icao].filter(Boolean).join(' / ') + ')' : ''}` : company),
+        cell('Aircraft', [f.type, f.reg].filter(Boolean).join('  ') || '--'),
+        cell('Flaps', flapsText(f) || '--'),
+        cell('Alternate', f.altn || '--'),
+        cell('Pilot in command', pic),
+        cell('Crew', f.crew.length ? `${f.crew.length} on board` : '--', f.crew.filter(c => c.role !== 'PIC').slice(0, 3).map(c => `${c.role} ${c.name}`).join(', '))))),
+    h('div', { class: 'kpis' },
+      h('div', { class: 'kpi' }, h('span', { class: 'lbl' }, 'Block time'), h('b', null, fmtDur(blockMs)), h('small', null, 'Plan ' + plan(t.planBlockMin))),
+      h('div', { class: 'kpi' }, h('span', { class: 'lbl' }, 'Flight time'), h('b', null, fmtDur(airMs)), h('small', null, 'Plan ' + plan(t.planAirMin))),
+      h('div', { class: 'kpi' }, h('span', { class: 'lbl' }, 'Fuel burned'), h('b', null, fmtW(burn)), h('small', null, 'Plan trip ' + fmtW(fu.planTrip))),
+      h('div', { class: 'kpi ' + (fuelDiff == null ? '' : fuelDiff >= 0 ? 'good' : 'bad') }, h('span', { class: 'lbl' }, 'Arrival fuel vs plan'), h('b', null, fuelDiff == null ? '--' : fmtSignedW(fuelDiff) + ' ' + wUnit()), h('small', null, 'On blocks ' + fmtW(fu.in))),
+      h('div', { class: 'kpi ' + rateCls }, h('span', { class: 'lbl' }, 'Landing rate'), h('b', null, rate != null ? num(rate) + ' fpm' : '--'), h('small', null, rateRating(rate) || 'At touchdown'))),
+    block('Remarks', h('div', { class: 'flags' },
+      h('span', { class: 'flag ' + (f.goArounds.length ? 'warn' : 'good') }, f.goArounds.length ? `${f.goArounds.length} go-around / touch-and-go` : 'No go-arounds'),
+      h('span', { class: 'flag ' + (f.diversion ? 'bad' : 'good') }, f.diversion ? 'Diverted to ' + f.diversion.to : 'No diversion'),
+      h('span', { class: 'flag ' + (faults.length ? 'warn' : 'good') }, faults.length ? `${faults.length} aircraft fault${faults.length > 1 ? 's' : ''}` : 'No aircraft faults'),
+      h('span', { class: 'flag ' + (linked.length ? 'warn' : 'good') }, linked.length ? `${linked.length} safety report${linked.length > 1 ? 's' : ''}` : 'No safety reports'),
+      h('span', { class: 'flag ' + (f.occ.delays.length ? 'warn' : 'good') }, f.occ.delays.length ? `Delay ${f.occ.delays.reduce((a, d) => a + d.minutes, 0)} min` : 'No delays'))));
 
-  const body = h('div', { class: 'body' });
-  body.append(
-    h('div', { class: 'trip' },
-      h('div', { class: 'apt' }, h('b', null, f.dep || '----'), h('span', null, f.depName || 'Departure'), h('small', null, 'OFF BLOCKS ' + (t.out ? fmtT(t.out) + 'z' : '--:--'))),
-      h('div', { class: 'mid' },
-        h('div', null, h('b', null, [f.type, f.reg].filter(Boolean).join('  ') || 'Aircraft')),
-        h('div', { class: 'line' }, h('i', null, '✈')),
-        h('div', null, 'Block ', h('b', null, fmtDur(diffMs(t.out, t.in))), '   ·   Airborne ', h('b', null, fmtDur(diffMs(t.off, t.on))))),
-      h('div', { class: 'apt to' }, h('b', null, arrCode), h('span', null, (f.diversion ? 'Diverted · ' : '') + (f.arrName || 'Arrival')), h('small', null, 'ON BLOCKS ' + (t.in ? fmtT(t.in) + 'z' : '--:--')))),
-    h('div', { class: 'meta' },
-      airline && h('span', null, 'Airline ', h('b', null, `${airline.name}${airline.iata || airline.icao ? ' (' + [airline.iata, airline.icao].filter(Boolean).join(' / ') + ')' : ''}`)),
-      f.altn && h('span', null, 'Alternate ', h('b', null, f.altn)),
-      h('span', null, 'Flaps ', h('b', null, flapsText(f) || '--')),
-      f.crew.find(c => c.role === 'PIC') && h('span', null, 'PIC ', h('b', null, f.crew.find(c => c.role === 'PIC').name)),
-      h('span', null, 'Weights in ', h('b', null, wUnit()))),
-    h('div', { class: 'tiles' },
-      h('div', { class: 'tile' }, h('span', null, 'Block time'), h('b', null, fmtDur(diffMs(t.out, t.in))), h('small', null, 'Plan ' + (t.planBlockMin != null ? fmtDur(t.planBlockMin * 60000) : '--'))),
-      h('div', { class: 'tile' }, h('span', null, 'Flight time'), h('b', null, fmtDur(diffMs(t.off, t.on))), h('small', null, 'Plan ' + (t.planAirMin != null ? fmtDur(t.planAirMin * 60000) : '--'))),
-      h('div', { class: 'tile' }, h('span', null, 'Fuel burned'), h('b', null, fmtW(burn)), h('small', null, 'Plan trip ' + fmtW(fu.planTrip))),
-      h('div', { class: 'tile ' + (fuelDiff == null ? '' : fuelDiff >= 0 ? 'good' : 'bad') }, h('span', null, 'Fuel vs plan'), h('b', null, fuelDiff == null ? '--' : fmtSignedW(fuelDiff)), h('small', null, 'Arrived ' + fmtW(fu.in))),
-      h('div', { class: 'tile ' + rateTile }, h('span', null, 'Landing rate'), h('b', null, f.landing?.rate != null ? num(f.landing.rate) + ' fpm' : '--'), h('small', null, rateRating(f.landing?.rate) || (f.goArounds.length ? f.goArounds.length + ' go-around(s)' : '')))));
+  // ------------------------------------------------------------------ 2. load and fuel
+  const g = loadFigures(f), ld = f.load;
+  const mass = (label, kg, max) => h('tr', null, td(h('b', null, label)), td(fmtW(kg, false), 'num'), td(max != null ? fmtW(max, false) : '', 'num muted'),
+    td(max != null && kg != null ? fmtSignedW(max - kg) : '', 'num ' + (max != null && kg != null ? (max - kg >= 0 ? 'good' : 'bad') : '')));
+  const specials = ld ? Object.entries(ld.specials.reduce((a, x) => { a[x.code] = (a[x.code] || 0) + 1; return a; }, {})) : [];
+  const sigs = ld ? [['Load sheet', ld.sheetSig], ['LID', ld.lidSig]].filter(x => x[1]) : [];
+  const fuelRow = (label, planKg, actKg) => h('tr', null, td(h('b', null, label)), td(fmtW(planKg, false), 'num muted'), td(fmtW(actKg, false), 'num'),
+    td(planKg != null && actKg != null ? fmtSignedW(actKg - planKg) : '', 'num'));
+  sheet('Load and fuel', `Mass and balance, fuel and schedule  ·  weights in ${wUnit()}`,
+    h('div', { class: 'cols c2' },
+      h('div', { class: 'blk' },
+        h('h2', null, `Load sheet${ld ? ', edition ' + ld.edition : ''}`),
+        g ? [tbl(['', `#Actual ${wUnit()}`, '#Maximum', '#Margin'], [
+          mass('Zero fuel mass', g.zfw, g.maxZfw), mass('Take-off mass', g.tow, g.maxTow), mass('Landing mass', g.ldw, g.maxLdw), mass('Traffic load', g.payload, null)]),
+        h('div', { class: 'form f4', style: { marginTop: '3mm' } },
+          cell('Passengers', String(g.pax), g.jump ? `+ ${g.jump} jumpseat` : null), cell('Bags', String(g.bags), fmtW(g.bagKg)),
+          cell('Cargo', fmtW(ld.cargo)), cell('Holds', ld.holds ? ld.holds.map(x => `${x.name.replace(/^Hold\s*/i, 'H')} ${num(toWr(x.kg))}`).join('  ') : '--', null, 'wrap')),
+        specials.length ? h('p', { class: 'note', style: { margin: '2.5mm 0 0' } }, 'Special handling: ' + specials.map(([c, k]) => `${k} ${c}${SPECIAL_CODES.find(s => s.code === c) ? ' (' + SPECIAL_CODES.find(s => s.code === c).text + ')' : ''}`).join(', ')) : null]
+          : h('div', { class: 'none' }, 'No load sheet was issued for this flight.'),
+        sigs.length ? h('div', { class: 'sigs', style: { marginTop: '4mm' } }, sigs.map(([name, s]) => h('div', { class: 's' }, h('img', { src: s.image, alt: '' }),
+          h('small', { class: 'note' }, `${name}: ${s.name}, ${z(s.time)}${s.auto ? ' (at pushback)' : ''}`)))) : null),
+      h('div', { class: 'blk' },
+        h('h2', null, 'Fuel'),
+        tbl(['', `#Plan ${wUnit()}`, '#Actual', '#Difference'], [
+          fuelRow('Block fuel', fu.planRamp, fu.out),
+          fuelRow('Take-off fuel', fu.planTakeoff, fu.off),
+          fuelRow('Trip fuel', fu.planTrip, fu.off != null && fu.on != null ? fu.off - fu.on : null),
+          fuelRow('Landing fuel', fu.planLanding, fu.on),
+          h('tr', null, td(h('b', null, 'Uplift')), td('', 'num'), td(fu.uplift != null ? fmtW(fu.uplift, false) : '--', 'num'), td(fu.uplift != null ? fmtVol(fu.uplift) : '', 'num muted')),
+          fu.planReserve != null ? h('tr', null, td(h('b', null, 'Final reserve')), td(fmtW(fu.planReserve, false), 'num muted'), td('', 'num'), td('', 'num')) : null]),
+        h('h2', { style: { marginTop: '5mm' } }, 'Schedule and slots'),
+        h('div', { class: 'form f4' }, cell('STD', z(t.std), null, 'mono'), cell('STA', z(t.sta), null, 'mono'), cell('TSAT', z(t.tsat), null, 'mono'), cell('CTOT', z(t.ctot), null, 'mono')),
+        f.occ.delays.length ? [h('h2', { style: { marginTop: '5mm' } }, 'Delays'),
+          tbl(['Code', 'Reason', '#Min'], f.occ.delays.slice(0, 5).map(d => h('tr', null, td(h('b', null, d.code + (d.alpha ? ' ' + d.alpha : ''))), td(d.text + (d.remark ? ` (${d.remark})` : '')), td(d.minutes, 'num')))) ] : null)));
 
-  // times and fuel
-  const ev = [['Off blocks', t.out, fu.out], ['Take-off', t.off, fu.off], ['Landing', t.on, fu.on], ['On blocks', t.in, fu.in]];
-  body.append(h('div', { class: 'cols' },
-    section('Times and fuel', tbl(['Event', 'Time (UTC)', '#FOB', '#Used'], ev.map(([n, time, fob], i) => h('tr', null, td(n), td(fmtT(time, true) + (time ? 'z' : '')), td(fmtW(fob), 'num'), td(i && fu.out != null && fob != null ? fmtW(fu.out - fob) : '', 'num muted'))))),
-    section('Plan and slots', tbl(['Item', '#Value'], [
-      ['STD / STA', `${fmtT(t.std)} / ${fmtT(t.sta)}`], ['TSAT / CTOT', `${fmtT(t.tsat)} / ${fmtT(t.ctot)}`],
-      ['Planned block fuel', fmtW(fu.planRamp)], ['Planned landing fuel', fmtW(fu.planLanding)],
-      ['Fuel uplift', fu.uplift != null ? `${fmtW(fu.uplift)} (${fmtVol(fu.uplift)})` : '--'], ['Alternate', f.altn || '--'],
-    ].map(([a, b]) => h('tr', null, td(a), td(b, 'num')))))));
-
-  // load sheet straight after times and fuel
-  if (f.load) {
-    const g = loadFigures(f), ld = f.load;
-    const sigs = [['Load sheet', ld.sheetSig], ['LID', ld.lidSig]].filter(x => x[1]);
-    body.append(section('Load sheet and LID', h('div', { class: 'cols' }, h('pre', null, loadSheetText(f)),
-      h('div', null,
-        tbl(['Special handling', '#Count'], Object.entries(ld.specials.reduce((a, x) => { a[x.code] = (a[x.code] || 0) + 1; return a; }, {})).map(([c, k]) => h('tr', null, td(`${c}  ${SPECIAL_CODES.find(s => s.code === c)?.text || ''}`), td(k, 'num')))),
-        ld.holds && h('p', { class: 'muted' }, 'Holds: ' + ld.holds.map(x => `${x.name} ${fmtW(x.kg)}`).join(', ') + `. Traffic load ${fmtW(g.payload)}.`),
-        sigs.map(([name, s]) => h('div', { class: 'sig' }, h('img', { src: s.image, alt: '' }), h('small', null, `${name}: ${s.name}, ${fmtT(s.time)}z`)))))));
-  }
-
-  if (f.occ.delays.length) body.append(section('Delays', tbl(['Code', 'Reason', '#Minutes', 'Remark'], f.occ.delays.map(d => h('tr', null, td(d.code + (d.alpha ? ' ' + d.alpha : '')), td(d.text), td(d.minutes, 'num'), td(d.remark || ''))))));
-  if (f.diversion) body.append(section('Diversion', h('p', null, `Diverted from ${f.diversion.from || '--'} to ${f.diversion.to} at ${fmtT(f.diversion.time)}z. Reason: ${f.diversion.reason}${f.diversion.remark ? ' (' + f.diversion.remark + ')' : ''}. Fuel on board ${fmtW(f.diversion.fob)}.`)));
-
-  // navlog
-  if (f.navlog.length) {
-    const times = navTimes(f);
-    const rows = f.navlog.map((x, i) => {
-      if (st.hideTocTod && (x.type === 'toc' || x.type === 'tod')) return null;
+  // ------------------------------------------------------------------ 3. navigation log (waypoints on their own pages)
+  const times = navTimes(f);
+  const fixes = f.navlog.map((x, i) => ({ x, i })).filter(({ x }) => !(st.hideTocTod && (x.type === 'toc' || x.type === 'tod')));
+  const navPages = chunk(fixes, NAV_ROWS);
+  navPages.forEach((rows, n) => sheet('Navigation log', `${f.dep}-${arr}${navPages.length > 1 ? `  ·  part ${n + 1} of ${navPages.length}` : ''}  ·  fuel in ${wUnit()}`,
+    h('div', { class: 'blk' }, rows.length ? tbl(['Fix', 'Airway', '#Altitude', '#Planned', '#Actual', '#Time', '#Plan FOB', '#Actual FOB', '#Fuel vs plan'], rows.map(({ x, i }) => {
       const d = x.fob != null && x.planFob != null ? x.fob - x.planFob : null;
-      return h('tr', null, td(x.ident + (x.via ? '  ' + x.via : '')), td(times[i].plan ? fmtT(times[i].plan) : '--', 'num'), td(x.ata ? fmtT(x.ata) : '--', 'num'),
-        td(fmtW(x.planFob, false), 'num'), td(fmtW(x.fob, false), 'num'),
-        td(d == null ? '' : fmtSignedW(d), 'num ' + (d == null ? '' : d >= 0 ? 'good' : 'bad')), td(x.alt != null ? fmtAlt(x.alt) : '', 'num muted'));
-    });
-    body.append(h('div', null, h('h2', null, `NavLog (fuel in ${wUnit()})`), tbl(['Fix', '#Plan', '#ATA', '#Plan FOB', '#FOB', '#vs plan', '#Altitude'], rows)));
-  }
-  if (f.fuelChecks.length) body.append(section('Fuel checks', tbl(['Time', '#FOB', '#Plan', '#vs plan', 'Type'], f.fuelChecks.map(c => {
-    const d = c.plan != null ? c.fob - c.plan : null;
-    return h('tr', null, td(fmtT(c.time) + 'z'), td(fmtW(c.fob), 'num'), td(fmtW(c.plan), 'num'), td(d == null ? '' : fmtSignedW(d), 'num ' + (d == null ? '' : d >= 0 ? 'good' : 'bad')), td(c.auto ? 'Automatic' : 'Manual'));
-  }))));
+      const late = x.ata && times[i].plan ? Math.round((Date.parse(x.ata) - Date.parse(times[i].plan)) / 60000) : null;
+      return h('tr', null, td(h('b', null, x.ident), x.type === 'toc' || x.type === 'tod' ? 'muted' : ''), td(x.via || 'DCT', 'muted'), td(x.alt != null ? fmtAlt(x.alt) : '', 'num muted'),
+        td(times[i].plan ? fmtT(times[i].plan) : '--:--', 'num'), td(x.ata ? fmtT(x.ata) : '--:--', 'num'),
+        td(late == null ? '' : late === 0 ? 'on time' : (late > 0 ? '+' : '−') + Math.abs(late) + ' min', 'num ' + (late > 2 ? 'warn' : '')),
+        td(fmtW(x.planFob, false), 'num muted'), td(fmtW(x.fob, false), 'num'), td(d == null ? '' : fmtSignedW(d), 'num ' + (d == null ? '' : d >= 0 ? 'good' : 'bad')));
+    })) : h('div', { class: 'none' }, 'No route was loaded for this flight.'),
+    n === navPages.length - 1 && f.route ? h('p', { class: 'note mono', style: { marginTop: '3mm' } }, 'Route: ' + f.route) : null)));
 
-  // landing
+  // ------------------------------------------------------------------ landing
   const l = f.landing;
   const plot = h('canvas', { class: 'plot' });
-  body.append(section('Landing and touchdown',
-    h('p', null, l ? `Landing rate ${num(l.rate)} fpm (${rateRating(l.rate)}). ` + (l.runway ? `Runway ${l.runway} at ${l.airport}, ${fmtAlt(l.distFt)} from the threshold, ${lateralText(l.offsetFt)}. Ground speed ${num(l.gsKt)} kt.` : 'Runway not identified.') : 'No landing recorded.'),
-    l && plot));
-  if (f.goArounds.length) body.append(section('Go-arounds and touch-and-goes', tbl(['Time', 'Event', 'Reason', 'Remarks'], f.goArounds.map(g => h('tr', null, td(fmtT(g.time) + 'z'), td(g.kind === 'touch-and-go' ? 'Touch-and-go' : g.raFt != null ? fmtAlt(Math.round(g.raFt)) + ' AGL' : '--'), td(g.reason || h('span', { class: 'draft' }, 'REASON NOT ENTERED')), td(g.remark || ''))))));
+  sheet('Landing', `${l?.airport || arr}${l?.runway ? ' runway ' + l.runway : ''}`,
+    h('div', { class: 'cols c46' },
+      h('div', { class: 'blk' },
+        h('h2', null, 'Touchdown'),
+        h('div', { class: 'form f2' },
+          cell('Landing rate', rate != null ? num(rate) + ' fpm' : '--', rateRating(rate), rateCls),
+          cell('Time', z(t.on), null, 'mono'),
+          cell('Runway', l?.runway ? `${l.airport || arr} ${l.runway}` : '--'),
+          cell('From threshold', l?.distFt != null ? fmtAlt(l.distFt) : '--'),
+          cell('Centreline', l?.offsetFt != null ? lateralText(l.offsetFt) : '--'),
+          cell('Ground speed', l?.gsKt != null ? num(l.gsKt) + ' kt' : '--')),
+        h('h2', { style: { marginTop: '5mm' } }, 'Go-arounds and touch-and-goes'),
+        f.goArounds.length ? tbl(['Time', 'Event', 'Reason'], f.goArounds.map(ga => h('tr', null, td(z(ga.time), 'mono'),
+          td(ga.kind === 'touch-and-go' ? 'Touch-and-go' : ga.raFt != null ? 'Go-around ' + fmtAlt(Math.round(ga.raFt)) + ' AGL' : 'Go-around'),
+          td(ga.reason ? ga.reason + (ga.remark ? ` (${ga.remark})` : '') : h('b', { class: 'bad' }, 'Reason not entered')))))
+          : h('div', { class: 'none' }, 'None on this flight.')),
+      h('div', { class: 'blk' },
+        h('h2', null, 'Touchdown plot'),
+        l ? plot : h('div', { class: 'none' }, 'No landing recorded.'),
+        f.fuelChecks.length ? [h('h2', { style: { marginTop: '5mm' } }, 'Fuel checks'),
+          tbl(['Time', `#FOB ${wUnit()}`, '#Plan', '#Vs plan'], f.fuelChecks.slice(-4).map(c => {
+            const d = c.plan != null ? c.fob - c.plan : null;
+            return h('tr', null, td(z(c.time), 'mono'), td(fmtW(c.fob, false), 'num'), td(fmtW(c.plan, false), 'num muted'), td(d == null ? '' : fmtSignedW(d), 'num ' + (d == null ? '' : d >= 0 ? 'good' : 'bad')));
+          }))] : null)));
 
-  // loads
-
-  // crew, safety, movement
-  const crewAndSafety = [];
-  if (f.crew.length) crewAndSafety.push(section('Crew', tbl(['Role', 'Name'], f.crew.map(c => h('tr', null, td(c.role), td(c.name))))));
-  const linked = Object.values(S.safety?.reports || {}).filter(r => r.flight?.id === f.id);
-  const safetyRows = [...f.safety.map(r => [fmtT(r.time) + 'z', r.category, r.text]),
+  // ------------------------------------------------------------------ occurrences (only when there are any)
+  const safetyRows = [...f.safety.map(r => [z(r.time), r.category, r.text]),
     ...linked.map(r => [r.number, `${r.typeName}${r.severity ? ' (' + r.severity + ')' : ''}`, `${r.status === 'closed' ? 'Closed' : 'Open'}. ${r.title || r.narrative || ''}`])];
-  if ((f.faults || []).length) crewAndSafety.push(section('Aircraft faults', tbl(['Time', 'Fault', 'Phase'], f.faults.map(x => h('tr', null,
-    td(fmtT(x.time) + 'z'), td((x.message || x.label) + (x.source === 'pilot' ? ` (reported by ${x.reportedBy || 'flight crew'})` : ' (reported by plane, automatic)') + (x.system ? ', ' + x.system : '')), td([x.phase, x.altFt != null ? Math.round(x.altFt) + ' ft' : ''].filter(Boolean).join(', ')))))));
-  if (safetyRows.length) crewAndSafety.push(section('Safety reports', tbl(['Ref', 'Type', 'Report'], safetyRows.map(c => h('tr', null, td(c[0]), td(c[1]), td(c[2]))))));
-  for (let i = 0; i < crewAndSafety.length; i += 2)   // two sections side by side per row
-    body.append(crewAndSafety[i + 1] ? h('div', { class: 'cols' }, crewAndSafety.slice(i, i + 2)) : crewAndSafety[i]);
-  if (f.movement.length) body.append(section('Movement messages', h('div', { class: 'cols' }, f.movement.map(m => h('pre', null, m.text)))));
+  if (faults.length || safetyRows.length || f.diversion) {
+    sheet('Occurrences', 'Aircraft faults, safety reports and diversion',
+      f.diversion ? block('Diversion', h('p', { style: { margin: 0 } }, `Diverted from ${f.diversion.from || f.arr || '--'} to ${f.diversion.to} at ${z(f.diversion.time)}. Reason: ${f.diversion.reason}${f.diversion.remark ? ' (' + f.diversion.remark + ')' : ''}. Fuel on board ${fmtW(f.diversion.fob)}.`)) : null,
+      h('div', { class: 'cols c2' },
+        block('Aircraft faults', faults.length ? tbl(['Time', 'Fault', 'Reported by', 'Phase'], faults.slice(0, 12).map(x => h('tr', null, td(z(x.time), 'mono'),
+          td(h('b', null, x.message || x.label), x.system ? h('span', { class: 'muted' }, '  ' + x.system) : null),
+          td(x.source === 'pilot' ? (x.reportedBy || 'Flight crew') : 'Plane (automatic)'),
+          td([x.phase, x.altFt != null ? num(Math.round(x.altFt)) + ' ft' : ''].filter(Boolean).join(', '), 'muted')))) : h('div', { class: 'none' }, 'No aircraft faults.')),
+        block('Safety reports', safetyRows.length ? tbl(['Ref', 'Type', 'Report'], safetyRows.slice(0, 10).map(c => h('tr', null, td(h('b', null, c[0])), td(c[1]), td(c[2])))) : h('div', { class: 'none' }, 'No safety reports.'))));
+  }
 
-  // signature
-  body.append(section('Pilot in command', h('div', { class: 'signoff' + (f.closed ? '' : ' draft') },
-    f.closed ? h('div', { class: 'sig' }, h('img', { src: f.closed.signature, alt: '' })) : null,
-    h('div', { class: 'who' }, h('b', null, f.closed?.name || f.crew.find(c => c.role === 'PIC')?.name || '--'),
-      h('div', { class: 'muted' }, f.closed ? `Signed and closed ${fmtDate(f.closed.time)} at ${fmtT(f.closed.time)}z. I confirm this journey log is complete and correct.` : 'This journey log has not been signed and closed yet.')),
-    h('div', { class: 'seal' }, f.closed ? 'NAVDECK\nSIGNED' : 'NOT\nSIGNED'))));
-
-  // GSX receipts close the log
+  // ------------------------------------------------------------------ ground handling (only when there are receipts)
   const rc = f.gsx.receipts || [];
   if (rc.length) {
     const total = rc.reduce((a, r) => a + (r.amount || 0), 0);
-    body.append(section('GSX receipts and invoices', tbl(['Time', 'Service', 'Details', '#Amount'], [
-      ...rc.map(r => h('tr', null, td(fmtT(r.time) + 'z'), td(r.type), td(r.text), td(`${num(r.amount, 2)} ${r.currency || ''}`, 'num'))),
-      h('tr', null, td(''), td(''), td(h('b', null, 'Total')), td(h('b', null, `${num(total, 2)} ${st.currency}`), 'num')),
-    ])));
+    const cur = st.currency || rc[0]?.currency || '';
+    const AIRPORT = ['Landing fee', 'Ground handling', 'Navigation charges', 'Passenger charges'];
+    const sum = test => rc.filter(test).reduce((a, r) => a + (r.amount || 0), 0);
+    const pages = chunk(rc, RECEIPT_ROWS);
+    pages.forEach((rows, n) => sheet('Ground handling and charges', `GSX receipts and airport charges${pages.length > 1 ? `  ·  part ${n + 1} of ${pages.length}` : ''}`,
+      n === 0 ? h('div', { class: 'kpis' },
+        h('div', { class: 'kpi' }, h('span', { class: 'lbl' }, 'Fuel'), h('b', null, num(sum(r => r.type === 'Fuel'), 2)), h('small', null, cur)),
+        h('div', { class: 'kpi' }, h('span', { class: 'lbl' }, 'Ground services'), h('b', null, num(sum(r => r.type !== 'Fuel' && !AIRPORT.includes(r.type)), 2)), h('small', null, cur)),
+        h('div', { class: 'kpi' }, h('span', { class: 'lbl' }, 'Airport and navigation'), h('b', null, num(sum(r => AIRPORT.includes(r.type)), 2)), h('small', null, cur)),
+        h('div', { class: 'kpi' }, h('span', { class: 'lbl' }, 'Items'), h('b', null, String(rc.length)), h('small', null, 'receipts and invoices')),
+        h('div', { class: 'kpi' }, h('span', { class: 'lbl' }, 'Total'), h('b', null, num(total, 2)), h('small', null, cur))) : null,
+      block('GSX receipts and invoices', tbl(['Time', 'Service', 'Details', '#Amount'],
+        rows.map(r => h('tr', null, td(z(r.time), 'mono'), td(h('b', null, r.type)), td(r.text), td(`${num(r.amount, 2)} ${r.currency || ''}`, 'num'))),
+        n === pages.length - 1 ? h('tr', { class: 'total' }, td(''), td(''), td('Total'), td(`${num(total, 2)} ${cur}`, 'num')) : null))));
   }
 
-  parts.push(body, h('div', { class: 'foot' }, h('span', null, `Generated by NAVDECK EFB   |   ${f.flightNo || f.callsign || ''} ${f.dep}-${f.arr}   |   Times and fuel recorded from the simulator`), h('span', null, fmtDate(new Date().toISOString()))));
-  page.replaceChildren(...parts);
+  // ------------------------------------------------------------------ commander's certification
+  sheet("Commander's certification", 'Movement messages and sign-off',
+    h('div', { class: 'cols c46' },
+      h('div', { class: 'blk' },
+        h('h2', null, 'Movement messages'),
+        f.movement.length ? f.movement.slice(0, 2).map(m => h('div', { class: 'mvt' }, m.text)) : h('div', { class: 'none' }, 'No movement messages were sent.'),
+        h('h2', { style: { marginTop: '5mm' } }, 'Contents of this journey log'),
+        h('table', { class: 'contents' }, h('tbody', { id: 'contents' }))),
+      block('Pilot in command', h('div', { class: 'cert' },
+        h('div', null,
+          h('p', null, f.closed
+            ? `I certify that this journey log for flight ${fno}, ${f.dep} to ${arr}, is complete and correct. Signed and closed ${fmtDate(f.closed.time)} at ${z(f.closed.time)}.`
+            : 'This journey log has not been signed and closed yet. It becomes final when the pilot in command signs it in NAVDECK EFB.'),
+          h('div', { class: 'sigline' }, f.closed ? h('img', { src: f.closed.signature, alt: '' }) : null),
+          h('div', { style: { marginTop: '1.5mm' } }, h('b', null, pic), h('span', { class: 'note' }, '   Pilot in command'))),
+        h('div', { class: 'seal' + (f.closed ? '' : ' draft') }, f.closed ? `${(airline?.icao || 'NAVDECK')}\nSIGNED\n${fmtT(f.closed.time)}Z` : 'NOT\nSIGNED')))));
+
+  // page numbers and the contents list on the last page
+  sheets.forEach((s, i) => { s.querySelector('.pg').textContent = `Page ${i + 1} of ${sheets.length}`; });
+  sheets[sheets.length - 1].querySelector('#contents').replaceChildren(...sheets.map((s, i) => h('tr', null, td(h('b', null, s.dataset.title)), td(String(i + 1), 'num'))));
+  document.getElementById('page').replaceChildren(...sheets);
+  fit();
   if (l) drawTouchdown(plot, l, { light: true, ratio: 2 });
 }
+
+// On screen the pages are scaled down to fit the window; printing always uses the real size.
+function fit() {
+  const w = document.documentElement.clientWidth;
+  document.documentElement.style.setProperty('--fit', String(Math.min(1, (w - 24) / 1123)));
+}
+addEventListener('resize', fit);
 
 async function start() {
   if (q.get('embed')) document.body.classList.add('embed');
@@ -149,8 +267,8 @@ async function start() {
     document.getElementById('page').append(h('p', { style: { padding: '20mm' } }, 'The journey log could not be loaded: ' + e.message));
   }
   document.title = `NAVDECK ${S.flight.flightNo || S.flight.callsign || ''} ${S.flight.dep}-${S.flight.arr}`.trim();
-  // wait (up to 5 s) for the airline logo so it is in the PDF
-  await Promise.race([new Promise(r => setTimeout(r, 5000)), Promise.all([...document.images].map(img => (img.complete ? null : new Promise(r => { img.addEventListener('load', r, { once: true }); img.addEventListener('error', r, { once: true }); }))))]);
+  // wait (up to 5 s) for the fonts and the airline logo so they are in the PDF
+  await Promise.race([new Promise(r => setTimeout(r, 5000)), Promise.all([document.fonts?.ready, ...[...document.images].map(img => (img.complete ? null : new Promise(r => { img.addEventListener('load', r, { once: true }); img.addEventListener('error', r, { once: true }); })))])]);
   await new Promise(r => setTimeout(r, 50));   // let a failed logo switch to its fallback
   window.reportReady = true;
   try { window.chrome?.webview?.postMessage('report-ready'); } catch { /* not in the Windows app */ }
