@@ -5,6 +5,7 @@ import { toast, modal, confirmBox, signaturePad, keypad } from './widgets.js';
 import { GO_AROUND_REASONS } from './data.js';
 import { airlineOf } from './airlines.js';
 import { requiredReports, safetyType } from './safety-types.js';
+import { chooseFlaps } from './flaps.js';
 import { openReport, continueReport } from './tabs/safety.js';
 
 export async function startFlight(flight) {
@@ -107,7 +108,7 @@ export async function recordFuelCheck() {
 }
 
 // ---------------------------------------------------------------- sign and close
-async function askGoAroundReasons() {
+export async function askGoAroundReasons() {
   const f = S.flight;
   const missing = f.goArounds.map((g, i) => ({ g, i })).filter(x => !x.g.reason);
   if (!missing.length) return true;
@@ -147,6 +148,9 @@ export async function signAndClose() {
   if (f.closed) { toast('This flight is already closed.'); return; }
   if (!f.dep) { toast('There is no flight to close.'); return; }
   if (!(await askGoAroundReasons())) return;
+  // flap settings are part of the journey log: ask for any that are missing
+  if (!f.flaps?.takeoff && !(await chooseFlaps('takeoff'))) return;
+  if (!S.flight.flaps?.landing && !(await chooseFlaps('landing'))) return;
   const due = requiredReports(f, S.safety?.reports, S.settings).filter(t => !t.done);
   if (due.length) {
     const go = await modal({

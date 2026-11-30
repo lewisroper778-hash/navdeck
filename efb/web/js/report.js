@@ -5,6 +5,7 @@ import { navTimes } from './tabs/navlog.js';
 import { loadSheetText, loadFigures } from './tabs/loads.js';
 import { SPECIAL_CODES } from './data.js';
 import { airlinesReady, airlineOf, airlineLogoImg } from './airlines.js';
+import { flapsText } from './flaps.js';
 
 const q = new URLSearchParams(location.search);
 const section = (title, ...kids) => h('div', { class: 'section' }, h('h2', null, title), ...kids);
@@ -41,6 +42,7 @@ function build() {
     h('div', { class: 'meta' },
       airline && h('span', null, 'Airline ', h('b', null, `${airline.name}${airline.iata || airline.icao ? ' (' + [airline.iata, airline.icao].filter(Boolean).join(' / ') + ')' : ''}`)),
       f.altn && h('span', null, 'Alternate ', h('b', null, f.altn)),
+      h('span', null, 'Flaps ', h('b', null, flapsText(f) || '--')),
       f.crew.find(c => c.role === 'PIC') && h('span', null, 'PIC ', h('b', null, f.crew.find(c => c.role === 'PIC').name)),
       h('span', null, 'Weights in ', h('b', null, wUnit()))),
     h('div', { class: 'tiles' },
@@ -59,6 +61,17 @@ function build() {
       ['Planned block fuel', fmtW(fu.planRamp)], ['Planned landing fuel', fmtW(fu.planLanding)],
       ['Fuel uplift', fu.uplift != null ? `${fmtW(fu.uplift)} (${fmtVol(fu.uplift)})` : '--'], ['Alternate', f.altn || '--'],
     ].map(([a, b]) => h('tr', null, td(a), td(b, 'num')))))));
+
+  // load sheet straight after times and fuel
+  if (f.load) {
+    const g = loadFigures(f), ld = f.load;
+    const sigs = [['Load sheet', ld.sheetSig], ['LID', ld.lidSig]].filter(x => x[1]);
+    body.append(section('Load sheet and LID', h('div', { class: 'cols' }, h('pre', null, loadSheetText(f)),
+      h('div', null,
+        tbl(['Special handling', '#Count'], Object.entries(ld.specials.reduce((a, x) => { a[x.code] = (a[x.code] || 0) + 1; return a; }, {})).map(([c, k]) => h('tr', null, td(`${c}  ${SPECIAL_CODES.find(s => s.code === c)?.text || ''}`), td(k, 'num')))),
+        ld.holds && h('p', { class: 'muted' }, 'Holds: ' + ld.holds.map(x => `${x.name} ${fmtW(x.kg)}`).join(', ') + `. Traffic load ${fmtW(g.payload)}.`),
+        sigs.map(([name, s]) => h('div', { class: 'sig' }, h('img', { src: s.image, alt: '' }), h('small', null, `${name}: ${s.name}, ${fmtT(s.time)}z`)))))));
+  }
 
   if (f.occ.delays.length) body.append(section('Delays', tbl(['Code', 'Reason', '#Minutes', 'Remark'], f.occ.delays.map(d => h('tr', null, td(d.code + (d.alpha ? ' ' + d.alpha : '')), td(d.text), td(d.minutes, 'num'), td(d.remark || ''))))));
   if (f.diversion) body.append(section('Diversion', h('p', null, `Diverted from ${f.diversion.from || '--'} to ${f.diversion.to} at ${fmtT(f.diversion.time)}z. Reason: ${f.diversion.reason}${f.diversion.remark ? ' (' + f.diversion.remark + ')' : ''}. Fuel on board ${fmtW(f.diversion.fob)}.`)));
@@ -89,15 +102,6 @@ function build() {
   if (f.goArounds.length) body.append(section('Go-arounds and touch-and-goes', tbl(['Time', 'Event', 'Reason', 'Remarks'], f.goArounds.map(g => h('tr', null, td(fmtT(g.time) + 'z'), td(g.kind === 'touch-and-go' ? 'Touch-and-go' : g.raFt != null ? fmtAlt(Math.round(g.raFt)) + ' AGL' : '--'), td(g.reason || h('span', { class: 'draft' }, 'REASON NOT ENTERED')), td(g.remark || ''))))));
 
   // loads
-  if (f.load) {
-    const g = loadFigures(f), ld = f.load;
-    const sigs = [['Load sheet', ld.sheetSig], ['LID', ld.lidSig]].filter(x => x[1]);
-    body.append(section('Load sheet and LID', h('div', { class: 'cols' }, h('pre', null, loadSheetText(f)),
-      h('div', null,
-        tbl(['Special handling', '#Count'], Object.entries(ld.specials.reduce((a, x) => { a[x.code] = (a[x.code] || 0) + 1; return a; }, {})).map(([c, k]) => h('tr', null, td(`${c}  ${SPECIAL_CODES.find(s => s.code === c)?.text || ''}`), td(k, 'num')))),
-        ld.holds && h('p', { class: 'muted' }, 'Holds: ' + ld.holds.map(x => `${x.name} ${fmtW(x.kg)}`).join(', ') + `. Traffic load ${fmtW(g.payload)}.`),
-        sigs.map(([name, s]) => h('div', { class: 'sig' }, h('img', { src: s.image, alt: '' }), h('small', null, `${name}: ${s.name}, ${fmtT(s.time)}z`)))))));
-  }
 
   // crew, safety, movement
   const crewAndSafety = [];

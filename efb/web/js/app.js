@@ -1,6 +1,8 @@
 // App shell: navigation, top bar, themes, airline profiles, notifications and automatic company messages.
 import { S, on, loadState, connectEvents, h, fmtT, now, usingSimClock, fmtW, fmtAlt, num, stageName, flightTitle, setF, setS, onError, addNotice, nowIso } from './core.js';
 import { airlinesReady, airlineCode, airlineOf, airlineLogoImg } from './airlines.js';
+import { nextStep } from './steps.js';
+import { signAndClose } from './actions.js';
 import { ALL_TABS, OCC_TEMPLATES } from './data.js';
 import { toast, modal } from './widgets.js';
 import flight from './tabs/flight.js';
@@ -33,6 +35,15 @@ export function activeTabs() {
 // Sidebar: sections (flight, ground and traffic, library) split by thin dividers, Settings pinned at the bottom.
 // Counts show unread OCC messages and open safety reports.
 const RAIL_GROUPS = ['flight', 'ground', 'library'];
+// Parked at the gate with the engines shut down: open "Sign and close" once, so finishing the flight is one step.
+const parkedPrompted = new Set();
+function promptWhenParked() {
+  const f = S.flight;
+  if (!f.parked || f.closed || parkedPrompted.has(f.id) || document.visibilityState !== 'visible' || document.querySelector('.modal')) return;
+  parkedPrompted.add(f.id);
+  signAndClose();
+}
+
 // First start: the pilot enters their name once. It is the PIC (captain) on every sector after that.
 let askingName = false;
 async function askPilotName() {
@@ -138,9 +149,10 @@ const phaseChip = h('span', { class: 'chip plain' });
 const bell = h('button', { class: 'icon-btn', 'aria-label': 'Notifications', onclick: showNotices }, '🔔');
 const identEl = h('div', { class: 'ident' });
 const routeEl = h('div', { class: 'route' });
+const nextEl = h('button', { class: 'next-step', type: 'button' });   // the next thing to do, on every page
 
 function buildTopbar() {
-  topbar.replaceChildren(identEl, routeEl, phaseChip, h('div', { class: 'spacer' }), liveEl, simChip, clockEl, bell,
+  topbar.replaceChildren(identEl, routeEl, phaseChip, nextEl, h('div', { class: 'spacer' }), liveEl, simChip, clockEl, bell,
     h('button', {
       class: 'icon-btn', 'aria-label': 'Day or night mode',
       onclick: () => setS(['theme'], document.documentElement.dataset.theme === 'day' ? 'night' : 'day'),
@@ -151,6 +163,13 @@ function renderTopbar() {
   identEl.textContent = f.callsign || f.flightNo || 'No flight';
   routeEl.textContent = flightTitle(f) + (f.type ? '  ·  ' + f.type : '') + (f.reg ? '  ·  ' + f.reg : '');
   phaseChip.textContent = f.closed ? 'Closed' : f.diversion ? 'Diverting to ' + f.diversion.to : stageName(S.sim.stage);
+  const next = f.closed ? null : nextStep(f);
+  nextEl.hidden = !next;
+  if (next) {
+    nextEl.replaceChildren(h('small', null, 'Next'), h('b', null, next.title), h('span', { class: 'arrow' }, '›'));
+    nextEl.title = next.detail;
+    nextEl.onclick = () => (next.action ? next.action.run() : (location.hash = 'flight'));
+  }
   renderLive();
 }
 function renderLive() {
@@ -254,7 +273,8 @@ async function start() {
 
   on('doc', doc => {
     if (doc === 'settings' || doc === 'flight') { applyTheme(); renderRail(); renderTopbar(); }
-    else if (doc === 'safety') renderRail();
+    else if (doc === 'safety') { renderRail(); renderTopbar(); }
+    if (doc === 'flight') promptWhenParked();
     if (doc === 'flight') { autoMessages(); announceMessages(); }
     if (doc === 'settings' && !activeTabs().some(t => t.on && t.id === currentId)) go(currentId);
     refresh(doc);

@@ -140,6 +140,21 @@ async function sign(page) {
     const restored = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.flight.navlog.map(x => x.ident).join(' ')));
     check(restored === 'DET DVR TOC KONAN KOK TOD HELEN SUGOL EHAM', 'direct can be undone: ' + restored);
 
+    // flight checklist: takeoff flaps chosen from the settings the A320neo has; the next step is shown in the top bar
+    await tab('flight');
+    await page.waitForSelector('.steps-card');
+    check(/Takeoff flaps/.test(await page.locator('.next-step').innerText()), 'the top bar shows the next thing to do');
+    await page.click('.next-step');
+    await page.waitForSelector('.modal h3:has-text("Takeoff flaps")');
+    const flapOpts = await page.locator('.flap-opt').allInnerTexts();
+    check(flapOpts.join(',') === '1+F,2,3', 'takeoff flap choices match the aircraft (A320neo): ' + flapOpts.join(','));
+    await page.click('.modal-foot .btn.primary');
+    check(await page.locator('text=Choose a flap setting.').count() === 1, 'a flap setting must be chosen');
+    await page.click('.flap-opt:has-text("1+F")');
+    await page.click('.modal-foot .btn.primary');
+    await page.waitForTimeout(300);
+    check(await page.locator('.step.done:has-text("Flaps 1+F")').count() === 1, 'takeoff flaps ticked off in the flight checklist');
+    await shot('02b-checklist');
     await tab('loads');
     await page.click('text=Create booking figures');
     await page.waitForSelector('text=Close boarding and issue final load sheet');
@@ -256,14 +271,21 @@ async function sign(page) {
     // sign and close: blocked until the go-around reason is given
     await tab('flight');
     check(await page.locator('.banner:has-text("Go-around and touch-and-go detected.")').count() === 1, 'go-around and touch-and-go banner shown');
-    await page.click('button:has-text("Sign and close flight")');
+    // parked with the engines shut down: Sign and close opens by itself
+    await sim('shutdown');
     await page.waitForSelector('text=Go-around or touch-and-go: reason required');
+    check(true, 'sign and close opens by itself when parked with engines shut down');
     await page.click('.modal-foot .btn.primary');
     check(await page.locator('text=Choose a reason for every go-around.').count() === 1, 'cannot continue without a go-around reason');
     await shot('09-goaround-reason');
     check(await page.locator('.modal select').count() === 2, 'go-around and touch-and-go both need a reason');
     await page.locator('.modal select').nth(0).selectOption('Unstable approach');
     await page.locator('.modal select').nth(1).selectOption('Accidental touchdown');
+    await page.click('.modal-foot .btn.primary');
+    // landing flaps were not entered yet: asked for, with the A320neo's landing settings
+    await page.waitForSelector('.modal h3:has-text("Landing flaps")');
+    check((await page.locator('.flap-opt').allInnerTexts()).join(',') === '3,FULL', 'landing flap choices match the aircraft');
+    await page.click('.flap-opt:has-text("FULL")');
     await page.click('.modal-foot .btn.primary');
     // a go-around makes a safety report mandatory: closing is stopped until it is completed and closed
     await page.waitForSelector('.modal h3:has-text("Safety report required")');
@@ -431,6 +453,9 @@ async function sign(page) {
     check(/Unstable approach/.test(text), 'journey log includes the go-around reason');
     check(/British Airways \(BA \/ BAW\)/.test(text), 'journey log names the airline from the flight');
     check(/SR-\d{4}-0001/.test(text), 'journey log lists the flight\'s safety reports');
+    check(/Flaps\s+T\/O 1\+F\s+·\s+LDG FULL/.test(text), 'journey log shows the flap settings');
+    const sectionOrder = await report.$$eval('h2', els => els.map(e => e.textContent.trim()));
+    check(sectionOrder.indexOf('Load sheet and LID') === sectionOrder.indexOf('Times and fuel') + 2, 'load sheet sits under times and fuel: ' + sectionOrder.join(' | '));
     check(/HYD G RSVR LO LVL/.test(text) && /Master caution/.test(text), 'journey log lists the aircraft faults');
     check(await report.locator('.band img.airline').count() === 1, 'journey log carries the airline logo from the profile');
     const guess = await report.evaluate(() => import('/js/airlines.js').then(m => [m.airlineOf({ flightNo: 'EZY45TK' })?.name, m.airlineOf({ callsign: 'U22041' })?.name, m.airlineOf({ flightNo: 'FR1234' })?.name, m.airlineOf({ flightNo: 'XYZ1' })]));
