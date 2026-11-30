@@ -5,7 +5,8 @@ using System.Text.Json.Nodes;
 
 namespace NavdeckEfb;
 
-// Posts each signed journey log (PDF) to the NAVDECK Discord channel through a webhook.
+// Posts each signed journey log (PDF) to the NAVDECK Discord channel through a webhook, and uploads a copy to the
+// NAVDECK Google Drive through a small Google Apps Script web app that saves it in the owner's Drive (no server).
 // Reports wait in an outbox folder until Discord accepts them, so nothing is lost when offline.
 // The webhook link is added at build time from a GitHub secret; it is never in the source code.
 internal sealed class ReportOutbox : IDisposable
@@ -14,7 +15,7 @@ internal sealed class ReportOutbox : IDisposable
 
     private readonly Store _store;
     private readonly string _dir, _failedDir;
-    private readonly string? _webhook, _safetyWebhook, _faultsWebhook;
+    private readonly string? _webhook, _safetyWebhook, _faultsWebhook, _driveUrl;
     private readonly CancellationTokenSource _cts = new();
     private readonly SemaphoreSlim _wake = new(0);
     private readonly SemaphoreSlim _sending = new(1, 1);
@@ -22,9 +23,12 @@ internal sealed class ReportOutbox : IDisposable
 
     public Func<string, Task<byte[]>>? PdfRenderer { get; set; }
 
-    public ReportOutbox(Store store, string? webhookUrl = null, bool useBuiltIn = true, string? safetyWebhookUrl = null, string? faultsWebhookUrl = null)
+    public ReportOutbox(Store store, string? webhookUrl = null, bool useBuiltIn = true, string? safetyWebhookUrl = null, string? faultsWebhookUrl = null,
+        string? driveUrl = null)
     {
         _store = store;
+        // Google Drive upload: the private link of the Apps Script web app (GitHub secret EFB_GDRIVE_URL), kept secret like a webhook.
+        _driveUrl = Valid(driveUrl) ? driveUrl : useBuiltIn && Valid(BuiltInWebhook("DriveUploadUrl")) ? BuiltInWebhook("DriveUploadUrl") : null;
         _webhook = Valid(webhookUrl) ? webhookUrl : useBuiltIn && Valid(BuiltInWebhook()) ? BuiltInWebhook() : null;
         // Safety reports go to their own channel when a second webhook is set, otherwise with the journey logs.
         _safetyWebhook = Valid(safetyWebhookUrl) ? safetyWebhookUrl
@@ -42,6 +46,7 @@ internal sealed class ReportOutbox : IDisposable
     public bool SafetySeparate => _safetyWebhook is not null && _safetyWebhook != _webhook;
     public bool FaultsAvailable => _faultsWebhook is not null;
     public bool FaultsSeparate => _faultsWebhook is not null && _faultsWebhook != _safetyWebhook && _faultsWebhook != _webhook;
+    public bool DriveAvailable => _driveUrl is not null;
     public int Pending => Directory.EnumerateFiles(_dir, "*.json").Count();
 
     private static bool Valid(string? url) =>
@@ -90,6 +95,34 @@ internal sealed class ReportOutbox : IDisposable
             ["nextTry"] = J.Iso(DateTime.UtcNow),
         };
         File.WriteAllText(Path.Combine(_dir, id + ".json"), item.ToJsonString());
+        _wake.Release();
+        return true;
+    }
+
+    // Called when a flight is signed and closed: queue the upload of its journey log PDF to Google Drive.
+    // Saved as NAVDECK Journey logs / <pilot> / <year> / 2026-11-30 BAW428 EGLL-EHAM.pdf
+    public bool EnqueueDrive(JsonObject flight)
+    {
+        if (!DriveAvailable) return false;
+        var id = new string(J.Str(flight["id"]).Where(char.IsLetterOrDigit).Take(40).ToArray());
+        if (id.Length == 0) return false;
+        var t = flight["times"] as JsonObject;
+        var when = J.Time(t?["out"]) ?? J.Time(flight["created"]) ?? DateTime.UtcNow;
+        var flightNo = J.Str(flight["flightNo"]) is { Length: > 0 } n ? n : J.Str(flight["callsign"]);
+        var arrival = flight["diversion"] is JsonObject d ? J.Str(d["to"]) : J.Str(flight["arr"]);
+        var pic = J.Str((flight["closed"] as JsonObject)?["name"]) is { Length: > 0 } p ? p : J.Str(_store.Settings["picName"]);
+        var item = new JsonObject
+        {
+            ["kind"] = "drive",
+            ["id"] = id,
+            ["flight"] = flightNo,
+            ["route"] = $"{J.Str(flight["dep"])}-{arrival}",
+            ["path"] = $"{(pic.Length > 0 ? pic : "Unknown pilot")}/{when:yyyy}/{when:yyyy-MM-dd} {(flightNo.Length > 0 ? flightNo : "Flight")} {J.Str(flight["dep"])}-{arrival}.pdf",
+            ["description"] = $"NAVDECK EFB journey log. {flightNo} {J.Str(flight["dep"])}-{arrival}, {J.Str(flight["type"])} {J.Str(flight["reg"])}, PIC {pic}.".Trim(),
+            ["tries"] = 0,
+            ["nextTry"] = J.Iso(DateTime.UtcNow),
+        };
+        File.WriteAllText(Path.Combine(_dir, id + "-drive.json"), item.ToJsonString());
         _wake.Release();
         return true;
     }
@@ -166,8 +199,10 @@ internal sealed class ReportOutbox : IDisposable
     // Sends every report whose retry time has come. Returns how many were sent.
     public async Task<int> SendDueAsync(CancellationToken token = default, bool ignoreSchedule = false)
     {
-        if ((!Available && !SafetyAvailable && !FaultsAvailable) || PdfRenderer is null) return 0;
-        if (!J.Bool(_store.Settings["sendReports"], true)) return 0;
+        if ((!Available && !SafetyAvailable && !FaultsAvailable && !DriveAvailable) || PdfRenderer is null) return 0;
+        var discordOn = J.Bool(_store.Settings["sendReports"], true);
+        var driveOn = J.Bool(_store.Settings["driveUpload"], true);
+        if (!discordOn && !driveOn) return 0;
         await _sending.WaitAsync(token);
         var sent = 0;
         try
@@ -179,12 +214,15 @@ internal sealed class ReportOutbox : IDisposable
 
                 var safety = J.Str(item["kind"]) == "safety";
                 var fault = J.Str(item["kind"]) == "fault";
-                var (result, waitSeconds) = fault ? await TrySendFaultAsync(item, token) : safety ? await TrySendSafetyAsync(item, token) : await TrySendAsync(item, token);
+                var drive = J.Str(item["kind"]) == "drive";
+                if (drive ? !driveOn : !discordOn) continue;    // switched off in Settings: keep it until switched on again
+                var (result, waitSeconds) = drive ? await TrySendDriveAsync(item, token) : fault ? await TrySendFaultAsync(item, token) : safety ? await TrySendSafetyAsync(item, token) : await TrySendAsync(item, token);
                 if (result == Outcome.Sent)
                 {
                     File.Delete(file);
                     sent++;
-                    if (fault) _store.MarkFault(J.Str(item["faultId"]), J.Iso(DateTime.UtcNow));
+                    if (drive) _store.Notify("Journey log saved to Google Drive", $"{J.Str(item["flight"])} {J.Str(item["route"])} is in the NAVDECK journey logs folder.", "good");
+                    else if (fault) _store.MarkFault(J.Str(item["faultId"]), J.Iso(DateTime.UtcNow));
                     else if (safety)
                     {
                         _store.MarkSafety(J.Str(item["reportId"]), "discord", J.Iso(DateTime.UtcNow));
@@ -197,6 +235,7 @@ internal sealed class ReportOutbox : IDisposable
                     Directory.CreateDirectory(_failedDir);
                     File.Move(file, Path.Combine(_failedDir, Path.GetFileName(file)), overwrite: true);
                     if (fault) { _store.MarkFault(J.Str(item["faultId"]), "failed"); continue; }
+                    if (drive) { _store.Notify("Journey log not saved to Google Drive", $"The NAVDECK Drive did not accept {J.Str(item["flight"])}. Export the PDF from the Journey log page instead.", "bad"); continue; }
                     if (safety) _store.MarkSafety(J.Str(item["reportId"]), "discord", "failed");
                     _store.Notify("Journey log not sent", $"Discord did not accept the report for {J.Str(item["flight"])}. Export the PDF from the Report tab instead.", "bad");
                 }
@@ -291,6 +330,38 @@ internal sealed class ReportOutbox : IDisposable
             return response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge
                 ? (Outcome.Rejected, null)
                 : (Outcome.RetryLater, null);      // Discord busy, or the webhook was changed (fixed by an app update)
+        }
+        catch (Exception) when (!token.IsCancellationRequested)
+        {
+            return (Outcome.RetryLater, null);     // offline
+        }
+    }
+
+    // Uploads the journey log PDF to the Google Apps Script web app, which saves it in the NAVDECK Drive folder.
+    // The script answers {"ok": true, "url": ...}; anything that is not from the EFB, or a broken script, answers ok: false.
+    private async Task<(Outcome, double?)> TrySendDriveAsync(JsonObject item, CancellationToken token)
+    {
+        byte[] pdf;
+        try { pdf = await PdfRenderer!(J.Str(item["id"])); }
+        catch (Exception) { return (Outcome.RetryLater, null); }
+        var body = new JsonObject
+        {
+            ["app"] = "NAVDECK EFB",
+            ["path"] = J.Str(item["path"]),
+            ["description"] = J.Str(item["description"]),
+            ["pdf"] = Convert.ToBase64String(pdf),
+        };
+        try
+        {
+            using var content = new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
+            using var response = await Http.PostAsync(_driveUrl, content, token);   // Google redirects to the answer; followed automatically
+            var text = await response.Content.ReadAsStringAsync(token);
+            if (!response.IsSuccessStatusCode) return (Outcome.RetryLater, null);
+            JsonObject? answer = null;
+            try { answer = JsonNode.Parse(text) as JsonObject; } catch (Exception) { /* an HTML error page from Google */ }
+            if (answer is null) return (Outcome.RetryLater, null);
+            if (J.Bool(answer["ok"], false)) return (Outcome.Sent, null);
+            return J.Str(answer["error"]) == "not allowed" ? (Outcome.Rejected, null) : (Outcome.RetryLater, null);
         }
         catch (Exception) when (!token.IsCancellationRequested)
         {

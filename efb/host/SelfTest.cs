@@ -333,6 +333,48 @@ internal static class SelfTest
                     "Discord message carries the PDF, flight and route");
                 Check(last.Contains("\"allowed_mentions\":{\"parse\":[]}"), "the message can never ping anyone");
 
+                // Google Drive upload through the Apps Script stand-in: refused when not from the EFB, saved with a pilot/year path
+                {
+                    var drivePort = port + 300;
+                    using var drive = new System.Net.HttpListener();
+                    drive.Prefixes.Add($"http://localhost:{drivePort}/");
+                    drive.Start();
+                    var uploads = new List<JsonObject>();
+                    var driveServing = Task.Run(async () =>
+                    {
+                        while (drive.IsListening)
+                        {
+                            System.Net.HttpListenerContext ctx;
+                            try { ctx = await drive.GetContextAsync(); } catch (Exception) { return; }
+                            using var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8);
+                            var up = JsonNode.Parse(reader.ReadToEnd()) as JsonObject;
+                            var ok = J.Str(up?["app"]) == "NAVDECK EFB" && J.Str(up?["pdf"]).Length > 0 && !ctx.Request.Url!.Query.Contains("refuse");
+                            if (ok && up is not null) lock (uploads) uploads.Add(up);
+                            var answer = Encoding.UTF8.GetBytes(ok ? "{\"ok\":true,\"url\":\"https://drive.google.com/file/d/x\"}" : "{\"ok\":false,\"error\":\"not allowed\"}");
+                            ctx.Response.ContentType = "application/json";
+                            await ctx.Response.OutputStream.WriteAsync(answer);
+                            ctx.Response.Close();
+                        }
+                    });
+                    var pdfStub = new Func<string, Task<byte[]>>(_ => Task.FromResult(Encoding.ASCII.GetBytes("%PDF-1.7 drive journey log")));
+                    using var noDrive = new ReportOutbox(store, useBuiltIn: false);
+                    Check(!noDrive.DriveAvailable && !noDrive.EnqueueDrive(closedFlight), "an app built without the Google Drive link does not queue uploads");
+                    using var wrongKey = new ReportOutbox(store, useBuiltIn: false, driveUrl: $"http://localhost:{drivePort}/exec?refuse=1") { PdfRenderer = pdfStub };
+                    wrongKey.EnqueueDrive(closedFlight);
+                    wrongKey.SendDueAsync(ignoreSchedule: true).GetAwaiter().GetResult();
+                    Check(wrongKey.Pending == 0 && uploads.Count == 0, "an upload the Drive script refuses is not retried forever");
+                    using var withDrive = new ReportOutbox(store, useBuiltIn: false, driveUrl: $"http://localhost:{drivePort}/exec") { PdfRenderer = pdfStub };
+                    Check(withDrive.EnqueueDrive(closedFlight) && withDrive.Pending == 1, "closed flight's journey log queued for Google Drive");
+                    var up1 = withDrive.SendDueAsync(ignoreSchedule: true).GetAwaiter().GetResult();
+                    JsonObject? saved;
+                    lock (uploads) saved = uploads.LastOrDefault();
+                    var path = J.Str(saved?["path"]);
+                    var pdfText = saved is null ? "" : Encoding.ASCII.GetString(Convert.FromBase64String(J.Str(saved["pdf"])));
+                    Check(up1 == 1 && withDrive.Pending == 0 && pdfText.StartsWith("%PDF-1.7 drive journey log") && path.EndsWith("BAW123 EGKK-EGLL.pdf") && path.Split('/').Length == 3,
+                        "journey log PDF uploaded to Google Drive as <pilot>/<year>/<date flight route>.pdf (" + path + ")");
+                    drive.Stop();
+                }
+
                 // safety reports: opened, completed, closed (locked), then posted to Discord
                 var sr = store.OpenSafety(new JsonObject
                 {
