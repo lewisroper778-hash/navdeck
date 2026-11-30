@@ -402,7 +402,7 @@ internal sealed class ReportOutbox : IDisposable
             EmbedField("Altitude", J.Num(x["altFt"]) is { } alt ? $"{alt:N0} ft" : "-"),
             EmbedField("Time", S(x["time"]).Replace('T', ' ').Split('.')[0] + "z"),
             EmbedField("Pilot", S(x["pilot"])),
-            EmbedField("Reported by", pilot ? (J.Str(x["reportedBy"]) is { Length: > 0 } by ? by : "Flight crew") : $"Aircraft, detected automatically ({S(x["profile"])})"),
+            EmbedField("Reported by", pilot ? (J.Str(x["reportedBy"]) is { Length: > 0 } by ? by : "Flight crew") : $"Plane, detected automatically ({S(x["profile"])})"),
         };
         if (J.Str(x["system"]).Length > 0) fields.Add(EmbedField("System", J.Str(x["system"])));
         if (J.Str(x["remarks"]).Length > 0) fields.Add(new JsonObject { ["name"] = "Remarks", ["value"] = Clip(J.Str(x["remarks"]), 1000), ["inline"] = false });

@@ -92,7 +92,7 @@ function safetyCard() {
 
 // Aircraft faults: detected automatically from the aircraft's warning lights, or reported by the pilot.
 // Each one is posted to the NAVDECK faults Discord channel.
-export const FAULT_REPORTERS = ['Aircraft (ECAM / EICAS)', 'Flight crew', 'Engineer', 'Cabin crew', 'Ground crew', 'ATC', 'Passenger'];
+export const FAULT_REPORTERS = ['Plane (ECAM / EICAS warning)', 'Flight crew', 'Engineer', 'Cabin crew', 'Ground crew', 'ATC', 'Passenger'];
 const FAULT_SYSTEMS = ['Engines', 'APU', 'Electrical', 'Hydraulics', 'Flight controls', 'Landing gear and brakes', 'Fuel', 'Air and pressurisation', 'Ice and rain', 'Navigation', 'Autoflight', 'Fire protection', 'Doors', 'Cabin', 'Other'];
 
 async function reportFault(prefill = '') {
@@ -132,7 +132,7 @@ function faultsCard() {
       h('td', { class: 'mono', style: { width: '70px' } }, fmtT(x.time) + 'z'),
       h('td', { style: { width: '120px' } }, levelTag(x)),
       h('td', null, h('b', null, x.message || x.label), x.system ? h('small', { class: 'muted' }, '  ' + x.system) : null,
-        h('div', { class: 'muted', style: { fontSize: '12px' } }, 'Reported by ' + (x.source === 'pilot' ? (x.reportedBy || 'flight crew') : 'the aircraft (detected automatically)')),
+        h('div', { class: 'muted', style: { fontSize: '12px' } }, 'Reported by ' + (x.source === 'pilot' ? (x.reportedBy || 'flight crew') : 'plane (detected automatically)')),
         x.remarks ? h('div', { class: 'muted', style: { fontSize: '13px' } }, x.remarks) : null),
       h('td', { class: 'muted', style: { whiteSpace: 'nowrap' } }, [x.phase, x.altFt != null ? Math.round(x.altFt).toLocaleString('en-GB') + ' ft' : ''].filter(Boolean).join(' · ')),
       h('td', { class: 'muted', style: { whiteSpace: 'nowrap', textAlign: 'right' } }, posted(x),
