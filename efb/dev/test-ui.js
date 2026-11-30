@@ -41,6 +41,7 @@ async function sign(page) {
           map: el => { el.style.background = '#2a2a33'; el.innerHTML = '<div style="color:#9a9aa8;padding:20px">Map stand-in (Leaflet is bundled by the Windows build)</div>'; return chain(); },
           tileLayer: () => chain(), canvas: () => ({}), layerGroup: () => chain(), divIcon: () => ({}),
           marker: () => { window.__countMarker(); return chain(); }, circleMarker: () => { window.__countMarker(); return chain(); },
+          polyline: () => chain(),
         };
       })();` }));
     page.on('pageerror', e => errors.push('pageerror: ' + e.message));
@@ -387,6 +388,15 @@ async function sign(page) {
     await page.waitForSelector('.live-list .tbl');
     check(await page.locator('.live-list tbody tr').count() === 60, 'VATSIM pilots listed');
     check(mapCalls.markers > 0, 'aircraft drawn on the map');
+    await page.click('.live-list tbody tr:has-text("BAW100")');
+    await page.waitForSelector('.flight-panel:not([hidden])');
+    const fp = await page.locator('.flight-panel').innerText();
+    check(/BAW100/.test(fp) && /British Airways/.test(fp) && /Airbus A320neo/.test(fp) && /nm to go/.test(fp) && /Squawk/i.test(fp) && /Filed FL/.test(fp),
+      'tapping a flight shows it like Flightradar: airline, aircraft type, route progress and details');
+    check(await page.locator('.flight-panel .fp-logo img.airline').count() === 1, 'the selected flight shows its airline logo');
+    await page.screenshot({ path: path.join(OUT, '19b-live-flight.png') });
+    await page.click('.flight-panel .fp-x');
+    check(await page.locator('.flight-panel[hidden]').count() === 1, 'the flight panel closes');
     await page.click('.live-list tbody tr:first-child button[aria-label="Add friend"]');
     await page.waitForTimeout(300);
     await page.click('.live-top .seg button:has-text("Friends")');

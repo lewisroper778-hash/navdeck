@@ -544,3 +544,53 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size
 /* ======================================================================== NavLog waypoint actions */
 .nav-actions { white-space: nowrap; text-align: right; width: 1%; }
 .nav-actions .btn + .btn { margin-left: 6px; }
+
+/* ======================================================================== Live traffic: selected flight panel (Flightradar style) */
+.live-canvas { position: absolute; inset: 0; }
+.live-list tr.sel td { background: color-mix(in srgb, var(--route) 14%, transparent); }
+.live-list tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--route); }
+.flight-panel { position: absolute; z-index: 1000; left: 12px; top: 12px; width: 340px; max-height: calc(100% - 24px); overflow: auto; border-radius: 18px;
+  background: rgba(30, 31, 36, .92); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); border: 1px solid var(--line-soft);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .55); color: var(--text); animation: panel-in .2s ease-out; }
+:root[data-theme="day"] .flight-panel { background: rgba(255, 255, 255, .95); }
+.flight-panel[hidden] { display: none; }
+@keyframes panel-in { from { opacity: 0; transform: translateX(-10px); } }
+.fp-head { display: flex; align-items: center; gap: 12px; padding: 14px 14px 12px; background: linear-gradient(135deg, color-mix(in srgb, var(--route) 22%, transparent), transparent 70%); border-bottom: 1px solid var(--line-soft); }
+.fp-logo { width: 74px; height: 40px; flex: none; border-radius: 9px; background: #fff; display: grid; place-items: center; overflow: hidden; }
+.fp-logo img { max-width: 66px; max-height: 32px; object-fit: contain; display: block; }
+.fp-logo img.fallback, .fp-logo img:not(.airline) { max-height: 26px; }
+.fp-generic { width: 26px; height: 26px; color: #2a2b30; }
+.fp-generic svg, .fp-type-ico svg, .fp-plane svg { width: 100%; height: 100%; fill: currentColor; display: block; }
+.fp-id { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fp-id b { font: 800 21px/1.1 var(--display); letter-spacing: .03em; }
+.fp-id span { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fp-x { width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--line-soft); background: var(--glass); color: var(--muted); cursor: pointer; flex: none; }
+.fp-x:hover { color: var(--text); }
+.fp-route { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 14px; }
+.fp-apt b { display: block; font: 800 22px/1 var(--display); letter-spacing: .04em; }
+.fp-apt small { color: var(--muted); font-size: 11px; }
+.fp-apt.right { text-align: right; }
+.fp-track { display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 0; }
+.fp-track small { color: var(--muted); font-size: 11px; text-align: center; }
+.fp-line { position: relative; width: 100%; height: 3px; border-radius: 3px; background: repeating-linear-gradient(90deg, var(--faint) 0 4px, transparent 4px 8px); }
+.fp-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, color-mix(in srgb, var(--route) 40%, transparent), var(--route)); box-shadow: 0 0 10px var(--route); }
+.fp-plane { position: absolute; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; color: #fff; transform: rotate(90deg); filter: drop-shadow(0 0 6px var(--route)); }
+:root[data-theme="day"] .fp-plane { color: var(--route); }
+.fp-type { display: flex; align-items: center; gap: 12px; margin: 0 14px; padding: 12px; border-radius: 13px; background: linear-gradient(135deg, rgba(245, 197, 66, .16), rgba(245, 197, 66, .04)); border: 1px solid rgba(245, 197, 66, .25); }
+.fp-type-ico { width: 34px; height: 34px; color: #f5c542; transform: rotate(45deg); flex: none; filter: drop-shadow(0 0 8px rgba(245, 197, 66, .5)); }
+.fp-type b { display: block; font-size: 15px; }
+.fp-type small { color: var(--muted); font: 600 11px var(--mono); letter-spacing: .06em; }
+.fp-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; margin: 12px 14px 0; border-radius: 13px; overflow: hidden; background: var(--line-soft); border: 1px solid var(--line-soft); }
+.fp-grid > div { background: rgba(0, 0, 0, .14); padding: 9px 11px; min-width: 0; }
+:root[data-theme="day"] .fp-grid > div { background: var(--card2); }
+.fp-grid span, .fp-pilot span { display: block; font: 700 9.5px var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.fp-grid b { display: block; font: 700 16px/1.2 var(--display); font-variant-numeric: tabular-nums; margin-top: 2px; white-space: nowrap; }
+.fp-grid small { display: block; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.fp-pilot { margin: 12px 14px 0; display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 10px; }
+.fp-pilot b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-pilot small { color: var(--muted); font: 600 11px var(--mono); }
+.fp-actions { display: flex; gap: 8px; padding: 12px 14px 14px; }
+.fp-actions .btn { flex: 1; }
+.leaflet-tooltip.apt-tip { background: var(--route); color: #fff; border: 0; border-radius: 6px; padding: 2px 6px; font: 800 11px var(--mono); letter-spacing: .06em; box-shadow: 0 4px 12px rgba(0, 0, 0, .4); }
+.leaflet-tooltip.apt-tip::before { border-top-color: var(--route); }
+@media (max-width: 900px) { .flight-panel { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 70%; } }

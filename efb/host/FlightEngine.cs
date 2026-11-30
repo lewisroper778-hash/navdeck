@@ -31,6 +31,9 @@ internal sealed class FlightEngine
     private DateTime _fuelStableSince = DateTime.MinValue;
     private JsonObject _telemetry = new() { ["connected"] = false };
 
+    // The runway database once it has loaded (it loads in the background at start-up).
+    public RunwayDb? Runways => _db.IsCompletedSuccessfully ? _db.Result : null;
+
     public FlightEngine(Store store, Task<RunwayDb> runwayDb)
     {
         _store = store;

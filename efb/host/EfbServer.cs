@@ -15,7 +15,7 @@ namespace NavdeckEfb;
 // load the same pages from it and stay in step through /api/events.
 internal sealed class EfbServer : IAsyncDisposable
 {
-    public const string Version = "1.12.0";
+    public const string Version = "1.13.0";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     private readonly Store _store;
     private readonly FlightEngine _engine;
@@ -443,6 +443,8 @@ internal sealed class EfbServer : IAsyncDisposable
                         double N(string name) =>
                             p.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetDouble() : 0;
                         var plan = p.TryGetProperty("flight_plan", out var fp) ? fp : default;
+                        var depPos = _engine.Runways?.AirportPosition(S(plan, "departure"));
+                        var arrPos = _engine.Runways?.AirportPosition(S(plan, "arrival"));
                         pilots.Add(new JsonObject
                         {
                             ["cid"] = N("cid"),
@@ -456,6 +458,12 @@ internal sealed class EfbServer : IAsyncDisposable
                             ["dep"] = S(plan, "departure"),
                             ["arr"] = S(plan, "arrival"),
                             ["aircraft"] = S(plan, "aircraft_short"),
+                            ["planAlt"] = S(plan, "altitude"),
+                            ["rules"] = S(plan, "flight_rules"),
+                            ["squawk"] = S(p, "transponder"),
+                            ["logon"] = S(p, "logon_time"),
+                            ["depPos"] = depPos is { } dp ? new JsonArray(Math.Round(dp.Lat, 4), Math.Round(dp.Lon, 4)) : null,
+                            ["arrPos"] = arrPos is { } ap ? new JsonArray(Math.Round(ap.Lat, 4), Math.Round(ap.Lon, 4)) : null,
                         });
                     }
                 }
