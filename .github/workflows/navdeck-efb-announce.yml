@@ -1,0 +1,42 @@
+name: NAVDECK EFB release announcement
+
+# Posts each new NAVDECK EFB release to the Discord releases channel (secret EFB_DISCORD_RELEASES_WEBHOOK).
+# Runs by itself after the Windows build publishes a release from main, or by hand for the latest release.
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: "What's new (optional; one line per point, start points with - )"
+        required: false
+        default: ''
+  workflow_run:
+    workflows: ['NAVDECK EFB Windows Build']
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  announce:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Post to Discord
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASES_WEBHOOK: ${{ secrets.EFB_DISCORD_RELEASES_WEBHOOK }}
+          NOTES: ${{ github.event.inputs.notes }}
+          COMMIT_MESSAGE: ${{ github.event.workflow_run.head_commit.message }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          $tag = ''
+          if ($env:HEAD_SHA) {
+            # only announce when this build published a release for this commit
+            $rel = gh api "repos/${{ github.repository }}/releases/latest" | ConvertFrom-Json
+            if ($rel.target_commitish -ne $env:HEAD_SHA) { Write-Host 'No new release from this build.'; exit 0 }
+            $tag = $rel.tag_name
+          }
+          ./.github/scripts/announce-efb-release.ps1 -Repo '${{ github.repository }}' -Tag $tag -Notes ($env:NOTES -replace '\\n', "`n") -CommitMessage $env:COMMIT_MESSAGE
