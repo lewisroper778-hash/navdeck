@@ -112,7 +112,16 @@ function simStep(action) {
   const tele = extra => { sim = { connected: true, hasPosition: true, stage: 0, lat: 51.47, lon: -0.46, altFt: 80, gsKt: 0, vsFpm: 0, fobKg: 7600, onGround: true, simUtc: iso, aircraft: 'Airbus A320neo', faultProfile: 'Fenix A320 family', ...sim, ...extra, connected: true }; send({ t: 'sim', d: sim }); };
   if (action === 'connect') tele({});
   else if (action === 'refuel') { f.fuel.uplift = 3100; f.gsx.receipts.push({ id: 'auto-fuel', time: iso, type: 'Fuel', text: '3,100 kg Jet A-1 uplift', amount: 2945, currency: 'EUR', auto: true }); notify('Receipt saved', 'Fuel uplift 3,100 kg'); pushDoc('flight'); }
-  else if (action === 'out') { f.times.out = iso; f.fuel.out = 7580; tele({ stage: 1, gsKt: 14, fobKg: 7580 }); notify('Off blocks', 'Recorded automatically', 'good'); pushDoc('flight'); }
+  else if (action === 'out') {
+    f.times.out = iso; f.fuel.out = 7580; tele({ stage: 1, gsKt: 14, fobKg: 7580 }); notify('Off blocks', 'Recorded automatically', 'good');
+    if (f.load) {   // like Paperwork.SignAtPushback on the host
+      if (!f.load.final) Object.assign(f.load, { final: { pax: f.load.booked, noShows: 0, late: 0, jump: 0, bags: f.load.bagsBooked || f.load.booked, time: iso, auto: true }, edition: (f.load.edition || 0) + 1 });
+      const pic = (f.crew.find(c => c.role === 'PIC') || {}).name || 'PIC';
+      for (const k of ['sheetSig', 'lidSig']) if (!f.load[k]) f.load[k] = { name: pic, image: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnLz4=', time: iso, auto: true };
+    }
+    pushDoc('flight');
+  }
+  else if (action === 'shutdown') { f.parked = iso; notify('Parked, engines shut down', 'Sign and close the journey log to finish the flight.', 'good'); pushDoc('flight'); }
   else if (action === 'off') { f.times.off = iso; f.fuel.off = 7390; tele({ stage: 2, gsKt: 160, altFt: 900, onGround: false, fobKg: 7390, vsFpm: 2400 }); notify('Airborne', 'Take-off time recorded', 'good'); pushDoc('flight'); }
   else if (action === 'fix') {
     const i = f.navlog.findIndex(x => !x.ata);
@@ -233,6 +242,7 @@ http.createServer(async (req, res) => {
       const f = state.flight;
       if (!f.closed || !f.closed.signature) return json(res, 400, { error: 'The flight must be signed first.' });
       if ((f.goArounds || []).some(g => !g.reason)) return json(res, 400, { error: 'Enter the reason for every go-around first.' });
+      if (!(f.flaps && f.flaps.takeoff && f.flaps.landing)) return json(res, 400, { error: 'Enter the takeoff and landing flap settings first.' });
       const mine = Object.values(state.safety.reports).filter(r => r.flight && r.flight.id === f.id && r.status === 'closed').map(r => r.type);
       const need = [];
       if ((f.goArounds || []).length) need.push(['unstable', 'Unstable approach / go-around']);

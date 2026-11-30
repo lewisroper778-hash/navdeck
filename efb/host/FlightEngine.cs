@@ -124,6 +124,9 @@ internal sealed class FlightEngine
                         SetIfEmpty(times, "out", J.Iso(now));
                         SetIfEmpty(fuel, "out", fobKg);
                         _store.Notify("Off blocks", $"{now:HH:mm}z recorded automatically.", "good");
+                        Paperwork.SignAtPushback(_store, f, now);
+                        if (J.Str(f["flaps"]?["takeoff"]).Length == 0)
+                            _store.Notify("Takeoff flaps", "Choose the takeoff flap setting on the Flight page.", "warn");
                         changed = true;
                         break;
                     case "takeoff":
@@ -134,6 +137,8 @@ internal sealed class FlightEngine
                         break;
                     case "landing":
                         Landing(f, times, fuel, s, _tracker.TouchdownTime ?? now, fobKg);
+                        if (J.Str(f["flaps"]?["landing"]).Length == 0)
+                            _store.Notify("Landing flaps", "Choose the landing flap setting on the Flight page.", "warn");
                         changed = true;
                         break;
                     case "touchandgo":
@@ -158,6 +163,14 @@ internal sealed class FlightEngine
                         if (J.Bool(_store.Settings["autoCharges"], true)) AddAirportCharges(_store, f, now);
                         changed = true;
                         break;
+                }
+
+                // parked at the gate with the engines shut down: time to sign and close the journey log
+                if (J.Str(times["in"]).Length > 0 && !s.Engine1On && s.OnGround && f["parked"] is null && f["closed"] is null)
+                {
+                    f["parked"] = J.Iso(now);
+                    _store.Notify("Parked, engines shut down", "Sign and close the journey log to finish the flight.", "good");
+                    changed = true;
                 }
 
                 if (_tracker.Stage == Stage.Airborne && s.HasPosition)

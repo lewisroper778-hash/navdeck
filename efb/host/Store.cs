@@ -325,6 +325,8 @@ internal sealed class Store : IDisposable
                 return "The flight must be signed first.";
             if (Flight["goArounds"] is JsonArray ga && ga.Any(g => J.Str((g as JsonObject)?["reason"]).Length == 0))
                 return "Enter the reason for every go-around first.";
+            if (J.Str(Flight["flaps"]?["takeoff"]).Length == 0 || J.Str(Flight["flaps"]?["landing"]).Length == 0)
+                return "Enter the takeoff and landing flap settings first.";
             var notFiled = RequiredSafety(Flight).Where(r => !r.Closed).ToList();
             if (notFiled.Count > 0)
                 return "Complete and close the required safety report first: " + string.Join("; ", notFiled.Select(r => $"{r.Name} ({r.Why})")) + ".";

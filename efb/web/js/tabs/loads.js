@@ -152,7 +152,7 @@ function specialsCard() {
 
 function signBlock(title, sig, onSign, disabled, hint) {
   return h('div', { class: 'stack' },
-    sig ? h('div', { class: 'stack' }, h('img', { class: 'sig-img', src: sig.image, alt: 'Signature' }), h('small', { class: 'muted' }, `${sig.name}, ${fmtT(sig.time)}z`))
+    sig ? h('div', { class: 'stack' }, h('img', { class: 'sig-img', src: sig.image, alt: 'Signature' }), h('small', { class: 'muted' }, `${sig.name}, ${fmtT(sig.time)}z${sig.auto ? ', signed automatically at pushback' : ''}`))
       : h('button', { class: 'btn primary', disabled, onclick: onSign }, title),
     !sig && hint && h('small', { class: 'muted' }, hint));
 }

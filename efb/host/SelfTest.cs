@@ -79,8 +79,8 @@ internal static class SelfTest
 
             double fuelLb = 18000;
             var clock = new DateTime(2026, 11, 16, 10, 0, 0, DateTimeKind.Utc);
-            Sample S(bool ground, double gs, (double Lat, double Lon) p, double alt, double ra, double vs, bool brake = false, double td = 0) =>
-                new(ground, gs, td, brake, (int)fuelLb, p.Lat, p.Lon, alt, runwayBearing, ra, vs, true);
+            Sample S(bool ground, double gs, (double Lat, double Lon) p, double alt, double ra, double vs, bool brake = false, double td = 0, bool engines = true) =>
+                new(ground, gs, td, brake, (int)fuelLb, p.Lat, p.Lon, alt, runwayBearing, ra, vs, engines);
             void Step(Sample s, double seconds)
             {
                 clock = clock.AddSeconds(seconds);
@@ -159,6 +159,8 @@ internal static class SelfTest
             var pos = gate;
             for (var i = 0; i < 60; i++) { pos = MoveBy(pos.Lat, pos.Lon, 90, 8); Step(S(true, 15, pos, 200, 0, 0), 1); }
             Check(J.Str(F()["times"]?["out"]).Length > 0 && Fuel("out") is > 0, "off-blocks time and fuel recorded");
+            Check(F()["load"] is not JsonObject || (F()["load"]?["sheetSig"] is JsonObject && F()["load"]?["lidSig"] is JsonObject && F()["load"]?["final"] is JsonObject),
+                "load sheet issued and signed automatically at pushback");
             for (var i = 0; i < 8; i++) Step(S(true, 60 + i * 12, takeoffPoint, 200, 0, 0), 1);
             for (var i = 0; i <= 108; i++)
             {
@@ -222,7 +224,18 @@ internal static class SelfTest
             for (var i = 0; i < 60; i++) { pos = MoveBy(pos.Lat, pos.Lon, 180, 5); Step(S(true, 12, pos, 80, 0, 0), 5); }
             for (var i = 0; i < 10; i++) Step(S(true, 0, pos, 80, 0, 0, brake: true), 5);
             Check(J.Str(F()["times"]?["in"]).Length > 0 && Fuel("in") is > 0, "on-blocks time and fuel recorded");
+            Check(F()["parked"] is null, "not parked while the engines still run");
+            for (var i = 0; i < 3; i++) Step(S(true, 0, pos, 80, 0, 0, brake: true, engines: false), 5);
             Check(Fuel("out") > Fuel("in"), "fuel burned is positive");
+            Check(J.Str(F()["parked"]).Length > 0, "parked with engines shut down is recorded, so the EFB asks to sign and close");
+            {
+                var load = new JsonObject { ["seats"] = 180, ["booked"] = 170, ["bagsBooked"] = 150, ["bagWeight"] = 15, ["cargo"] = 800, ["edition"] = 0 };
+                var demo = new JsonObject { ["load"] = load, ["crew"] = new JsonArray(new JsonObject { ["role"] = "PIC", ["name"] = "Lewis Test" }) };
+                bool signed;
+                lock (store.Gate) signed = Paperwork.SignAtPushback(store, demo, clock);
+                Check(signed && J.Num(load["final"]?["pax"]) is > 150 and <= 180 && J.Str(load["sheetSig"]?["name"]) == "Lewis Test" && J.Str(load["lidSig"]?["image"]).StartsWith("data:image/svg+xml;base64,"),
+                    "pushback issues the final load sheet and signs the load sheet and LID in the PIC's name");
+            }
 
             // closing rules
             lock (store.Gate)
@@ -233,6 +246,8 @@ internal static class SelfTest
             store.ApplyOps("flight", new JsonArray(new JsonObject { ["op"] = "set", ["path"] = new JsonArray("goArounds", 0, "reason"), ["value"] = "Accidental touchdown" }));
             Check(store.CloseFlight() is { } stillMissing && stillMissing.Contains("go-around"), "every go-around and touch-and-go needs a reason");
             store.ApplyOps("flight", new JsonArray(new JsonObject { ["op"] = "set", ["path"] = new JsonArray("goArounds", 1, "reason"), ["value"] = "Unstable approach" }));
+            Check(store.CloseFlight() is { } needsFlaps && needsFlaps.Contains("flap"), "takeoff and landing flaps are required before closing");
+            store.ApplyOps("flight", new JsonArray(new JsonObject { ["op"] = "set", ["path"] = new JsonArray("flaps"), ["value"] = new JsonObject { ["takeoff"] = "1+F", ["landing"] = "FULL" } }));
             Check(store.CloseFlight() is { } needsReport && needsReport.Contains("safety report") && needsReport.Contains("go-around"), "a go-around makes a safety report mandatory before closing");
             {
                 string flightId;
