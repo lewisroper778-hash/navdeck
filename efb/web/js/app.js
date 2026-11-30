@@ -35,6 +35,26 @@ export function activeTabs() {
 // Sidebar: sections (flight, ground and traffic, library) split by thin dividers, Settings pinned at the bottom.
 // Counts show unread OCC messages and open safety reports.
 const RAIL_GROUPS = ['flight', 'ground', 'library'];
+// Follow the flight: when a new stage starts, show the page that matters for it.
+// Off blocks: Flight page. Takeoff: NavLog. Landing: Landing page. On blocks: Flight page (checklist and sign).
+// Only on the change itself, so the pilot can still look at any page in between. Can be switched off in Settings.
+const STAGE_PAGES = [['in', 'flight'], ['on', 'landing'], ['off', 'navlog'], ['out', 'flight']];
+let seenStages = null;
+function followFlight() {
+  const f = S.flight, t = f.times || {};
+  const now = new Set(STAGE_PAGES.filter(([k]) => t[k]).map(([k]) => f.id + k));
+  const before = seenStages;
+  seenStages = now;
+  if (!before || f.closed || S.settings.followFlight === false) return;       // first load: no jump
+  const fresh = STAGE_PAGES.find(([k]) => t[k] && !before.has(f.id + k));
+  if (!fresh) return;
+  const page = fresh[1];
+  if (page === currentId || document.querySelector('.modal')) return;
+  const el = document.activeElement;
+  if (el && /INPUT|TEXTAREA|SELECT/.test(el.tagName)) return;                 // never interrupt typing
+  location.hash = page;
+}
+
 // Parked at the gate with the engines shut down: open "Sign and close" once, so finishing the flight is one step.
 const parkedPrompted = new Set();
 function promptWhenParked() {
@@ -274,7 +294,7 @@ async function start() {
   on('doc', doc => {
     if (doc === 'settings' || doc === 'flight') { applyTheme(); renderRail(); renderTopbar(); }
     else if (doc === 'safety') { renderRail(); renderTopbar(); }
-    if (doc === 'flight') promptWhenParked();
+    if (doc === 'flight') { followFlight(); promptWhenParked(); }
     if (doc === 'flight') { autoMessages(); announceMessages(); }
     if (doc === 'settings' && !activeTabs().some(t => t.on && t.id === currentId)) go(currentId);
     refresh(doc);

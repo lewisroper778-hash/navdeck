@@ -122,6 +122,8 @@ function topics() {
   return [
     { id: 'general', label: 'General', rows: [
       row('Day and night mode', 'Automatic switches to day between 07:00 and 19:00.', seg(['theme'], [['night', 'Night'], ['day', 'Day'], ['auto', 'Automatic']], st.theme)),
+      row('Follow the flight', 'Switch pages by themselves as the flight goes on: Flight page at pushback, NavLog after takeoff, Landing page after touchdown, Flight page on blocks.',
+        toggle(['followFlight'], st.followFlight !== false, 'Switch pages automatically during the flight')),
       row('EFB clock', 'Automatic follows simulator time when it differs from real time.', seg(['clock'], [['auto', 'Automatic'], ['real', 'Real'], ['sim', 'Simulator']], st.clock)),
       row('Your name (PIC)', 'Shown as PIC (captain) on every sector, and used for signatures, journey logs and safety reports.', text(['picName'], st.picName, 'Your name')),
       row('Company name', 'Shown on the journey log.', text(['company'], st.company, 'Airline or virtual airline')),
