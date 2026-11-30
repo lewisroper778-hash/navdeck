@@ -95,7 +95,11 @@ internal sealed class MainForm : Form
             core.WebMessageReceived += OnMessage;
             try
             {
-                core.Navigate($"http://127.0.0.1:{_server.Port}/report.html?embed=1&id={Uri.EscapeDataString(flightId)}&t={DateTime.UtcNow.Ticks}");
+                // "safety:<id>" prints a safety report, anything else the journey log of that flight
+                var page = flightId.StartsWith("safety:", StringComparison.Ordinal)
+                    ? $"report.html?embed=1&safety={Uri.EscapeDataString(flightId["safety:".Length..])}"
+                    : $"report.html?embed=1&id={Uri.EscapeDataString(flightId)}";
+                core.Navigate($"http://127.0.0.1:{_server.Port}/{page}&t={DateTime.UtcNow.Ticks}");
                 await Task.WhenAny(ready.Task, Task.Delay(15000));
             }
             finally

@@ -249,6 +249,61 @@ function build() {
   if (l) drawTouchdown(plot, l, { light: true, ratio: 2 });
 }
 
+// ------------------------------------------------------------------ a safety report on one page (report.html?safety=<id>)
+// Used for the PDF saved to the safety reports folder on Google Drive.
+function buildSafety(id) {
+  const r = S.safety?.reports?.[id];
+  if (!r) throw new Error('Safety report not found.');
+  const st = S.settings, fl = r.flight || {};
+  const airline = airlineOf({ flightNo: fl.flightNo, callsign: fl.callsign, airline: fl.airline });
+  const profile = (st.profiles || []).find(p => p.icao && p.icao.toUpperCase() === (airline?.icao || ''));
+  if (profile?.color) document.documentElement.style.setProperty('--brand', profile.color);
+  const closed = r.closed;
+  const sev = { Low: 'good', Medium: 'warn', High: 'bad' }[r.severity] || '';
+  const fields = Object.entries(r.fields || {}).filter(([, v]) => v !== '' && v != null);
+  const sheet = h('section', { class: 'sheet', 'data-title': 'Safety report' },
+    h('header', { class: 'head band' },
+      h('div', { class: 'who' }, airlineLogoImg({ flightNo: fl.flightNo, callsign: fl.callsign }, profile, st, h),
+        h('div', { class: 'name' }, h('b', null, profile?.name || airline?.name || st.company || 'NAVDECK'), h('small', null, 'Safety report'))),
+      h('div', { class: 'title' }, h('b', null, r.typeName || 'Safety report'), h('small', null, r.title || 'Air safety reporting')),
+      h('div', { class: 'ids' },
+        h('div', null, h('span', null, 'Report'), h('b', null, r.number || '--')),
+        h('div', null, h('span', null, 'Opened'), h('b', null, fmtDate(r.openedAt) || '--')),
+        h('div', null, h('span', null, 'Flight'), h('b', null, fl.flightNo || fl.callsign || '--')),
+        h('div', null, h('span', null, 'Status'), h('b', null, closed ? 'CLOSED' : 'OPEN')))),
+    h('div', { class: 'body' },
+      h('div', { class: 'cols c64' },
+        h('div', { class: 'blk' },
+          h('h2', null, 'Event'),
+          h('div', { class: 'form f3' },
+            cell('Type', r.typeName || '--', null, 'wrap'),
+            cell('Severity', r.severity || '--', null, sev),
+            cell('Reported by', r.openedBy || '--', z(r.openedAt)),
+            ...fields.slice(0, 12).map(([k, v]) => cell(r.labels?.[k] || k, String(v)))),
+          h('h2', { style: { marginTop: '5mm' } }, 'What happened'),
+          h('div', { class: 'mvt', style: { fontFamily: 'inherit', fontSize: '9.5pt', background: 'none', minHeight: '30mm' } }, r.narrative || '--')),
+        h('div', { class: 'blk' },
+          h('h2', null, 'Flight'),
+          h('div', { class: 'form f2' },
+            cell('Flight', fl.flightNo || fl.callsign || '--'), cell('Sector', `${fl.dep || '----'}-${fl.arr || '----'}`),
+            cell('Aircraft', [fl.type, fl.reg].filter(Boolean).join('  ') || '--'), cell('Airline', airline?.name || '--')),
+          h('h2', { style: { marginTop: '5mm' } }, 'Outcome and sign-off'),
+          closed ? h('div', { class: 'cert', style: { gridTemplateColumns: '1fr auto' } },
+            h('div', null,
+              h('p', null, h('b', null, closed.outcome || '--'), closed.actions ? h('span', null, '. ' + closed.actions) : null),
+              h('div', { class: 'sigline', style: { width: '60mm' } }, closed.signature ? h('img', { src: closed.signature, alt: '' }) : null),
+              h('div', { style: { marginTop: '1.5mm' } }, h('b', null, closed.name), h('span', { class: 'note' }, `   Closed ${fmtDate(closed.time)} ${z(closed.time)}`))),
+            h('div', { class: 'seal' }, `${r.number}\nCLOSED`))
+            : h('div', { class: 'none' }, 'This report is still open.')))),
+    h('footer', { class: 'foot' },
+      h('span', null, `NAVDECK EFB  ·  Safety reporting  ·  ${r.number || ''}`),
+      h('span', { class: 'mid ' + (closed ? 'ok' : 'draft') }, closed ? 'Closed' : 'Open'),
+      h('span', { class: 'pg' }, 'Page 1 of 1')));
+  document.getElementById('page').replaceChildren(sheet);
+  document.title = `NAVDECK ${r.number || 'safety report'}`;
+  fit();
+}
+
 // On screen the pages are scaled down to fit the window; printing always uses the real size.
 function fit() {
   const w = document.documentElement.clientWidth;
@@ -260,13 +315,16 @@ async function start() {
   if (q.get('embed')) document.body.classList.add('embed');
   try {
     await Promise.all([loadState(), airlinesReady]);
-    const id = q.get('id');
-    if (id && id !== 'current' && id !== S.flight.id) useFlight(await api('/api/history/' + encodeURIComponent(id)));
-    build();
+    if (q.get('safety')) buildSafety(q.get('safety'));
+    else {
+      const id = q.get('id');
+      if (id && id !== 'current' && id !== S.flight.id) useFlight(await api('/api/history/' + encodeURIComponent(id)));
+      build();
+    }
   } catch (e) {
     document.getElementById('page').append(h('p', { style: { padding: '20mm' } }, 'The journey log could not be loaded: ' + e.message));
   }
-  document.title = `NAVDECK ${S.flight.flightNo || S.flight.callsign || ''} ${S.flight.dep}-${S.flight.arr}`.trim();
+  if (!q.get('safety')) document.title = `NAVDECK ${S.flight.flightNo || S.flight.callsign || ''} ${S.flight.dep}-${S.flight.arr}`.trim();
   // wait (up to 5 s) for the fonts and the airline logo so they are in the PDF
   await Promise.race([new Promise(r => setTimeout(r, 5000)), Promise.all([document.fonts?.ready, ...[...document.images].map(img => (img.complete ? null : new Promise(r => { img.addEventListener('load', r, { once: true }); img.addEventListener('error', r, { once: true }); })))])]);
   await new Promise(r => setTimeout(r, 50));   // let a failed logo switch to its fallback

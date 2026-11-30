@@ -68,7 +68,7 @@ export const DEFAULT_SETTINGS = {
   hardLandingFpm: 600, minLandingFuelKg: 1500,
   simbriefUser: '', picName: '', fuelCheckOn: true, fuelCheckMin: 30, hideTocTod: false, autoMessages: true,
   tabs: null, profiles: [], activeProfile: '', gsx: { host: '127.0.0.1', port: 8380, path: '/' },
-  vatsimCid: '', vatsimFriends: [], sendReports: true, sendFaults: true, autoLogos: true, followFlight: true, autoCharges: true, charges: {},
+  vatsimCid: '', vatsimFriends: [], sendReports: true, driveUpload: true, sendFaults: true, autoLogos: true, followFlight: true, autoCharges: true, charges: {},
   currency: 'EUR', fuelPrice: 0.95, fuelDensity: 0.8, customDelays: [], company: '', companyEmail: '',
 };
 function normalize() {

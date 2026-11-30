@@ -15,7 +15,7 @@ namespace NavdeckEfb;
 // load the same pages from it and stay in step through /api/events.
 internal sealed class EfbServer : IAsyncDisposable
 {
-    public const string Version = "1.14.0";
+    public const string Version = "1.15.0";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     private readonly Store _store;
     private readonly FlightEngine _engine;
@@ -132,6 +132,7 @@ internal sealed class EfbServer : IAsyncDisposable
                         ["version"] = Version,
                         ["outbox"] = Outbox?.Pending ?? 0,
                         ["reportsAvailable"] = Outbox?.Available ?? false,
+                        ["driveAvailable"] = Outbox?.DriveAvailable ?? false,
                         ["urls"] = new JsonArray(LanUrls().Select(u => (JsonNode?)JsonValue.Create(u)).ToArray()),
                     },
                 };
@@ -198,6 +199,12 @@ internal sealed class EfbServer : IAsyncDisposable
                 JsonObject closed;
                 lock (_store.Gate) closed = (JsonObject)_store.Flight.DeepClone();
                 sending = Outbox.Enqueue(closed);
+            }
+            if (error is null && Outbox is not null && J.Bool(_store.Settings["driveUpload"], true))
+            {
+                JsonObject closed;
+                lock (_store.Gate) closed = (JsonObject)_store.Flight.DeepClone();
+                Outbox.EnqueueDrive(closed);
             }
             if (error is null) await Json(ctx, new JsonObject { ["ok"] = true, ["sending"] = sending });
             else await Json(ctx, new JsonObject { ["error"] = error }, 400);
@@ -273,6 +280,7 @@ internal sealed class EfbServer : IAsyncDisposable
             }
             var sending = Outbox is not null && J.Bool(_store.Settings["sendReports"], true) && Outbox.EnqueueSafety(closed!);
             _store.MarkSafety(id, "discord", sending ? "sending" : "off");
+            if (Outbox is not null && J.Bool(_store.Settings["driveUpload"], true)) Outbox.EnqueueSafetyDrive(closed!);
             await Json(ctx, new JsonObject { ["ok"] = true, ["sending"] = sending });
         });
 
