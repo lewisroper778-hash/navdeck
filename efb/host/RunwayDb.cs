@@ -24,6 +24,16 @@ internal sealed class RunwayDb
         double DisplacedM, double WidthM, double LengthM);
 
     private readonly List<End> _ends = new(32000);
+    private Dictionary<string, (double Lat, double Lon)>? _airports;
+
+    // Where an airport is: the middle of its runways. Used to draw VATSIM routes on the Live map.
+    public (double Lat, double Lon)? AirportPosition(string icao)
+    {
+        if (string.IsNullOrWhiteSpace(icao)) return null;
+        _airports ??= _ends.GroupBy(e => e.Airport, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => (g.Average(e => e.Lat), g.Average(e => e.Lon)), StringComparer.OrdinalIgnoreCase);
+        return _airports.TryGetValue(icao.Trim(), out var p) ? p : null;
+    }
 
     public int RunwayEnds => _ends.Count;
 

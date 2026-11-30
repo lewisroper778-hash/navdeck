@@ -101,7 +101,9 @@ function sampleVatsim() {
     const k = r();
     pilots.push({ cid: 1000000 + i * 37, callsign: ['BAW', 'KLM', 'AFR', 'DLH', 'EZY', 'RYR', 'IBE', 'EIN'][i % 8] + (100 + i * 7), name: 'Pilot ' + (i + 1),
       lat: a[1] + (b[1] - a[1]) * k, lon: a[2] + (b[2] - a[2]) * k, alt: Math.round(r() * 38000), gs: Math.round(120 + r() * 360), hdg: Math.round(r() * 359),
-      dep: a[0], arr: b[0] === a[0] ? 'EGLL' : b[0], aircraft: types[i % types.length] });
+      dep: a[0], arr: b[0] === a[0] ? 'EGLL' : b[0], aircraft: types[i % types.length],
+      planAlt: String(24000 + (i % 5) * 4000), rules: 'I', squawk: String(1000 + i * 13).slice(0, 4), logon: new Date(Date.now() - (20 + i) * 60000).toISOString(),
+      depPos: [a[1], a[2]], arrPos: b[0] === a[0] ? [51.47, -0.46] : [b[1], b[2]] });
   }
   return { updated: new Date().toISOString(), fetched: new Date().toISOString(), pilots };
 }

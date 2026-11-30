@@ -29,6 +29,9 @@ internal static class SelfTest
             var db = RunwayDb.LoadEmbedded();
             log.AppendLine($"Runway database: {db.RunwayEnds:N0} runway ends in {sw.ElapsedMilliseconds} ms");
             Check(db.RunwayEnds > 20000, "runway database loaded");
+            var egll = db.AirportPosition("EGLL");
+            Check(egll is { } egllPos && Math.Abs(egllPos.Lat - 51.47) < 0.05 && Math.Abs(egllPos.Lon + 0.46) < 0.08 && db.AirportPosition("ZZZZ") is null,
+                "airport positions for the Live map routes (EGLL " + (egll is { } egllAt ? $"{egllAt.Lat:F2}, {egllAt.Lon:F2}" : "missing") + ")");
             var thr = db.FindEnd("EGLL", "27R") ?? throw new InvalidOperationException("EGLL 27R missing");
             var gat = db.FindEnd("EGKK", "08R") ?? throw new InvalidOperationException("EGKK 08R missing");
 
