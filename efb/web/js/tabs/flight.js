@@ -9,6 +9,7 @@ import { openReport, continueReport } from './safety.js';
 import { stepsCard } from '../steps.js';
 import { chooseFlaps } from '../flaps.js';
 import { flightProgress } from '../progress.js';
+import { chatBubble } from '../landing-chat.js';
 import { airlineOf, airlineLogoImg } from '../airlines.js';
 import { activeProfile } from '../app.js';
 import { embed, section, sectionBar, watchSections } from '../sections.js';
@@ -78,7 +79,8 @@ function nowCard() {
   }
   return h('div', { class: 'card c12 now-card', id: 'now-card' },
     h('h3', null, 'Now: ' + title, h('span', { class: 'spacer' }), hint && h('small', { class: 'muted', style: { textTransform: 'none', letterSpacing: '0', fontWeight: '500' } }, hint)),
-    h('div', { class: 'kv' }, cells));
+    h('div', { class: 'kv' }, cells),
+    t.on && chatBubble(f));
 }
 
 function crewCard() {

@@ -1,4 +1,5 @@
 // Landing: touchdown plotter, landing rate and the go-around log.
+import { chatBubble } from '../landing-chat.js';
 import { S, h, api, fmtT, fmtAlt, num, setF } from '../core.js';
 import { drawTouchdown, lateralText, rateRating, rateClass, modal, confirmBox, toast } from '../widgets.js';
 import { GO_AROUND_REASONS } from '../data.js';
@@ -61,7 +62,8 @@ export default {
       h('div', { class: 'grid' },
         h('div', { class: 'card c4' }, h('h3', null, 'Landing rate'),
           h('div', { class: 'big mono ' + rateClass(l?.rate) }, l?.rate != null ? num(l.rate) + ' fpm' : '--'),
-          h('div', { class: 'muted', style: { marginTop: '6px' } }, l?.rate != null ? rateRating(l.rate) : 'Recorded automatically at touchdown')),
+          h('div', { class: 'muted', style: { marginTop: '6px' } }, l?.rate != null ? rateRating(l.rate) : 'Recorded automatically at touchdown'),
+          chatBubble(f)),
         h('div', { class: 'card c8' }, h('h3', null, 'Touchdown'),
           h('div', { class: 'kv' },
             h('div', null, h('span', null, 'Runway'), h('b', null, l?.runway ? `${l.runway} ${l.airport || ''}` : '--')),

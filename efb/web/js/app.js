@@ -2,6 +2,7 @@
 import { S, on, loadState, connectEvents, h, fmtT, now, usingSimClock, fmtW, fmtAlt, num, stageName, flightTitle, setF, setS, onError, addNotice, nowIso } from './core.js';
 import { airlinesReady, airlineCode, airlineOf, airlineLogoImg } from './airlines.js';
 import { nextStep } from './steps.js';
+import { chatBubble } from './landing-chat.js';
 import { signAndClose } from './actions.js';
 import { ALL_TABS, OCC_TEMPLATES, PAGE_ALIASES, SUB_PAGES } from './data.js';
 import { flightProgress } from './progress.js';
@@ -50,6 +51,24 @@ function followFlight() {
   const el = document.activeElement;
   if (el && /INPUT|TEXTAREA|SELECT/.test(el.tagName)) return;                 // never interrupt typing
   location.hash = page;
+}
+
+// Touchdown: a chat message from the cabin about the landing pops up for a few seconds (tap to close).
+let seenLanding = null, chatTimer = 0;
+function landingChatPop() {
+  const f = S.flight;
+  const key = f.landing?.rate != null ? f.id + '|' + f.times.on + '|' + f.landing.rate : '';
+  const before = seenLanding;
+  seenLanding = key;
+  if (before === null || !key || key === before || f.closed) return;     // first load or nothing new: no pop-up
+  document.querySelector('.chat-pop')?.remove();
+  const close = () => { clearTimeout(chatTimer); wrap.classList.add('out'); setTimeout(() => wrap.remove(), 300); };
+  const bubble = chatBubble(f, { pop: true, onClose: close });
+  if (!bubble) return;
+  const wrap = h('div', { class: 'chat-pop' }, bubble);
+  document.body.append(wrap);
+  clearTimeout(chatTimer);
+  chatTimer = setTimeout(close, 14000);
 }
 
 // Parked at the gate with the engines shut down: open "Sign and close" once, so finishing the flight is one step.
@@ -326,7 +345,7 @@ async function start() {
   on('doc', doc => {
     if (doc === 'settings' || doc === 'flight') { applyTheme(); renderRail(); renderTopbar(); }
     else if (doc === 'safety') { renderRail(); renderTopbar(); }
-    if (doc === 'flight') { followFlight(); promptWhenParked(); }
+    if (doc === 'flight') { followFlight(); promptWhenParked(); landingChatPop(); }
     if (doc === 'flight') { autoMessages(); announceMessages(); }
     if (doc === 'settings' && !activeTabs().some(t => t.on && t.id === (SUB_PAGES[currentId] || currentId))) { const id = currentId; currentId = ''; go(id); }
     refresh(doc);
@@ -335,6 +354,7 @@ async function start() {
   window.addEventListener('hashchange', () => go(location.hash.slice(1)));
 
   renderTopbar();
+  landingChatPop();
   autoMessages();
   go(location.hash.slice(1) || 'flight');
   askPilotName();
