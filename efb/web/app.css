@@ -594,3 +594,23 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size
 .leaflet-tooltip.apt-tip { background: var(--route); color: #fff; border: 0; border-radius: 6px; padding: 2px 6px; font: 800 11px var(--mono); letter-spacing: .06em; box-shadow: 0 4px 12px rgba(0, 0, 0, .4); }
 .leaflet-tooltip.apt-tip::before { border-top-color: var(--route); }
 @media (max-width: 900px) { .flight-panel { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 70%; } }
+
+/* ======================================================================== landing chat (a message from the cabin about the landing) */
+.chat { --tone: var(--accent); display: flex; align-items: flex-start; gap: 11px; margin-top: 14px; padding: 11px 13px; border-radius: 4px 16px 16px 16px; position: relative;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--tone) 16%, var(--card2)), var(--card2)); border: 1px solid color-mix(in srgb, var(--tone) 35%, transparent); }
+.chat.tone-good { --tone: var(--good); } .chat.tone-warn { --tone: var(--warn); } .chat.tone-bad { --tone: var(--bad); }
+.chat-avatar { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; font: 800 12px var(--display); letter-spacing: .03em;
+  background: var(--tone); color: #0b0c10; box-shadow: 0 0 14px color-mix(in srgb, var(--tone) 45%, transparent); }
+.chat-body { flex: 1; min-width: 0; }
+.chat-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+.chat-meta b { font-size: 13px; }
+.chat-meta span { color: var(--tone); font: 700 11px var(--mono); white-space: nowrap; }
+.chat-text { font-size: 14px; line-height: 1.45; color: color-mix(in srgb, var(--text) 92%, var(--muted)); }
+.chat-x { flex: none; width: 26px; height: 26px; margin: -3px -5px 0 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.chat-x:hover { color: var(--text); background: var(--glass); }
+.chat-pop { position: fixed; z-index: 70; left: calc(var(--rail-w) + 18px); bottom: 18px; width: min(400px, calc(100vw - var(--rail-w) - 36px)); animation: chat-in .35s cubic-bezier(.2, .9, .3, 1.2); transition: opacity .3s, transform .3s; }
+.chat-pop .chat { margin: 0; box-shadow: 0 24px 60px rgba(0, 0, 0, .55), 0 0 30px color-mix(in srgb, var(--tone) 20%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--tone) 20%, rgba(40, 41, 47, .96)), rgba(40, 41, 47, .96)); }
+:root[data-theme="day"] .chat-pop .chat { background: linear-gradient(135deg, color-mix(in srgb, var(--tone) 12%, #fff), #fff); }
+.chat-pop.out { opacity: 0; transform: translateY(10px); }
+@keyframes chat-in { from { opacity: 0; transform: translateY(16px) scale(.96); } }

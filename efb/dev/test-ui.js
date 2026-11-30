@@ -260,6 +260,12 @@ async function sign(page) {
     await sim('on');
     await page.waitForTimeout(400);
     check(await page.evaluate(() => location.hash) === '#flight/arrival', 'after touchdown the Landing page is shown');
+    const pop = await page.locator('.chat-pop .chat').count() ? await page.locator('.chat-pop .chat').innerText() : '';
+    check(/fpm/.test(pop) && pop.length > 30, 'a chat message about the landing pops up at touchdown: ' + pop.replace(/\s+/g, ' ').slice(0, 120));
+    check(await page.locator('#sec-arrival .chat').count() === 1 && await page.locator('#now-card .chat').count() === 1, 'the landing chat stays on the Flight page');
+    await page.screenshot({ path: path.join(OUT, '06b-landing-chat.png') });
+    const lines = await page.evaluate(() => import('/js/landing-chat.js').then(m => [60, 200, 350, 500, 700, 950].map(rate => m.landingChat({ id: 'x', landing: { rate }, times: { on: 't' } }).tone)));
+    check(lines.join() === 'good,good,accent,warn,bad,bad', 'the message matches the landing rate: ' + lines.join());
     await sim('in');
     await page.waitForTimeout(400);
     check(await page.evaluate(() => location.hash) === '#flight' && /Now: Arrived/i.test(await page.locator('#now-card').innerText()), 'on blocks shows the Flight page with the arrival summary');
