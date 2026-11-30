@@ -3,22 +3,19 @@ import { S, on, loadState, connectEvents, h, fmtT, now, usingSimClock, fmtW, fmt
 import { airlinesReady, airlineCode, airlineOf, airlineLogoImg } from './airlines.js';
 import { nextStep } from './steps.js';
 import { signAndClose } from './actions.js';
-import { ALL_TABS, OCC_TEMPLATES } from './data.js';
+import { ALL_TABS, OCC_TEMPLATES, PAGE_ALIASES, SUB_PAGES } from './data.js';
+import { flightProgress } from './progress.js';
 import { toast, modal } from './widgets.js';
 import flight from './tabs/flight.js';
-import occ from './tabs/occ.js';
-import loads from './tabs/loads.js';
 import navlog from './tabs/navlog.js';
-import times from './tabs/times.js';
-import landing from './tabs/landing.js';
-import gsx from './tabs/gsx.js';
+import ops from './tabs/ops.js';
 import { docs } from './tabs/library.js';
 import safety from './tabs/safety.js';
 import live from './tabs/live.js';
 import report from './tabs/report.js';
 import settings from './tabs/settings.js';
 
-const TABS = { flight, occ, loads, navlog, times, landing, gsx, live, safety, docs, report, settings };
+const TABS = { flight, navlog, live, ops, safety, docs, report, settings };
 const view = document.getElementById('view');
 const rail = document.getElementById('rail');
 const topbar = document.getElementById('topbar');
@@ -27,7 +24,7 @@ let current = null, currentId = '', dirty = false;
 // ---------------------------------------------------------------- navigation
 export function activeTabs() {
   const saved = S.settings.tabs;
-  const order = Array.isArray(saved) ? saved.filter(t => TABS[t.id]) : [];
+  const order = Array.isArray(saved) ? saved.filter(t => ALL_TABS.some(a => a.id === t.id)) : [];
   for (const t of ALL_TABS) if (!order.some(x => x.id === t.id)) order.push({ id: t.id, on: true });
   return order.map(t => ({ ...ALL_TABS.find(a => a.id === t.id), on: t.on !== false || t.id === 'settings' }));
 }
@@ -36,9 +33,9 @@ export function activeTabs() {
 // Counts show unread OCC messages and open safety reports.
 const RAIL_GROUPS = ['flight', 'ground', 'library'];
 // Follow the flight: when a new stage starts, show the page that matters for it.
-// Off blocks: Flight page. Takeoff: NavLog. Landing: Landing page. On blocks: Flight page (checklist and sign).
+// Off blocks: Flight page. Takeoff: Route (NavLog). Landing: the arrival part of the Flight page. On blocks: Flight page.
 // Only on the change itself, so the pilot can still look at any page in between. Can be switched off in Settings.
-const STAGE_PAGES = [['in', 'flight'], ['on', 'landing'], ['off', 'navlog'], ['out', 'flight']];
+const STAGE_PAGES = [['in', 'flight'], ['on', 'flight/arrival'], ['off', 'navlog'], ['out', 'flight']];
 let seenStages = null;
 function followFlight() {
   const f = S.flight, t = f.times || {};
@@ -49,7 +46,7 @@ function followFlight() {
   const fresh = STAGE_PAGES.find(([k]) => t[k] && !before.has(f.id + k));
   if (!fresh) return;
   const page = fresh[1];
-  if (page === currentId || document.querySelector('.modal')) return;
+  if ('#' + page === location.hash || document.querySelector('.modal')) return;
   const el = document.activeElement;
   if (el && /INPUT|TEXTAREA|SELECT/.test(el.tagName)) return;                 // never interrupt typing
   location.hash = page;
@@ -91,27 +88,43 @@ async function askPilotName() {
   askingName = false;
 }
 
+// Sidebar: every section is a boarding pass. The stub carries the icon, the pass its name and a short code.
+// Counts show unread OCC messages (on Ops) and open safety reports.
 function renderRail() {
   const profile = activeProfile();
   const unread = Object.values(S.flight.occ.messages || {}).filter(m => !m.ack).length;
   const openSafety = Object.values(S.safety?.reports || {}).filter(r => r.status !== 'closed').length;
-  const badge = { occ: unread > 0 ? [unread, ''] : null, safety: openSafety > 0 ? [openSafety, 'warn'] : null };
-  const link = t => h('a', { href: '#' + t.id, class: t.id === currentId ? 'active' : '', title: t.label, 'aria-current': t.id === currentId ? 'page' : null },
-    h('span', { class: 'ico', html: `<svg viewBox="0 0 24 24"><path d="${t.icon}"/></svg>` }), h('span', { class: 'lbl' }, t.label),
-    badge[t.id] && h('span', { class: 'dot ' + badge[t.id][1] }, badge[t.id][0]));
+  const badge = { ops: unread > 0 ? [unread, ''] : null, safety: openSafety > 0 ? [openSafety, 'warn'] : null };
+  const railId = SUB_PAGES[currentId] || currentId;
   const tabs = activeTabs().filter(t => t.on);
-  const sections = RAIL_GROUPS.map(g => tabs.filter(t => (t.group || 'flight') === g)).filter(list => list.length);
+  const pass = (t, i) => h('a', { href: '#' + t.id, class: 'pass' + (t.id === railId ? ' active' : ''), title: t.label, 'aria-current': t.id === railId ? 'page' : null },
+    h('span', { class: 'pass-stub' }, h('span', { class: 'ico', html: `<svg viewBox="0 0 24 24"><path d="${t.icon}"/></svg>` })),
+    h('span', { class: 'pass-body' },
+      h('span', { class: 'pass-code' }, t.code || t.id.slice(0, 3).toUpperCase(), h('i', null, 'GATE ' + String(i + 1).padStart(2, '0'))),
+      h('span', { class: 'lbl' }, t.label),
+      h('span', { class: 'pass-bar', 'aria-hidden': 'true' })),
+    badge[t.id] && h('span', { class: 'dot ' + badge[t.id][1] }, badge[t.id][0]));
+  const main = tabs.filter(t => t.id !== 'settings');
   rail.replaceChildren(
     h('a', { class: 'brand', href: '#flight', title: profile?.name || airlineOf(S.flight)?.name || 'NAVDECK EFB' },
       airlineLogoImg(S.flight, profile, S.settings, h),
-      (profile?.icao || airlineOf(S.flight)?.icao) && h('span', null, profile?.icao || airlineOf(S.flight).icao)),
-    h('div', { class: 'rail-groups' }, sections.map(list => h('div', { class: 'rail-group' }, list.map(link)))),
-    h('div', { class: 'rail-foot' }, tabs.filter(t => t.group === 'system').map(link)));
+      h('span', { class: 'brand-name' }, (profile?.icao || airlineOf(S.flight)?.icao) || 'NAVDECK')),
+    h('div', { class: 'rail-passes' }, main.map(pass)),
+    h('div', { class: 'rail-foot' }, tabs.filter(t => t.id === 'settings').map(t => pass(t, main.length))));
 }
 
-function go(id) {
+// Open a page. "page/section" also scrolls to that section; old page names (Times, Landing, OCC...) still work.
+function go(hash) {
+  let [id, section] = String(hash || '').split('/');
+  if (PAGE_ALIASES[id]) {
+    const [page, sec] = PAGE_ALIASES[id].split('/');
+    id = page; section = section || sec;
+    history.replaceState(null, '', '#' + id + (section ? '/' + section : ''));
+  }
   const tabs = activeTabs().filter(t => t.on);
-  if (!tabs.some(t => t.id === id)) id = tabs[0].id;
+  const allowed = x => tabs.some(t => t.id === x) || (SUB_PAGES[x] && tabs.some(t => t.id === SUB_PAGES[x]));
+  if (!TABS[id] || !allowed(id)) id = tabs[0].id;
+  if (id === currentId && current) { scrollToSection(section); renderRail(); return; }
   if (current?.unmount) current.unmount();
   currentId = id;
   current = TABS[id];
@@ -120,6 +133,14 @@ function go(id) {
   view.scrollTop = 0;
   if (current.mount) current.mount(view); else current.render(view);
   renderRail();
+  if (section) requestAnimationFrame(() => scrollToSection(section, false));
+}
+
+export function scrollToSection(section, smooth = true) {
+  const el = section && document.getElementById('sec-' + section);
+  if (!el) { if (!section) view.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' }); return; }
+  const top = el.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop - 64;
+  view.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' });
 }
 
 function refresh(doc) {
@@ -164,24 +185,36 @@ function applyTheme() {
 // ---------------------------------------------------------------- top bar
 const clockEl = h('div', { class: 'clock' });
 const liveEl = h('div', { class: 'live' });
-const simChip = h('span', { class: 'chip' });
-const phaseChip = h('span', { class: 'chip plain' });
-const bell = h('button', { class: 'icon-btn', 'aria-label': 'Notifications', onclick: showNotices }, '🔔');
+const simChip = h('span', { class: 'chip sim' });
+const phaseChip = h('span', { class: 'chip plain stage' });
+const bell = h('button', { class: 'icon-btn', 'aria-label': 'Notifications', onclick: showNotices, html: '<svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1112 0v5l2 2H4zM10 20a2 2 0 004 0"/></svg>' });
 const identEl = h('div', { class: 'ident' });
-const routeEl = h('div', { class: 'route' });
+const routeEl = h('div', { class: 'strip' });     // DEP --- plane --- ARR, with how far along the flight is
 const nextEl = h('button', { class: 'next-step', type: 'button' });   // the next thing to do, on every page
 
 function buildTopbar() {
-  topbar.replaceChildren(identEl, routeEl, phaseChip, nextEl, h('div', { class: 'spacer' }), liveEl, simChip, clockEl, bell,
+  topbar.replaceChildren(h('div', { class: 'tb-flight' }, identEl, phaseChip), routeEl, nextEl, h('div', { class: 'spacer' }), liveEl, simChip, clockEl, bell,
     h('button', {
       class: 'icon-btn', 'aria-label': 'Day or night mode',
       onclick: () => setS(['theme'], document.documentElement.dataset.theme === 'day' ? 'night' : 'day'),
-    }, '◐'));
+      html: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg>',
+    }));
+}
+function renderStrip() {
+  const f = S.flight;
+  const p = flightProgress(f);
+  const arr = f.diversion?.to || f.arr;
+  routeEl.hidden = !f.dep;
+  routeEl.title = flightTitle(f) + (f.type ? '  ·  ' + f.type : '') + (f.reg ? '  ·  ' + f.reg : '');
+  routeEl.replaceChildren(h('b', null, f.dep || '----'),
+    h('span', { class: 'strip-line' }, h('span', { class: 'strip-fill', style: { width: (p * 100).toFixed(1) + '%' } }),
+      h('span', { class: 'strip-plane', style: { left: (p * 100).toFixed(1) + '%' }, html: '<svg viewBox="0 0 24 24"><path d="M21 12l-7-2-4-7H8l2 7-5 1-2-2H2l1 3-1 3h1l2-2 5 1-2 7h2l4-7z"/></svg>' })),
+    h('b', { class: f.diversion ? 'warn' : '' }, arr || '----'));
 }
 function renderTopbar() {
   const f = S.flight;
   identEl.textContent = f.callsign || f.flightNo || 'No flight';
-  routeEl.textContent = flightTitle(f) + (f.type ? '  ·  ' + f.type : '') + (f.reg ? '  ·  ' + f.reg : '');
+  renderStrip();
   phaseChip.textContent = f.closed ? 'Closed' : f.diversion ? 'Diverting to ' + f.diversion.to : stageName(S.sim.stage);
   const next = f.closed ? null : nextStep(f);
   nextEl.hidden = !next;
@@ -195,11 +228,10 @@ function renderTopbar() {
 function renderLive() {
   const s = S.sim;
   simChip.textContent = s.connected ? 'Simulator connected' : s.hostLost ? 'EFB host not reachable' : 'Waiting for simulator';
-  simChip.style.color = s.connected ? 'var(--good)' : s.hostLost ? 'var(--bad)' : 'var(--warn)';
+  simChip.className = 'chip sim ' + (s.connected ? 'c-good' : s.hostLost ? 'c-bad' : 'c-warn');
+  const read = (label, value) => h('span', { class: 'readout' }, h('small', null, label), h('b', null, value));
   liveEl.replaceChildren(...(s.connected && s.hasPosition ? [
-    h('span', null, 'ALT ', h('b', null, fmtAlt(Math.round(s.altFt / 10) * 10))),
-    h('span', null, 'GS ', h('b', null, num(s.gsKt) + ' kt')),
-    h('span', null, 'FOB ', h('b', null, fmtW(s.fobKg))),
+    read('ALT', fmtAlt(Math.round(s.altFt / 10) * 10)), read('GS', num(s.gsKt) + ' kt'), read('FOB', fmtW(s.fobKg)),
   ] : []));
 }
 function tickClock() {
@@ -296,7 +328,7 @@ async function start() {
     else if (doc === 'safety') { renderRail(); renderTopbar(); }
     if (doc === 'flight') { followFlight(); promptWhenParked(); }
     if (doc === 'flight') { autoMessages(); announceMessages(); }
-    if (doc === 'settings' && !activeTabs().some(t => t.on && t.id === currentId)) go(currentId);
+    if (doc === 'settings' && !activeTabs().some(t => t.on && t.id === (SUB_PAGES[currentId] || currentId))) { const id = currentId; currentId = ''; go(id); }
     refresh(doc);
   });
   on('sim', sim => { renderLive(); phaseChip.textContent = S.flight.closed ? 'Closed' : S.flight.diversion ? 'Diverting to ' + S.flight.diversion.to : stageName(sim.stage); if (current?.live) current.live(sim); });
@@ -308,6 +340,7 @@ async function start() {
   askPilotName();
   tickClock();
   setInterval(() => { tickClock(); if (current?.tick) current.tick(); }, 1000);
+  setInterval(renderStrip, 15000);
   setInterval(fuelCheckReminder, 20000);
 }
 start();

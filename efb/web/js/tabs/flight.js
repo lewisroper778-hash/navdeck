@@ -1,5 +1,6 @@
-// Flight overview: route, phase, automatic times and fuel, crew, safety reports and the logbook.
-import { S, h, fmtT, fmtW, fmtDur, fmtDate, diffMs, push, del, api, nowIso, flightTitle, now } from '../core.js';
+// Flight: everything for the sector on one page, in the order it is flown.
+// Boarding pass and "Now", the checklist, loads, takeoff and times, arrival (landing), crew and aircraft, logbook.
+import { S, h, fmtT, fmtW, fmtDur, fmtDate, diffMs, push, del, api, nowIso, flightTitle, now, fmtAlt } from '../core.js';
 import { newFromSimbrief, newBlank, signAndClose, exportPdf } from '../actions.js';
 import { modal, confirmBox, toast, rateRating, rateClass } from '../widgets.js';
 import { CREW_ROLES } from '../data.js';
@@ -7,6 +8,13 @@ import { safetyType, requiredReports } from '../safety-types.js';
 import { openReport, continueReport } from './safety.js';
 import { stepsCard } from '../steps.js';
 import { chooseFlaps } from '../flaps.js';
+import { flightProgress } from '../progress.js';
+import { airlineOf, airlineLogoImg } from '../airlines.js';
+import { activeProfile } from '../app.js';
+import { embed, section, sectionBar, watchSections } from '../sections.js';
+import loads from './loads.js';
+import times from './times.js';
+import landing from './landing.js';
 
 const PHASES = ['Parked', 'Taxi out', 'Airborne', 'Taxi in', 'Arrived'];
 
@@ -71,40 +79,6 @@ function nowCard() {
   return h('div', { class: 'card c12 now-card', id: 'now-card' },
     h('h3', null, 'Now: ' + title, h('span', { class: 'spacer' }), hint && h('small', { class: 'muted', style: { textTransform: 'none', letterSpacing: '0', fontWeight: '500' } }, hint)),
     h('div', { class: 'kv' }, cells));
-}
-
-function eventsCard() {
-  const f = S.flight, t = f.times, fu = f.fuel;
-  const cell = (label, time, fuel) => h('div', null, h('span', null, label), h('b', { class: 'mono' }, fmtT(time) + (time ? 'z' : '')), h('small', null, 'FOB ' + fmtW(fuel)));
-  const block = t.out ? diffMs(t.out, t.in || now().toISOString()) : null;
-  const air = t.off ? diffMs(t.off, t.on || now().toISOString()) : null;
-  const burn = fu.out != null ? fu.out - (fu.in ?? (S.sim.connected && S.sim.fobKg > 0 ? S.sim.fobKg : fu.out)) : null;
-  return h('div', { class: 'card c7' },
-    h('h3', null, 'Times and fuel', h('span', { class: 'spacer' }), h('span', { class: 'tag accent' }, 'Automatic from the simulator')),
-    h('div', { class: 'kv' }, cell('Off blocks', t.out, fu.out), cell('Take-off', t.off, fu.off), cell('Landing', t.on, fu.on), cell('On blocks', t.in, fu.in)),
-    h('div', { class: 'kv', style: { marginTop: '14px' } },
-      h('div', null, h('span', null, 'Block time'), h('b', { class: 'mono' }, fmtDur(block)), h('small', null, 'Plan ' + (t.planBlockMin != null ? fmtDur(t.planBlockMin * 60000) : '--'))),
-      h('div', null, h('span', null, 'Flight time'), h('b', { class: 'mono' }, fmtDur(air)), h('small', null, 'Plan ' + (t.planAirMin != null ? fmtDur(t.planAirMin * 60000) : '--'))),
-      h('div', null, h('span', null, 'Fuel burned'), h('b', { class: 'mono' }, burn != null && burn >= 0 ? fmtW(burn) : '--'), h('small', null, 'Plan trip ' + fmtW(fu.planTrip))),
-      h('div', null, h('span', null, 'Landing rate'), h('b', { class: 'mono ' + rateClass(f.landing?.rate) }, f.landing?.rate != null ? f.landing.rate + ' fpm' : '--'), h('small', null, rateRating(f.landing?.rate) || 'At touchdown'))));
-}
-
-function nextCard() {
-  const f = S.flight;
-  const next = f.navlog.find(x => !x.ata);
-  const passed = f.navlog.filter(x => x.ata).length;
-  const last = [...f.navlog].reverse().find(x => x.ata && x.fob != null && x.planFob != null);
-  const diff = last ? last.fob - last.planFob : null;
-  return h('div', { class: 'card c5' },
-    h('h3', null, 'NavLog progress'),
-    f.navlog.length ? h('div', { class: 'stack' },
-      h('div', { class: 'kv' },
-        h('div', null, h('span', null, 'Next fix'), h('b', null, next ? next.ident : 'Complete'), h('small', null, next ? (next.via || 'DCT') : `${passed} fixes logged`)),
-        h('div', null, h('span', null, 'Passed'), h('b', { class: 'mono' }, `${passed} / ${f.navlog.length}`)),
-        h('div', null, h('span', null, 'Fuel vs plan'), h('b', { class: 'mono ' + (diff == null ? '' : diff >= 0 ? 'good' : 'bad') },
-          diff == null ? '--' : (diff >= 0 ? '+' : '−') + fmtW(Math.abs(diff))), h('small', null, last ? 'at ' + last.ident : 'after the first fix'))),
-      h('div', { class: 'row' }, h('a', { class: 'btn', href: '#navlog' }, 'Open NavLog'), f.goArounds.length > 0 && h('span', { class: 'tag warn' }, f.goArounds.length + ' go-around' + (f.goArounds.length > 1 ? 's' : ''))))
-      : h('div', { class: 'empty' }, 'No route loaded. Load a SimBrief plan to log fixes by name.'));
 }
 
 function crewCard() {
@@ -209,47 +183,117 @@ function historyCard() {
       : h('div', { class: 'empty' }, 'Closed flights appear here.'));
 }
 
+// The boarding pass at the top of the page: route, flight, aircraft, how far along the flight is, and the stub.
+const BAR = [3, 1, 2, 1, 1, 3, 1, 2, 2, 1, 3, 1, 1, 2, 1, 3, 2, 1, 1, 2, 3, 1, 2, 1, 1, 3, 1, 2];
+export function barcode(seed = '') {
+  let x = [...String(seed)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  let pos = 0;
+  const bars = [];
+  for (let i = 0; i < 34; i++) {
+    x = (x * 1103515245 + 12345) >>> 0;
+    const w = BAR[(x >>> 8) % BAR.length];
+    if (i % 2 === 0) bars.push(`<rect x="${pos}" y="0" width="${w}" height="40"/>`);
+    pos += w + 1;
+  }
+  return h('span', { class: 'barcode', html: `<svg viewBox="0 0 ${pos} 40" preserveAspectRatio="none">${bars.join('')}</svg>` });
+}
+
+function arc(p) {
+  // quadratic curve from (12,58) over (160,-6) to (308,58)
+  const q = (a, b, c) => (1 - p) ** 2 * a + 2 * (1 - p) * p * b + p ** 2 * c;
+  const x = q(12, 160, 308), y = q(58, -6, 58);
+  const dx = 2 * (1 - p) * (160 - 12) + 2 * p * (308 - 160), dy = 2 * (1 - p) * (-6 - 58) + 2 * p * (58 + 6);
+  const ang = Math.atan2(dy, dx) * 180 / Math.PI;
+  return h('div', { class: 'bp-arc', html: `<svg viewBox="0 0 320 70">
+    <path class="arc-base" d="M12 58 Q160 -6 308 58" pathLength="100"/>
+    <path class="arc-done" d="M12 58 Q160 -6 308 58" pathLength="100" stroke-dasharray="${(p * 100).toFixed(1)} 200"/>
+    <circle class="arc-end" cx="12" cy="58" r="4"/><circle class="arc-end" cx="308" cy="58" r="4"/>
+    <g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${ang.toFixed(1)})"><circle class="arc-glow" r="13"/>
+      <path class="arc-plane" d="M10 0L3-2-1-9H-3L-1-2-6-1.5-8-4H-9.5L-8.5 0-9.5 4H-8L-6 1.5-1 2-3 9H-1L3 2Z"/></g></svg>` });
+}
+
+function boardingPass() {
+  const f = S.flight, t = f.times;
+  const p = flightProgress(f);
+  const air = airlineOf(f);
+  const pic = (f.crew || []).find(c => c.role === 'PIC')?.name || S.settings.picName || '--';
+  const arr = f.diversion?.to || f.arr;
+  const stage = f.closed ? 'Closed' : t.in ? 'Arrived' : t.on ? 'Taxi in' : t.off ? 'In flight' : t.out ? 'Taxi out' : 'Boarding';
+  const flapsBtn = phase => h('button', { class: 'tap', disabled: !!f.closed, onclick: () => chooseFlaps(phase) }, f.flaps?.[phase] || '--');
+  const field = (label, value, cls = '') => h('div', { class: cls }, h('span', null, label), h('b', null, value || '--'));
+  const date = new Date(t.std || f.created || Date.now());
+  return h('div', { class: 'c12 bpass' + (f.closed ? ' closed' : '') },
+    h('div', { class: 'bp-main' },
+      h('div', { class: 'bp-top' },
+        h('span', { class: 'bp-logo' }, airlineLogoImg(f, activeProfile(), S.settings, h)),
+        h('div', { class: 'bp-airline' }, h('b', null, activeProfile()?.name || air?.name || 'NAVDECK EFB'), h('small', null, 'Boarding pass · Electronic flight bag')),
+        h('div', { class: 'spacer' }),
+        h('div', { class: 'bp-flight' }, h('small', null, 'Flight'), h('b', null, f.flightNo || f.callsign || '--')),
+        h('div', { class: 'bp-flight' }, h('small', null, 'Date'), h('b', null, date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' }).toUpperCase()))),
+      h('div', { class: 'bp-route' },
+        h('div', { class: 'bp-apt' }, h('small', null, 'From'), h('b', null, f.dep || '----'), h('span', null, f.depName || 'Departure'), h('em', null, 'STD ' + (t.std ? fmtT(t.std) + 'z' : '--'))),
+        h('div', { class: 'bp-mid', id: 'phase-bar' }, arc(p), h('span', { class: 'bp-stage' }, stage), h('span', { class: 'sr-only' }, flightTitle(f))),
+        h('div', { class: 'bp-apt right' }, h('small', null, f.diversion ? 'Diverting to' : 'To'), h('b', { class: f.diversion ? 'warn' : '' }, arr || '----'), h('span', null, f.diversion ? 'Planned ' + f.arr : f.arrName || 'Arrival'), h('em', null, 'STA ' + (t.sta ? fmtT(t.sta) + 'z' : '--')))),
+      h('div', { class: 'bp-fields' },
+        field('Aircraft', f.type), field('Registration', f.reg), field('Alternate', f.altn), field('Cruise', f.cruiseFl),
+        field('Block', t.planBlockMin != null ? fmtDur(t.planBlockMin * 60000) : null),
+        h('div', { class: 'flaps' }, h('span', null, 'Flaps T/O'), h('b', null, flapsBtn('takeoff'))),
+        h('div', { class: 'flaps' }, h('span', null, 'Flaps LDG'), h('b', null, flapsBtn('landing'))))),
+    h('div', { class: 'bp-stub' },
+      h('div', null, h('small', null, 'Pilot in command'), h('b', null, pic)),
+      h('div', { class: 'bp-stub-row' },
+        h('div', null, h('small', null, 'Pax'), h('b', null, f.load?.final ? String(f.load.final.pax) : f.load ? String(f.load.booked) : '--')),
+        h('div', null, h('small', null, 'Seq'), h('b', null, String((S.history?.length || 0) + 1).padStart(3, '0')))),
+      h('div', { class: 'bp-stub-row' },
+        h('div', null, h('small', null, 'Block fuel'), h('b', null, fmtW(f.fuel?.planRamp))),
+        h('div', null, h('small', null, 'Off blocks'), h('b', null, t.out ? fmtT(t.out) + 'z' : '--'))),
+      f.closed ? h('div', { class: 'bp-stamp' }, 'Signed', h('small', null, fmtT(f.closed.time) + 'z')) : barcode(f.id + (f.flightNo || ''))),
+    f.route && h('div', { class: 'bp-routeline mono' }, f.route));
+}
+
 export default {
   deps: ['flight', 'settings', 'history', 'safety'],
   render(root) {
     const f = S.flight;
+    stopWatch?.();
     if (!f.dep) {
       root.append(h('div', { class: 'page-head' }, h('h2', null, 'Flight')), h('div', { class: 'grid' }, startCard(), historyCard()));
       return;
     }
+    const t = f.times;
     const needReason = f.goArounds.some(g => !g.reason);
+    const required = requiredReports(f, S.safety?.reports, S.settings).filter(x => !x.done).length;
+    const faults = (f.faults || []).length;
     root.append(
-      h('div', { class: 'page-head' }, h('h2', null, 'Flight'), h('div', { class: 'spacer' }),
-        h('button', { class: 'btn', onclick: newFromSimbrief }, 'Load SimBrief plan'),
-        h('button', { class: 'btn', onclick: newBlank }, 'New flight'),
-        f.closed ? h('button', { class: 'btn primary', onclick: () => exportPdf(f.id) }, 'Export PDF')
-          : h('button', { class: 'btn primary', onclick: signAndClose }, 'Sign and close flight')),
-      f.closed && h('div', { class: 'banner b-good' }, h('div', null, h('b', null, 'Flight closed. '), `Signed by ${f.closed.name} at ${fmtT(f.closed.time)}z.`), h('div', { class: 'spacer' }), h('a', { class: 'btn small', href: '#report' }, 'Open report')),
+      sectionBar('flight', [
+        ['now', 'Now'],
+        ['loads', 'Loads', f.load?.sheetSig ? { text: '✓', cls: 'good' } : null],
+        ['times', 'Times'],
+        ['arrival', 'Arrival', needReason ? { text: '!', cls: 'bad' } : t.on ? { text: '✓', cls: 'good' } : null],
+        ['crew', 'Crew & aircraft', required || faults ? { text: String(required + faults), cls: required ? 'bad' : 'warn' } : null],
+        ['logbook', 'Logbook'],
+      ],
+        h('button', { class: 'btn small', onclick: newFromSimbrief }, 'Load SimBrief plan'),
+        h('button', { class: 'btn small', onclick: newBlank }, 'New flight'),
+        f.closed ? h('button', { class: 'btn small primary', onclick: () => exportPdf(f.id) }, 'Export PDF')
+          : h('button', { class: 'btn small primary', onclick: signAndClose }, 'Sign and close flight')),
+      f.closed && h('div', { class: 'banner b-good' }, h('div', null, h('b', null, 'Flight closed. '), `Signed by ${f.closed.name} at ${fmtT(f.closed.time)}z.`), h('div', { class: 'spacer' }), h('a', { class: 'btn small', href: '#report' }, 'Open journey log')),
       !f.closed && needReason && h('div', { class: 'banner' }, h('div', null, h('b', null, (() => { const open = f.goArounds.filter(g => !g.reason); const tg = open.some(g => g.kind === 'touch-and-go'), ga = open.some(g => g.kind !== 'touch-and-go'); return (ga && tg ? 'Go-around and touch-and-go detected. ' : tg ? 'Touch-and-go detected. ' : 'Go-around detected. '); })()), 'The reason must be entered before the flight can be signed and closed.'), h('div', { class: 'spacer' }), h('button', { class: 'btn small', onclick: signAndClose }, 'Enter reason')),
       f.diversion && h('div', { class: 'banner b-bad' }, h('div', null, h('b', null, `Diverted to ${f.diversion.to}. `), `${fmtT(f.diversion.time)}z  ${f.diversion.reason || ''}`)),
-      h('div', { class: 'grid' },
-        !f.closed && nowCard(),
-        !f.closed && stepsCard(),
-        h('div', { class: 'card c12 hero' },
-          h('div', { class: 'row' },
-            h('div', null, h('div', { class: 'big' }, flightTitle(f)), h('div', { class: 'muted' }, [f.depName, f.arrName].filter(Boolean).join('  →  ') || 'Airports are detected from the aircraft position')),
-            h('div', { class: 'spacer' }),
-            h('div', { class: 'kv', style: { minWidth: 'min(480px, 100%)' } },
-              h('div', null, h('span', null, 'Flight'), h('b', null, f.flightNo || f.callsign || '--')),
-              h('div', null, h('span', null, 'Aircraft'), h('b', null, [f.type, f.reg].filter(Boolean).join(' ') || '--')),
-              h('div', null, h('span', null, 'Alternate'), h('b', null, f.altn || '--')),
-              h('div', null, h('span', null, 'Cruise'), h('b', null, f.cruiseFl || '--')),
-              h('div', null, h('span', null, 'Flaps'), h('b', { style: { display: 'flex', gap: '10px', whiteSpace: 'nowrap', fontSize: '16px' } },
-                h('button', { class: 'tap', disabled: !!f.closed, onclick: () => chooseFlaps('takeoff') }, 'T/O ' + (f.flaps?.takeoff || '--')),
-                h('button', { class: 'tap', disabled: !!f.closed, onclick: () => chooseFlaps('landing') }, 'LDG ' + (f.flaps?.landing || '--')))))),
-          phaseBar(),
-          f.route && h('div', { class: 'muted mono', style: { marginTop: '10px', fontSize: '12px', wordBreak: 'break-word' } }, f.route)),
-        eventsCard(), nextCard(), crewCard(), safetyCard(), faultsCard(), historyCard()));
+      section('now', null, null, h('div', { class: 'grid' }, boardingPass(), !f.closed && nowCard(), !f.closed && stepsCard())),
+      section('loads', 'Loads', 'Load sheet and LID, signed automatically at pushback', ...embed(loads)),
+      section('times', 'Takeoff and times', 'Block times, slots and movement messages', ...embed(times)),
+      section('arrival', 'Arrival', 'Landing rate, touchdown and go-arounds', ...embed(landing)),
+      section('crew', 'Crew & aircraft', 'Crew, safety reports and aircraft faults', h('div', { class: 'grid' }, crewCard(), safetyCard(), faultsCard())),
+      section('logbook', 'Logbook', 'Your closed flights', h('div', { class: 'grid' }, historyCard())));
+    times.tick?.();
+    stopWatch = watchSections(root);
   },
+  unmount() { stopWatch?.(); stopWatch = null; },
+  tick() { times.tick?.(); },
   live() {
-    const bar = document.getElementById('phase-bar');
-    if (bar) bar.replaceWith(phaseBar());
     const nowEl = document.getElementById('now-card');
     if (nowEl && !nowEl.contains(document.activeElement)) nowEl.replaceWith(nowCard());
   },
 };
+let stopWatch = null;

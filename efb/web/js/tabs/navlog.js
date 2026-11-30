@@ -1,4 +1,5 @@
 // NavLog: planned and actual times and fuel at every fix, fuel checks and the diversion log.
+import { routeTabs } from '../sections.js';
 import { S, h, fmtT, fmtW, fmtSignedW, fmtAlt, fmtDur, setF, setS, nowIso, addNotice, num, wUnit, now, patch } from '../core.js';
 import { editTime, editWeight, recordFuelCheck } from '../actions.js';
 import { modal, confirmBox, toast } from '../widgets.js';
@@ -172,7 +173,7 @@ export default {
   deps: ['flight', 'settings'],
   render(root) {
     const f = S.flight, st = S.settings;
-    root.append(h('div', { class: 'page-head' }, h('h2', null, 'NavLog'), h('div', { class: 'spacer' }),
+    root.append(h('div', { class: 'page-head' }, h('h2', null, 'Route'), routeTabs('navlog'), h('div', { class: 'spacer' }),
       undo && undo.flightId === f.id && !f.closed && h('button', { class: 'btn small', onclick: undoRemove }, 'Undo: ' + undo.label.split(':')[0]),
       h('span', { class: 'muted' }, 'Hide TOC and TOD'),
       h('button', { class: 'switch' + (st.hideTocTod ? ' on' : ''), 'aria-label': 'Hide TOC and TOD', onclick: () => setS(['hideTocTod'], !st.hideTocTod) })));
@@ -183,7 +184,7 @@ export default {
       return;
     }
     root.append(h('div', { class: 'grid' },
-      h('div', { class: 'card c12' }, h('h3', null, 'Progress', h('span', { class: 'spacer' }), h('span', { class: 'tag accent' }, 'Purple values are logged automatically. Tap a value to edit it.')), summary()),
+      h('div', { class: 'card c12' }, h('h3', null, 'Progress', h('span', { class: 'spacer' }), h('span', { class: 'tag accent' }, 'Blue values are logged automatically. Tap a value to edit it.')), summary()),
       h('div', { class: 'card c12', style: { padding: '6px 6px 2px' } }, table()),
       fuelChecksCard(), diversionCard()));
     liveNext(S.sim);
