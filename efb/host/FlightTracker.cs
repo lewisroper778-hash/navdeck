@@ -75,7 +75,7 @@ internal sealed class FlightTracker
                 return new SimEvent("takeoff");
 
             case Stage.Airborne:
-                return AirborneOrLanding(s, now);
+                return AirborneOrLanding(s, now, clock);
 
             case Stage.TaxiIn when !s.OnGround && s.GroundSpeedKt > 40:
                 // Airborne again after a landing was recorded (a long touch-and-go): the flight continues.
@@ -111,7 +111,7 @@ internal sealed class FlightTracker
         return null;
     }
 
-    private SimEvent? AirborneOrLanding(Sample s, DateTime now)
+    private SimEvent? AirborneOrLanding(Sample s, DateTime now, DateTime clock)
     {
         if (s.OnGround)
         {
