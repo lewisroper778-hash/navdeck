@@ -260,6 +260,17 @@ async function sign(page) {
     await sim('on');
     await page.waitForTimeout(400);
     check(await page.evaluate(() => location.hash) === '#flight/arrival', 'after touchdown the Landing page is shown');
+    check(/Tracking\s+Landed, waiting for on blocks/.test(await page.locator('#now-card .track-row').innerText()), 'the Flight page shows what the tracking is waiting for');
+    await page.click('#now-card .track-row button:has-text("Not right?")');
+    await page.click('.modal .phase-opt:has-text("Airborne")');
+    await page.click('.modal-foot .btn.primary');
+    await page.waitForFunction(() => /waiting for the landing/.test(document.querySelector('#now-card .track-row')?.innerText || ''));
+    check(true, 'the pilot can correct the tracking phase');
+    await page.screenshot({ path: path.join(OUT, '06c-tracking.png') });
+    await page.click('#now-card .track-row button:has-text("Not right?")');
+    await page.click('.modal .phase-opt:has-text("Landed, taxiing in")');
+    await page.click('.modal-foot .btn.primary');
+    await page.waitForFunction(() => /waiting for on blocks/.test(document.querySelector('#now-card .track-row')?.innerText || ''));
     const pop = await page.locator('.chat-pop .chat').count() ? await page.locator('.chat-pop .chat').innerText() : '';
     check(/fpm/.test(pop) && pop.length > 30, 'a chat message about the landing pops up at touchdown: ' + pop.replace(/\s+/g, ' ').slice(0, 120));
     check(await page.locator('#sec-arrival .chat').count() === 1 && await page.locator('#now-card .chat').count() === 1, 'the landing chat stays on the Flight page');

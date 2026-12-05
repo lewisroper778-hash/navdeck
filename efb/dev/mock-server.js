@@ -191,6 +191,14 @@ http.createServer(async (req, res) => {
       return json(res, 200, { ok: true });
     }
     if (p === '/api/flight/new' && req.method === 'POST') { state.flight = JSON.parse(await readBody(req)).flight; ensurePic(state.flight); pushDoc('flight'); return json(res, 200, { ok: true }); }
+    if (p === '/api/flight/phase' && req.method === 'POST') {
+      const stage = { parked: 0, taxiout: 1, airborne: 2, taxiin: 3 }[JSON.parse(await readBody(req)).phase];
+      if (stage == null) return json(res, 400, { error: 'Unknown phase.' });
+      sim = { ...sim, stage }; send({ t: 'sim', d: sim });
+      notify('Tracking phase changed', 'NAVDECK is now tracking the flight in the new phase.', 'good');
+      return json(res, 200, { ok: true });
+    }
+    if (p === '/api/tracking-log') { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('2026-12-05 00:00:00z  NAVDECK EFB (mock) started\n'); }
     if (p === '/api/flight/undo-landing' && req.method === 'POST') {
       const f = state.flight;
       if (f.closed) return json(res, 400, { error: 'The flight is already closed.' });

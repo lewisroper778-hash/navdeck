@@ -23,6 +23,8 @@ internal static class Program
 
         ApplicationConfiguration.Initialize();
         using var store = new Store();
+        TrackLog.Init(store.DataDir);
+        TrackLog.Write($"NAVDECK EFB {EfbServer.Version} started");
         var runways = Task.Run(() => RunwayDb.LoadEmbedded());   // loads in the background; only needed at touchdown
         var engine = new FlightEngine(store, runways);
         var server = new EfbServer(store, engine);
@@ -110,8 +112,10 @@ internal sealed class SimPoller : IDisposable
                 var nearGround = !sample.OnGround && double.IsFinite(sample.AglFt) && sample.AglFt < 400;
                 token.WaitHandle.WaitOne(nearGround ? 100 : 250);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                // Never silent: an error here would stop the flight being tracked.
+                _engine.LogError("simulator link", ex);
                 token.WaitHandle.WaitOne(1000);
             }
         }

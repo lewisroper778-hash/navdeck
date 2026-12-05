@@ -80,7 +80,41 @@ function nowCard() {
   return h('div', { class: 'card c12 now-card', id: 'now-card' },
     h('h3', null, 'Now: ' + title, h('span', { class: 'spacer' }), hint && h('small', { class: 'muted', style: { textTransform: 'none', letterSpacing: '0', fontWeight: '500' } }, hint)),
     h('div', { class: 'kv' }, cells),
-    t.on && chatBubble(f));
+    t.on && chatBubble(f),
+    !f.closed && trackingRow());
+}
+
+// What the automatic tracking is doing right now, with a way to correct it.
+const WAITING = ['Waiting for pushback or taxi', 'Taxiing out, waiting for take-off', 'Airborne, waiting for the landing', 'Landed, waiting for on blocks', 'On blocks'];
+function trackingRow() {
+  const sim = S.sim;
+  const state = !sim.connected ? ['off', sim.hostLost ? 'The EFB host on the PC is not reachable' : 'Not tracking: waiting for the simulator (is FSUIPC running?)']
+    : ['on', WAITING[sim.stage ?? 0] || WAITING[0]];
+  return h('div', { class: 'track-row ' + state[0] },
+    h('span', { class: 'track-dot' }),
+    h('span', null, h('b', null, 'Tracking  '), state[1]),
+    h('span', { class: 'spacer' }),
+    sim.connected && h('button', { class: 'btn small', onclick: changePhase }, 'Not right?'));
+}
+
+async function changePhase() {
+  const options = [['parked', 'At the gate', 'Not moved yet. Off blocks is recorded at pushback.'], ['taxiout', 'Taxiing out', 'Pushed back. Take-off is recorded next.'],
+    ['airborne', 'Airborne', 'Flying. The landing is recorded next.'], ['taxiin', 'Landed, taxiing in', 'On blocks is recorded when you park.']];
+  const current = ['parked', 'taxiout', 'airborne', 'taxiin', 'taxiin'][S.sim.stage ?? 0];
+  let chosen = current;
+  const buttons = options.map(([id, label, note]) => h('button', { class: 'phase-opt' + (id === current ? ' on' : ''), type: 'button', 'data-phase': id },
+    h('b', null, label), h('small', null, note)));
+  buttons.forEach(b => b.addEventListener('click', () => { chosen = b.dataset.phase; buttons.forEach(x => x.classList.toggle('on', x === b)); }));
+  const ok = await modal({
+    title: 'Where is the flight now?',
+    body: h('div', { class: 'stack' },
+      h('p', { class: 'muted' }, 'If NAVDECK is waiting for the wrong thing, choose where the flight really is. Times already recorded are kept.'),
+      h('div', { class: 'phase-pick' }, buttons)),
+    buttons: [{ label: 'Cancel', value: false }, { label: 'Set', primary: true, value: true }],
+  });
+  if (!ok) return;
+  try { await api('/api/flight/phase', { method: 'POST', body: { phase: chosen } }); }
+  catch (e) { toast(e.message, 'bad', 'Could not change the phase'); }
 }
 
 function crewCard() {

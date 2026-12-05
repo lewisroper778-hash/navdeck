@@ -7,8 +7,9 @@ internal sealed record SimEvent(string Type);
 // Turns sim samples into gate-out / take-off / landing / gate-in events, each fired once per flight.
 internal sealed class FlightTracker
 {
-    private DateTime? _stillSince;
-    private DateTime? _contactAt, _groundSince, _airSince;
+    private DateTime? _stillSince, _movingSince;
+    private DateTime? _contactAt, _groundSince, _airSince, _contactClock;
+    private double? _moveLat, _moveLon;
     private int _contactRate;
     private double? _contactLat, _contactLon, _contactGs, _contactTrack;
     private double? _prevLat, _prevLon, _lastApproachTrack;
@@ -28,8 +29,13 @@ internal sealed class FlightTracker
     private static readonly TimeSpan ConfirmAfter = TimeSpan.FromSeconds(6);
     private const double ConfirmAfterBelowKt = 80;
 
-    public SimEvent? Update(Sample s, DateTime now)
+    // now: the flight clock (simulator or real time, recorded in the log).
+    // mono: the PC's own clock, used for every "how long has it been" check, so pausing the simulator or
+    // changing its time cannot stall the detection. Defaults to now (the self-test drives both together).
+    public SimEvent? Update(Sample s, DateTime now, DateTime? mono = null)
     {
+        var clock = now;
+        now = mono ?? now;
         if (!s.OnGround && s.GroundSpeedKt > 40 && s.HasPosition)
         {
             if (_prevLat is { } la && _prevLon is { } lo)
@@ -47,9 +53,22 @@ internal sealed class FlightTracker
 
         switch (Stage)
         {
-            case Stage.Parked when s.OnGround && s.GroundSpeedKt > 3:
-                Stage = Stage.TaxiOut;
-                return new SimEvent("gateout");
+            case Stage.Parked:
+                // Off blocks = really moving on the ground for 3 seconds (pushback or taxi), not a one-off jump in
+                // speed while the simulator loads or places the aircraft.
+                if (s.OnGround && s.GroundSpeedKt > 2.5)
+                {
+                    if (_movingSince is null) { _movingSince = now; _moveLat = s.HasPosition ? s.Lat : null; _moveLon = s.HasPosition ? s.Lon : null; }
+                    var moved = _moveLat is not { } ml || _moveLon is not { } mo || !s.HasPosition || Metres(ml, mo, s.Lat, s.Lon) >= 4;
+                    if (now - _movingSince >= TimeSpan.FromSeconds(3) && moved)
+                    {
+                        _movingSince = null;
+                        Stage = Stage.TaxiOut;
+                        return new SimEvent("gateout");
+                    }
+                }
+                else _movingSince = null;
+                break;
 
             case Stage.TaxiOut when !s.OnGround && s.GroundSpeedKt > 40:
                 Stage = Stage.Airborne;
@@ -103,6 +122,7 @@ internal sealed class FlightTracker
                 var rate = Math.Abs(s.TouchdownFpm);
                 if (rate < 1 && double.IsFinite(_lastAirborneVs)) rate = Math.Abs(_lastAirborneVs);
                 _contactAt = now;
+                _contactClock = clock;
                 _contactRate = (int)Math.Round(rate);
                 _contactTrack = _lastApproachTrack;
                 if (s.HasPosition)
@@ -122,7 +142,7 @@ internal sealed class FlightTracker
             TouchdownLat = _contactLat;
             TouchdownLon = _contactLon;
             TouchdownGroundSpeedKt = _contactGs;
-            TouchdownTime = _contactAt;
+            TouchdownTime = _contactClock ?? clock;
             _contactAt = _groundSince = null;
             return new SimEvent("landing");
         }
@@ -144,8 +164,8 @@ internal sealed class FlightTracker
     public void Resume(Stage stage)
     {
         Stage = stage;
-        _contactAt = _groundSince = _airSince = null;
-        _stillSince = null;
+        _contactAt = _groundSince = _airSince = _contactClock = null;
+        _stillSince = _movingSince = null;
     }
 
     private void ClearTouchdown()
@@ -163,9 +183,17 @@ internal sealed class FlightTracker
         TouchdownLat = TouchdownLon = TouchdownGroundSpeedKt = ApproachTrackDeg = null;
         _prevLat = _prevLon = _lastApproachTrack = null;
         _lastAirborneVs = double.NaN;
-        _stillSince = null;
+        _stillSince = _movingSince = null;
+        _moveLat = _moveLon = null;
         TouchdownTime = null;
-        _contactAt = _groundSince = _airSince = null;
+        _contactAt = _groundSince = _airSince = _contactClock = null;
+    }
+
+    private static double Metres(double lat1, double lon1, double lat2, double lon2)
+    {
+        var north = (lat2 - lat1) * 111195;
+        var east = (lon2 - lon1) * 111195 * Math.Cos(lat1 * Math.PI / 180);
+        return Math.Sqrt(north * north + east * east);
     }
 
     private static double Bearing(double lat1, double lon1, double lat2, double lon2)
