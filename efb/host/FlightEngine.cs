@@ -30,6 +30,8 @@ internal sealed class FlightEngine
     private double _fuelBase = double.NaN, _fuelLast = double.NaN;
     private DateTime _fuelStableSince = DateTime.MinValue;
     private JsonObject _telemetry = new() { ["connected"] = false };
+    private bool _connectedLogged;
+    private (double Lat, double Lon, DateTime At)? _lastPos;
 
     // The runway database once it has loaded (it loads in the background at start-up).
     public RunwayDb? Runways => _db.IsCompletedSuccessfully ? _db.Result : null;
@@ -46,6 +48,8 @@ internal sealed class FlightEngine
 
     public void Disconnected()
     {
+        TrackLog.Write("Simulator disconnected");
+        _connectedLogged = false;
         lock (_store.Gate) _telemetry = new JsonObject { ["connected"] = false };
         _store.Broadcast(new JsonObject { ["t"] = "sim", ["d"] = new JsonObject { ["connected"] = false } });
     }
@@ -54,6 +58,11 @@ internal sealed class FlightEngine
     public void Feed(Sample s, DateTime realUtc, DateTime? simUtc, string aircraft)
     {
         _lastSample = s;
+        if (!_connectedLogged)
+        {
+            _connectedLogged = true;
+            TrackLog.Write($"Simulator connected: {aircraft}, on ground {s.OnGround}, {s.GroundSpeedKt:F0} kt, phase {_tracker.Stage}");
+        }
         if (s.Engine1On) _engineOnSince ??= realUtc; else _engineOnSince = null;
         lock (_store.Gate)
         {
@@ -71,8 +80,14 @@ internal sealed class FlightEngine
                 _minDist = double.MaxValue;
                 _fuelBase = _fuelLast = double.NaN;
                 _goAround.Reset();
-                if (_tracker.Stage is Stage.Arrived or Stage.Parked) _tracker.Reset();
+                // Always start the new flight from scratch: a phase left over from an earlier flight (abandoned in
+                // the air or on the taxiway) must not carry over. The check below picks the right phase from where
+                // the aircraft is and what the new flight already has recorded.
+                if (_tracker.Stage != Stage.Parked) TrackLog.Write($"New flight {J.Str(f["flightNo"])} {J.Str(f["dep"])}-{J.Str(f["arr"])} loaded: phase {_tracker.Stage} from the previous flight cleared");
+                else TrackLog.Write($"New flight {J.Str(f["flightNo"])} {J.Str(f["dep"])}-{J.Str(f["arr"])} loaded");
+                _tracker.Reset();
                 _resumeChecked = false;
+                _lastPos = null;
             }
 
             var closed = f["closed"] is JsonObject;
@@ -103,6 +118,13 @@ internal sealed class FlightEngine
                 else if (hasOff && !hasOn && !s.OnGround) _tracker.Resume(Stage.Airborne);
                 else if (hasOn && !hasIn && s.OnGround) _tracker.Resume(Stage.TaxiIn);
                 else if (hasOut && !hasOff && s.OnGround) _tracker.Resume(Stage.TaxiOut);
+                else if (!hasOff && !hasOn && clearlyFlying)
+                {
+                    // The flight was loaded (or the app started) after take-off: track the rest of it.
+                    _tracker.Resume(Stage.Airborne);
+                    _store.Notify("Tracking joined in flight", "The take-off happened before NAVDECK was tracking, so off-blocks and take-off times were not recorded. Enter them in Takeoff and times if you know them. The landing and on-blocks are recorded as normal.", "warn");
+                }
+                TrackLog.Write($"Start check: out {hasOut}, off {hasOff}, on {hasOn}, in {hasIn}; aircraft on ground {s.OnGround}, {s.GroundSpeedKt:F0} kt -> phase {_tracker.Stage}");
                 if (_tracker.Stage != Stage.Parked)
                     _store.Notify("Flight resumed", $"Continuing the flight in the {StageName(_tracker.Stage)} phase.");
             }
@@ -120,14 +142,38 @@ internal sealed class FlightEngine
                     changed = true;
                 }
 
-                var ev = _tracker.Update(s, now);
+                // The aircraft was moved (a new flight loaded in the simulator, or placed somewhere else) before take-off:
+                // forget a pushback seen so far and wait for the real one.
+                if (s.HasPosition)
+                {
+                    if (_lastPos is { } lp && Nm(lp.Lat, lp.Lon, s.Lat, s.Lon) > 5 && (realUtc - lp.At).TotalSeconds < 30 &&
+                        _tracker.Stage is Stage.Parked or Stage.TaxiOut && J.Str(times["off"]).Length == 0)
+                    {
+                        var hadOut = J.Str(times["out"]).Length > 0;
+                        _tracker.Reset();
+                        if (hadOut)
+                        {
+                            times.Remove("out");
+                            fuel.Remove("out");
+                            _store.Notify("Aircraft moved", "The aircraft was moved to a new position before take-off, so the off-blocks time was cleared. It is recorded again at pushback.", "warn");
+                            changed = true;
+                        }
+                        TrackLog.Write($"Aircraft moved {Nm(lp.Lat, lp.Lon, s.Lat, s.Lon):F0} nm before take-off: waiting for pushback again" + (hadOut ? " (off-blocks time cleared)" : ""));
+                    }
+                    _lastPos = (s.Lat, s.Lon, realUtc);
+                }
+
+                var before = _tracker.Stage;
+                var ev = _tracker.Update(s, now, realUtc);
+                if (ev is not null || _tracker.Stage != before)
+                    TrackLog.Write($"{ev?.Type ?? "phase"}: {before} -> {_tracker.Stage}; on ground {s.OnGround}, {s.GroundSpeedKt:F0} kt, {s.AltFt:F0} ft, rate {_tracker.LandingRate?.ToString() ?? "-"}");
                 switch (ev?.Type)
                 {
                     case "gateout":
                         SetIfEmpty(times, "out", J.Iso(now));
                         SetIfEmpty(fuel, "out", fobKg);
                         _store.Notify("Off blocks", $"{now:HH:mm}z recorded automatically.", "good");
-                        Paperwork.SignAtPushback(_store, f, now);
+                        Safe("load sheet at pushback", () => Paperwork.SignAtPushback(_store, f, now));
                         if (J.Str(f["flaps"]?["takeoff"]).Length == 0)
                             _store.Notify("Takeoff flaps", "Choose the takeoff flap setting on the Flight page.", "warn");
                         changed = true;
@@ -139,7 +185,9 @@ internal sealed class FlightEngine
                         changed = true;
                         break;
                     case "landing":
-                        Landing(f, times, fuel, s, _tracker.TouchdownTime ?? now, fobKg);
+                        SetIfEmpty(times, "on", J.Iso(_tracker.TouchdownTime ?? now));    // the landing time first, whatever happens next
+                        SetIfEmpty(fuel, "on", fobKg);
+                        Safe("landing details", () => Landing(f, times, fuel, s, _tracker.TouchdownTime ?? now, fobKg));
                         if (J.Str(f["flaps"]?["landing"]).Length == 0)
                             _store.Notify("Landing flaps", "Choose the landing flap setting on the Flight page.", "warn");
                         changed = true;
@@ -163,7 +211,7 @@ internal sealed class FlightEngine
                             if (airport.Length > 0) f["arr"] = airport;
                         }
                         _store.Notify("On blocks", $"{now:HH:mm}z. The flight is ready to sign and close.", "good");
-                        if (J.Bool(_store.Settings["autoCharges"], true)) AddAirportCharges(_store, f, now);
+                        if (J.Bool(_store.Settings["autoCharges"], true)) Safe("airport charges", () => AddAirportCharges(_store, f, now));
                         changed = true;
                         break;
                 }
@@ -177,9 +225,9 @@ internal sealed class FlightEngine
                 }
 
                 if (_tracker.Stage == Stage.Airborne && s.HasPosition)
-                    changed |= Airborne(f, fuel, s, now, fobKg);
+                    changed |= Safe("waypoints and fuel checks", () => Airborne(f, fuel, s, now, fobKg));
                 else if (_tracker.Stage == Stage.Parked && s.OnGround && fobKg is { } kg)
-                    changed |= Refuelling(f, fuel, s, now, kg);
+                    changed |= Safe("refuelling", () => Refuelling(f, fuel, s, now, kg));
             }
 
             if (changed) _store.Touch("flight");
@@ -268,6 +316,63 @@ internal sealed class FlightEngine
         var mode = J.Str(_store.Settings["clock"]);
         if (mode == "real" || simUtc is not { } sim) return realUtc;
         return mode == "sim" || Math.Abs((sim - realUtc).TotalSeconds) > 120 ? sim : realUtc;
+    }
+
+    // Runs an optional part of the tracking. If it fails, the error is logged and shown once, and the rest of the
+    // tracking (block times, take-off, landing) carries on.
+    private readonly HashSet<string> _failed = new();
+    private bool Safe(string what, Func<bool> work)
+    {
+        try { return work(); }
+        catch (Exception ex)
+        {
+            TrackLog.Write($"ERROR in {what}: {ex.GetType().Name}: {ex.Message}{Environment.NewLine}{ex.StackTrace}");
+            if (_failed.Add(what))
+                _store.Notify("Tracking problem", $"Something went wrong with the {what}. Times and landing are still recorded. Details are in Settings > Tracking log.", "warn");
+            return false;
+        }
+    }
+    private void Safe(string what, Action work) => Safe(what, () => { work(); return false; });
+
+    // Logged at most once a minute per error, so an error on every sample cannot flood the log.
+    private readonly Dictionary<string, DateTime> _lastError = new();
+    public void LogError(string where, Exception ex)
+    {
+        var key = where + ex.GetType().Name + ex.Message;
+        lock (_lastError)
+        {
+            if (_lastError.TryGetValue(key, out var last) && (DateTime.UtcNow - last).TotalSeconds < 60) return;
+            _lastError[key] = DateTime.UtcNow;
+        }
+        TrackLog.Write($"ERROR in {where}: {ex.GetType().Name}: {ex.Message}{Environment.NewLine}{ex.StackTrace}");
+        if (_failed.Add("link:" + key))
+            _store.Notify("Tracking problem", "NAVDECK could not read the flight from the simulator. Details are in Settings > Tracking log.", "warn");
+    }
+
+    // The pilot corrects the phase by hand (Flight page > Now > tracking). Times already recorded are kept.
+    public string? SetPhase(string phase)
+    {
+        var stage = phase switch
+        {
+            "parked" => Stage.Parked,
+            "taxiout" => Stage.TaxiOut,
+            "airborne" => Stage.Airborne,
+            "taxiin" => Stage.TaxiIn,
+            _ => (Stage?)null,
+        };
+        if (stage is null) return "Unknown phase.";
+        lock (_store.Gate)
+        {
+            if (_store.Flight["closed"] is JsonObject) return "The flight is already closed.";
+            var from = _tracker.Stage;
+            if (stage == Stage.Parked) _tracker.Reset(); else _tracker.Resume(stage.Value);
+            _resumeChecked = true;
+            TrackLog.Write($"Phase set by the pilot: {from} -> {_tracker.Stage}");
+            _store.Notify("Tracking phase changed", $"NAVDECK is now tracking the flight as {StageName(_tracker.Stage)}.", "good");
+            _telemetry["stage"] = (int)_tracker.Stage;
+        }
+        _store.Broadcast(new JsonObject { ["t"] = "sim", ["d"] = Telemetry });
+        return null;
     }
 
     private static JsonObject Obj(JsonObject parent, string key)

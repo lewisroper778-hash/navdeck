@@ -15,7 +15,7 @@ namespace NavdeckEfb;
 // load the same pages from it and stay in step through /api/events.
 internal sealed class EfbServer : IAsyncDisposable
 {
-    public const string Version = "1.15.0";
+    public const string Version = "1.16.0";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     private readonly Store _store;
     private readonly FlightEngine _engine;
@@ -289,6 +289,24 @@ internal sealed class EfbServer : IAsyncDisposable
             var error = _engine.UndoLanding();
             if (error is null) await Json(ctx, new JsonObject { ["ok"] = true });
             else await Json(ctx, new JsonObject { ["error"] = error }, 400);
+        });
+
+        // The pilot corrects the tracking phase: {"phase": "parked" | "taxiout" | "airborne" | "taxiin"}
+        app.MapPost("/api/flight/phase", async ctx =>
+        {
+            var body = await Body(ctx);
+            var error = _engine.SetPhase(J.Str(body?["phase"]));
+            if (error is null) await Json(ctx, new JsonObject { ["ok"] = true });
+            else await Json(ctx, new JsonObject { ["error"] = error }, 400);
+        });
+
+        // The tracking log, newest part, as text (Settings > Tracking log)
+        app.MapGet("/api/tracking-log", async ctx =>
+        {
+            ctx.Response.ContentType = "text/plain; charset=utf-8";
+            ctx.Response.Headers["Content-Disposition"] = "inline; filename=navdeck-tracking.log";
+            var text = TrackLog.Tail();
+            await ctx.Response.WriteAsync(text.Length > 0 ? text : "The tracking log is empty.");
         });
 
         app.MapGet("/api/history/{id}", async ctx =>

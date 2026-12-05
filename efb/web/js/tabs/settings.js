@@ -134,6 +134,8 @@ function topics() {
         ? 'Not available in this version of the app.'
         : 'When you sign and close a flight, its journey log PDF and a short summary are posted automatically to the NAVDECK Discord server. The PDF includes the flight, times, fuel, crew names and signatures.',
         toggle(['sendReports'], st.sendReports !== false, 'Post journey logs to the NAVDECK Discord')),
+      row('Tracking log', 'A record of what the automatic tracking saw and did: simulator connection, phases, recorded times, corrections and any errors. Open it and send it if a flight was not tracked properly.',
+        h('a', { class: 'btn small', href: '/api/tracking-log', target: '_blank', rel: 'noopener' }, 'Open tracking log')),
       row('Save journey logs to the NAVDECK Google Drive', S.info.driveAvailable === false
         ? 'Not set up in this version of the app.'
         : 'When you sign and close a flight, its journey log PDF is also uploaded to the NAVDECK Google Drive, in a folder with your name and the year.',

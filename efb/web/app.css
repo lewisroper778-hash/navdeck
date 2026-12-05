@@ -614,3 +614,19 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size
 :root[data-theme="day"] .chat-pop .chat { background: linear-gradient(135deg, color-mix(in srgb, var(--tone) 12%, #fff), #fff); }
 .chat-pop.out { opacity: 0; transform: translateY(10px); }
 @keyframes chat-in { from { opacity: 0; transform: translateY(16px) scale(.96); } }
+
+/* ======================================================================== tracking status (Flight page, Now) */
+.track-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 9px 12px; border-radius: 12px; font-size: 13px; color: var(--muted);
+  background: rgba(0, 0, 0, .14); border: 1px solid var(--line-soft); }
+:root[data-theme="day"] .track-row { background: var(--card2); }
+.track-row b { color: var(--text); }
+.track-row .spacer { flex: 1; }
+.track-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--good); box-shadow: 0 0 10px var(--good); animation: blink 2.4s ease-in-out infinite; }
+.track-row.off .track-dot { background: var(--warn); box-shadow: 0 0 10px var(--warn); }
+.track-row.off { border-color: color-mix(in srgb, var(--warn) 40%, transparent); color: var(--text); }
+.phase-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.phase-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 12px 14px; border-radius: 13px; border: 1px solid var(--line); background: rgba(0, 0, 0, .14); color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+:root[data-theme="day"] .phase-opt { background: var(--card2); }
+.phase-opt small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.phase-opt.on { border-color: var(--accent); background: var(--accent-dim); box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 20%, transparent); }
+.phase-opt.on b { color: var(--accent); }

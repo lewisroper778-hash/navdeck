@@ -36,6 +36,7 @@ internal static class SelfTest
             var gat = db.FindEnd("EGKK", "08R") ?? throw new InvalidOperationException("EGKK 08R missing");
 
             using var store = new Store(dataDir);
+            TrackLog.Init(dataDir);
             var engine = new FlightEngine(store, Task.FromResult(db));
 
             // bundled QRH and FCOM manuals are added to Documents once, and a deleted one is not re-added
@@ -198,6 +199,52 @@ internal static class SelfTest
             updated.Feed(S(false, 250, Along(0.99), 5000, 5000, 0), clock.AddSeconds(2), null, "Airbus A320neo");
             Check(updated.Stage == Stage.Airborne && J.Str(F()["times"]?["on"]).Length == 0 && F()["landing"] is null && J.Num(F()["fuel"]?["on"]) is null,
                 "a stale landing is cleared automatically when the app starts in the air");
+
+            // tracking always starts cleanly for a newly loaded flight (separate store, so the main flight is untouched)
+            {
+                var trackDir = Path.Combine(outDir, "data-tracking");
+                if (Directory.Exists(trackDir)) Directory.Delete(trackDir, true);
+                using var ts = new Store(trackDir);
+                var te = new FlightEngine(ts, Task.FromResult(db));
+                var t = clock.AddHours(2);
+                void Feed2(Sample smp, double seconds) { t = t.AddSeconds(seconds); te.Feed(smp, t, null, "Airbus A320neo"); }
+                JsonObject Load2(string no)
+                {
+                    var nf = Store.NewFlight();
+                    nf["flightNo"] = no; nf["dep"] = "EGKK"; nf["arr"] = "EGLL";
+                    ts.ReplaceFlight(nf);
+                    return nf;
+                }
+                string T2(string k) { lock (ts.Gate) return J.Str(ts.Flight["times"]?[k]); }
+
+                // a flight abandoned in the air, then a new flight loaded at the gate: no false landing, pushback recorded
+                Load2("TST1");
+                Feed2(S(false, 250, Along(0.5), 5000, 5000, 0), 1);
+                te.SetPhase("airborne");
+                Load2("TST2");
+                for (var i = 0; i < 15; i++) Feed2(S(true, 0, gate, 200, 0, 0, brake: true), 1);
+                Check(te.Stage == Stage.Parked && T2("on").Length == 0 && T2("in").Length == 0,
+                    "a new flight loaded at the gate after an abandoned one starts at the gate (no false landing)");
+                // a one-off speed jump while the simulator places the aircraft is not a pushback
+                Feed2(S(true, 30, gate, 200, 0, 0), 1);
+                Feed2(S(true, 0, gate, 200, 0, 0, brake: true), 1);
+                Check(te.Stage == Stage.Parked && T2("out").Length == 0, "a one-off speed jump while loading is not taken as pushback");
+                // a real pushback, then the aircraft is moved far away before take-off: off blocks cleared, recorded again
+                var p2 = gate;
+                for (var i = 0; i < 6; i++) { p2 = MoveBy(p2.Lat, p2.Lon, 90, 2); Feed2(S(true, 4, p2, 200, 0, 0), 1); }
+                Check(te.Stage == Stage.TaxiOut && T2("out").Length > 0, "a real pushback is recorded after a few seconds of movement");
+                var far = MoveBy(gate.Lat, gate.Lon, 0, 30000);
+                Feed2(S(true, 0, far, 200, 0, 0, brake: true), 1);
+                Check(te.Stage == Stage.Parked && T2("out").Length == 0, "moving the aircraft to a new place before take-off waits for the pushback again");
+                // a flight loaded in the air with nothing recorded is tracked from there
+                Load2("TST3");
+                Feed2(S(false, 250, Along(0.5), 5000, 5000, 0), 1);
+                Check(te.Stage == Stage.Airborne, "a flight loaded after take-off is tracked as airborne");
+                // the pilot can correct the phase
+                Check(te.SetPhase("taxiout") is null && te.Stage == Stage.TaxiOut && te.SetPhase("nonsense") is not null, "the pilot can set the tracking phase by hand");
+                Check(File.Exists(Path.Combine(dataDir, "logs", "tracking.log")) && TrackLog.Tail().Contains("Phase set by the pilot") && TrackLog.Tail().Contains("Aircraft moved"),
+                    "what the tracking did is written to the tracking log");
+            }
             var nav = (JsonArray)F()["navlog"]!;
             Check(J.Str(nav[0]?["ata"]).Length > 0 && J.Str(nav[1]?["ata"]).Length > 0, "both fixes passed with a time");
             Check(J.Num(nav[0]?["fob"]) is > 0 && J.Num(nav[1]?["fob"]) is > 0, "fuel on board logged at each fix");
