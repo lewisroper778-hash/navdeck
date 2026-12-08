@@ -11,7 +11,7 @@
     <AssemblyName>NavdeckEFB</AssemblyName>
     <RootNamespace>NavdeckEfb</RootNamespace>
     <ApplicationIcon>navdeck-efb.ico</ApplicationIcon>
-    <Version>1.16.0</Version>
+    <Version>2.0.0</Version>
     <Product>NAVDECK EFB</Product>
     <Company>NAVDECK</Company>
     <Authors>NAVDECK</Authors>
@@ -56,6 +56,14 @@
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>DiscordFaultsWebhook</_Parameter1>
       <_Parameter2>$(EFB_DISCORD_FAULTS_WEBHOOK)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <!-- Optional live flight updates channel (GitHub secret EFB_DISCORD_LIVE_WEBHOOK). -->
+  <ItemGroup Condition="'$(EFB_DISCORD_LIVE_WEBHOOK)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>DiscordLiveWebhook</_Parameter1>
+      <_Parameter2>$(EFB_DISCORD_LIVE_WEBHOOK)</_Parameter2>
     </AssemblyAttribute>
   </ItemGroup>
 

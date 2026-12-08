@@ -42,6 +42,7 @@ export function flightFromOfp(ofp) {
   const alt = Array.isArray(ofp.alternate) ? ofp.alternate[0] : ofp.alternate;
   const t = ofp.times || {}, fu = ofp.fuel || {}, w = ofp.weights || {};
 
+  f.ofpId = s(ofp.params?.request_id) || s(ofp.params?.time_generated);
   f.airline = s(g.icao_airline);
   f.flightNo = s(g.icao_airline) + s(g.flight_number);
   f.callsign = s(ofp.atc?.callsign) || f.flightNo;

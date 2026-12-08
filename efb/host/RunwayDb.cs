@@ -26,6 +26,21 @@ internal sealed class RunwayDb
     private readonly List<End> _ends = new(32000);
     private Dictionary<string, (double Lat, double Lon)>? _airports;
 
+    // The runways of an airport, each direction with its true heading and length (for the crosswind in the weather briefing).
+    public List<(string Ident, double HeadingTrue, double LengthM)> Runways(string icao)
+    {
+        var list = new List<(string, double, double)>();
+        foreach (var e in _ends)
+        {
+            if (!string.Equals(e.Airport, icao, StringComparison.OrdinalIgnoreCase)) continue;
+            var y = Math.Sin((e.OtherLon - e.Lon) * Math.PI / 180) * Math.Cos(e.OtherLat * Math.PI / 180);
+            var x = Math.Cos(e.Lat * Math.PI / 180) * Math.Sin(e.OtherLat * Math.PI / 180) - Math.Sin(e.Lat * Math.PI / 180) * Math.Cos(e.OtherLat * Math.PI / 180) * Math.Cos((e.OtherLon - e.Lon) * Math.PI / 180);
+            var hdg = (Math.Atan2(y, x) * 180 / Math.PI + 360) % 360;
+            list.Add((e.Ident, Math.Round(hdg), Math.Round(e.LengthM)));
+        }
+        return list;
+    }
+
     // Where an airport is: the middle of its runways. Used to draw VATSIM routes on the Live map.
     public (double Lat, double Lon)? AirportPosition(string icao)
     {

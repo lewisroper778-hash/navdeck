@@ -259,6 +259,24 @@ async function sign(page) {
     check(undone.on === null && undone.landing === null, 'Undo landing clears the landing so the flight continues');
     await sim('on');
     await page.waitForTimeout(400);
+    await page.evaluate(() => { location.hash = 'flight/checklist'; });
+    await page.waitForSelector('#cl-card .cl-items li');
+    check(/After landing/.test(await page.locator('#cl-card .cl-tab.on').innerText()) && /Airbus/.test(await page.locator('#cl-card h3').innerText()), 'the checklist for the current phase (after landing) opens for an Airbus');
+    await page.click('#cl-card .cl-items li >> nth=0');
+    await page.waitForFunction(() => document.querySelector('#cl-card .cl-items li')?.classList.contains('ticked'));
+    await page.click('#cl-card button:has-text("Tick all")');
+    await page.waitForSelector('#cl-card .cl-stamp');
+    check(true, 'checklist items tick and the checklist shows as complete');
+    await page.locator('#sec-checklist').screenshot({ path: path.join(OUT, '06e-checklist.png') });
+    await page.evaluate(() => { location.hash = 'flight/weather'; });
+    await page.waitForSelector('#wx-card .wx-apt');
+    const wxText = await page.locator('#wx-card').innerText();
+    check(/EGLL/.test(wxText) && /EHAM/.test(wxText) && /240° at 14 kt/.test(wxText) && /gusting 38/.test(wxText) && /Runway \w+/.test(wxText) && /crosswind/i.test(wxText) && /light rain/i.test(wxText),
+      'weather briefing decodes the METAR and works out the wind on the runway');
+    check(/(Above|Within) the \d+ kt typical limit/.test(wxText), 'weather briefing compares the crosswind with the aircraft limit');
+    await page.locator('#sec-weather').screenshot({ path: path.join(OUT, '06d-weather.png') });
+    await page.evaluate(() => { location.hash = 'flight/arrival'; });
+    await page.waitForTimeout(300);
     check(await page.evaluate(() => location.hash) === '#flight/arrival', 'after touchdown the Landing page is shown');
     check(/Tracking\s+Landed, waiting for on blocks/.test(await page.locator('#now-card .track-row').innerText()), 'the Flight page shows what the tracking is waiting for');
     await page.click('#now-card .track-row button:has-text("Not right?")');
@@ -470,7 +488,7 @@ async function sign(page) {
     const railOk = await shortPage.evaluate(() => {
       const r = document.getElementById('rail');
       const labels = [...r.querySelectorAll('a .lbl')];
-      return labels.length === 7 && labels.every(l => l.offsetWidth > 0) && r.scrollHeight <= r.clientHeight + 1;
+      return labels.length === 8 && labels.every(l => l.offsetWidth > 0) && r.scrollHeight <= r.clientHeight + 1;
     });
     check(railOk, 'sidebar shows every section name and fits a short screen without scrolling');
     await shortPage.screenshot({ path: path.join(OUT, '22-sidebar-short.png') });
@@ -495,11 +513,37 @@ async function sign(page) {
     check(/British Airways \(BA \/ BAW\)/.test(text), 'journey log names the airline from the flight');
     check(/SR-\d{4}-0001/.test(text), 'journey log lists the flight\'s safety reports');
     check(/Flaps\s+T\/O 1\+F\s+·\s+LDG FULL/i.test(text), 'journey log shows the flap settings');
+    await page.evaluate(() => import('/js/core.js').then(m => m.setS(['hoppieLogon'], 'testlogoncode123')));
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { location.hash = 'ops/acars'; });
+    await page.waitForSelector('#acars-card button:has-text("ATIS")');
+    await page.click('#acars-card button:has-text("ATIS") >> nth=1');
+    await page.waitForSelector('#acars-card .acars-msg.up');
+    check(/ATIS INFO K/.test(await page.locator('#acars-card .acars-list').innerText()), 'ACARS: the ATIS request is answered in the message list');
+    await page.click('#acars-card button:has-text("Log on to ATC")');
+    await page.fill('.modal input', 'EGTT');
+    await page.click('.modal-foot .btn.primary');
+    await page.waitForSelector('#acars-card .acars-answers button:has-text("WILCO")');
+    check(/logged on to EGTT/i.test(await page.locator('#acars-card').innerText()), 'ACARS: CPDLC logon accepted and the station shown');
+    await page.click('#acars-card .acars-answers button:has-text("WILCO")');
+    await page.waitForFunction(() => /WILCO/.test(document.querySelector('#acars-card .acars-list')?.innerText || '') && !document.querySelector('#acars-card .acars-answers'));
+    check(true, 'ACARS: a CPDLC instruction is answered with WILCO');
+    await page.locator('#sec-acars').screenshot({ path: path.join(OUT, '08c-acars.png') });
+    await tab('pilot');
+    await page.waitForSelector('.crew-id');
+    const pilotText = await page.locator('#view').innerText();
+    check(/Cadet|Second Officer|First Officer|Captain/i.test(pilotText) && /Badges/i.test(pilotText) && /First flight/i.test(pilotText) && /Earned/i.test(pilotText) && /Block hours/i.test(pilotText),
+      'Pilot page shows rank, career totals and earned badges from the logbook: ' + pilotText.replace(/\s+/g, ' ').slice(0, 200));
+    await page.waitForSelector('#board-card table.board');
+    check(/Smoothest landing this week/i.test(await page.locator('#board-card').innerText()) && await page.locator('#board-card tbody tr').count() === 4, 'the community leaderboard shows the week and the smoothest landing');
+    await tab('report');
     const pages = await report.$$eval('.sheet', els => els.map(e => ({ title: e.dataset.title, w: e.offsetWidth, h: e.offsetHeight, over: e.querySelector('.body').scrollHeight > e.querySelector('.body').clientHeight + 2, tables: e.querySelectorAll('table').length })));
     const titles = pages.map(p => p.title);
     check(pages.every(p => p.w > p.h), 'journey log pages are landscape: ' + titles.join(' | '));
     check(titles[0] === 'Flight summary' && titles[1] === 'Load and fuel' && titles[2] === 'Navigation log' && titles[titles.length - 1] === "Commander's certification", 'journey log goes page by page: ' + titles.join(' | '));
     check(pages.filter(p => p.title === 'Navigation log').every(p => p.tables === 1), 'the waypoints are on their own page');
+    check(titles.includes('Route flown') && await report.locator('.routemap svg path.flown').count() === 1 && await report.locator('.routemap svg path.plan').count() === 1 && await report.locator('.profile svg path.pline').count() === 1,
+      'journey log has a map of the planned and flown route with a height profile');
     check(pages.every(p => !p.over), 'no page is overfilled: ' + pages.filter(p => p.over).map(p => p.title).join(', '));
     check(/Page 1 of \d/.test(text), 'pages are numbered');
     check(/HYD G RSVR LO LVL/.test(text) && /Master caution/.test(text), 'journey log lists the aircraft faults');
@@ -524,7 +568,7 @@ async function sign(page) {
     await sp.screenshot({ path: path.join(OUT, '18-ipad-portrait.png') });
     check(errors.length === 0, 'no script errors' + (errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''));
   } catch (e) {
-    check(false, 'test run aborted: ' + e.message.split('\n')[0]);
+    check(false, 'test run aborted: ' + e.message.split('\n').slice(0, 3).join(' | '));
     if (errors.length) results.push('      errors: ' + errors.slice(0, 5).join(' | '));
   } finally {
     await browser.close();

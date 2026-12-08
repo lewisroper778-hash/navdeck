@@ -101,6 +101,22 @@
   .mvt { font: 8pt/1.5 var(--mono); white-space: pre-wrap; border: .3mm solid var(--rule); border-radius: 1.2mm; padding: 2.5mm 3mm; background: var(--tint); margin: 0 0 3mm; }
   canvas.plot { width: 100%; height: 62mm; display: block; border: .3mm solid var(--rule); border-radius: 1.2mm; }
 
+  /* route flown page */
+  .routemap svg { display: block; width: 100%; height: auto; border: .3mm solid var(--rule); border-radius: 1.5mm; }
+  .routemap .sea { fill: #f4f7fb; }
+  .routemap .grat line, .profile .grat line { stroke: #dfe5ee; stroke-width: .8; }
+  .routemap .grat text, .profile .grat text, .profile .axis { fill: #8a95a5; font: 9px "Inter", sans-serif; }
+  .routemap .plan { fill: none; stroke: #8a95a5; stroke-width: 2; stroke-dasharray: 6 5; }
+  .routemap .flown { fill: none; stroke: var(--brand); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+  .routemap .wpt { fill: #fff; stroke: #5f6b7d; stroke-width: 1.2; }
+  .routemap .wpt-l { fill: #5f6b7d; font: 600 9px "Inter", sans-serif; }
+  .routemap .apt { fill: var(--brand); stroke: #fff; stroke-width: 2.5; }
+  .routemap .apt-l { fill: var(--ink); font: 800 13px "Inter Display", "Inter", sans-serif; }
+  .routemap .legend rect { fill: #fff; stroke: var(--rule); }
+  .routemap .legend text { fill: var(--ink); font: 600 10px "Inter", sans-serif; }
+  .profile svg { display: block; width: 100%; height: auto; }
+  .profile .pfill { fill: var(--brand-soft); }
+  .profile .pline { fill: none; stroke: var(--brand); stroke-width: 2.2; stroke-linejoin: round; }
   .tools { position: sticky; top: 0; background: #11151c; padding: 8px 12px; display: flex; gap: 8px; justify-content: center; z-index: 5; }
   .tools button { font: 600 13px "Inter", "Segoe UI", system-ui, sans-serif; padding: 8px 16px; border-radius: 8px; border: 0; background: #4fd8ff; color: #001520; cursor: pointer; }
   body.embed .tools { display: none; }

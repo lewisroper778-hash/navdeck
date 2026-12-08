@@ -129,11 +129,25 @@ function topics() {
       row('Company name', 'Shown on the journey log.', text(['company'], st.company, 'Airline or virtual airline')),
       row('Company e-mail', 'Used by "Send to company".', text(['companyEmail'], st.companyEmail, 'ops@example.com', 'email')),
     ] },
+    { id: 'acars', label: 'ACARS', rows: [
+      row('Hoppie logon code', 'Your own code for the Hoppie ACARS network (free, from hoppie.nl). Used for ATIS, departure clearance and CPDLC with VATSIM and IVAO controllers on the Ops page. Keep it to yourself.',
+        h('input', { class: 'input mono', type: 'password', autocomplete: 'off', value: st.hoppieLogon || '', placeholder: 'Logon code', 'aria-label': 'Hoppie logon code',
+          onchange: e => setS(['hoppieLogon'], e.target.value.trim()) })),
+      row('Get a logon code', 'Registering is free and takes a minute.', h('a', { class: 'btn small', href: 'https://www.hoppie.nl/acars/system/register.html', target: '_blank', rel: 'noopener' }, 'Open hoppie.nl')),
+    ] },
     { id: 'reports', label: 'Journey logs', rows: [
       row('Post journey logs to the NAVDECK Discord', S.info.reportsAvailable === false
         ? 'Not available in this version of the app.'
         : 'When you sign and close a flight, its journey log PDF and a short summary are posted automatically to the NAVDECK Discord server. The PDF includes the flight, times, fuel, crew names and signatures.',
         toggle(['sendReports'], st.sendReports !== false, 'Post journey logs to the NAVDECK Discord')),
+      row('Community leaderboard', S.info.driveAvailable === false
+        ? 'Not set up in this version of the app.'
+        : 'Adds a short summary of each closed flight (your name, route, times and landing rate) to the NAVDECK leaderboard, shown on the Pilot page and posted to Discord every Monday.',
+        toggle(['leaderboard'], st.leaderboard !== false, 'Community leaderboard')),
+      row('Live flight updates on Discord', S.info.liveAvailable === false
+        ? 'Not set up in this version of the app.'
+        : 'Posts short updates to the NAVDECK live channel as you fly: pushed back, airborne, landed (with your landing rate) and on blocks.',
+        toggle(['liveUpdates'], st.liveUpdates !== false, 'Live flight updates on Discord')),
       row('Tracking log', 'A record of what the automatic tracking saw and did: simulator connection, phases, recorded times, corrections and any errors. Open it and send it if a flight was not tracked properly.',
         h('a', { class: 'btn small', href: '/api/tracking-log', target: '_blank', rel: 'noopener' }, 'Open tracking log')),
       row('Save journey logs to the NAVDECK Google Drive', S.info.driveAvailable === false
@@ -161,6 +175,7 @@ function topics() {
     ] },
     { id: 'navlog', label: 'NavLog and fuel', rows: [
       row('SimBrief username', 'Username or pilot ID used by "Load SimBrief plan".', text(['simbriefUser'], st.simbriefUser, 'SimBrief username')),
+      row('Tell me about new SimBrief plans', 'Checks SimBrief every few minutes while you are not flying, and offers to load a plan you have just generated.', toggle(['simbriefWatch'], st.simbriefWatch !== false, 'Tell me about new SimBrief plans')),
       row('Automatic fuel checks', 'Records the fuel on board during the flight and reminds you.', toggle(['fuelCheckOn'], st.fuelCheckOn, 'Automatic fuel checks')),
       row('Fuel check interval', '', seg(['fuelCheckMin'], [[30, '30 minutes'], [60, '60 minutes']], st.fuelCheckMin)),
       row('Hide TOC and TOD', 'Hides the SimBrief top of climb and top of descent rows.', toggle(['hideTocTod'], st.hideTocTod, 'Hide TOC and TOD')),

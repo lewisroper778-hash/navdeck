@@ -1,0 +1,22 @@
+name: NAVDECK EFB weekly leaderboard
+
+# Every Monday morning (UK), posts the last 7 days' leaderboard to Discord. Can also be run by hand.
+on:
+  schedule:
+    - cron: '7 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Post the leaderboard
+        env:
+          DRIVE_URL: ${{ secrets.EFB_GDRIVE_URL }}
+          LIVE_HOOK: ${{ secrets.EFB_DISCORD_LIVE_WEBHOOK }}
+          LOG_HOOK: ${{ secrets.EFB_DISCORD_WEBHOOK }}
+        run: python3 .github/scripts/weekly-leaderboard.py

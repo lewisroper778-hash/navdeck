@@ -38,6 +38,8 @@ internal static class SelfTest
             using var store = new Store(dataDir);
             TrackLog.Init(dataDir);
             var engine = new FlightEngine(store, Task.FromResult(db));
+            var liveEvents = new List<string>();
+            engine.LiveSink = (ev, _) => { lock (liveEvents) liveEvents.Add(ev); };
 
             // bundled QRH and FCOM manuals are added to Documents once, and a deleted one is not re-added
             var docsDir = Path.Combine(store.LibraryDir, "docs");
@@ -200,6 +202,16 @@ internal static class SelfTest
             Check(updated.Stage == Stage.Airborne && J.Str(F()["times"]?["on"]).Length == 0 && F()["landing"] is null && J.Num(F()["fuel"]?["on"]) is null,
                 "a stale landing is cleared automatically when the app starts in the air");
 
+            // ACARS (Hoppie) replies are read correctly
+            {
+                var acarsMsgs = HoppieClient.Parse("ok {EGLL cpdlc {/data2/2/1/NE/LOGON ACCEPTED}} {SERVER info {EGLL ATIS INFO B 1920Z 24014KT}}");
+                Check(acarsMsgs.Count == 2 && acarsMsgs[0].From == "EGLL" && acarsMsgs[0].Type == "cpdlc" && acarsMsgs[1].Type == "info" && acarsMsgs[1].Packet.StartsWith("EGLL ATIS"),
+                    "ACARS poll reply with two messages is read");
+                var cpdlcUp = HoppieClient.ParseCpdlc("/data2/7/3/WU/CLIMB TO @FL350@");
+                Check(cpdlcUp is (7, 3, "WU", "CLIMB TO FL350"), "CPDLC uplink is read (message number, reply to, answer needed, text)");
+                Check(HoppieClient.Parse("error {illegal logon code}").Count == 0 && HoppieClient.Parse("ok").Count == 0, "ACARS errors and empty polls give no messages");
+            }
+
             // tracking always starts cleanly for a newly loaded flight (separate store, so the main flight is untouched)
             {
                 var trackDir = Path.Combine(outDir, "data-tracking");
@@ -266,6 +278,7 @@ internal static class SelfTest
             var landing = F()["landing"] as JsonObject;
             Check(J.Time(F()["times"]?["on"]) is { } onTime && onTime < clock.AddSeconds(-20), "landing time is the moment of touchdown, not when it was confirmed");
             Check(J.Num(landing?["rate"]) == 180, $"landing rate {J.Num(landing?["rate"])}");
+            Check((F()["track"] as JsonArray)?.Count is int pts && pts >= 3, $"route flown recorded for the journey log map ({(F()["track"] as JsonArray)?.Count ?? 0} points)");
             Check(J.Str(landing?["runway"]) == "27R" && J.Str(landing?["airport"]) == "EGLL", $"runway {J.Str(landing?["runway"])} {J.Str(landing?["airport"])}");
             Check(J.Num(landing?["distFt"]) is { } dist && Math.Abs(dist - 1299) < 120, $"touchdown {J.Num(landing?["distFt"])} ft from threshold");
             Check(J.Num(landing?["offsetFt"]) is { } off && off > 4 && off < 16, $"touchdown {J.Num(landing?["offsetFt"])} ft right of centreline");
@@ -355,6 +368,8 @@ internal static class SelfTest
                         ctx.Response.Close();
                     }
                 });
+                Check(string.Join(",", liveEvents.Where(e => e is "pushback" or "takeoff" or "landing" or "gatein").Distinct()) == "pushback,takeoff,landing,gatein",
+                    "live flight updates at pushback, take-off, landing and on blocks (" + string.Join(",", liveEvents) + ")");
                 using var noWebhook = new ReportOutbox(store, "not a link", useBuiltIn: false);
                 JsonObject probe;
                 lock (store.Gate) probe = (JsonObject)store.Flight.DeepClone();
@@ -428,6 +443,15 @@ internal static class SelfTest
                     Check(up2 == 1 && J.Str(safetySaved?["folder"]) == "safety" && J.Str(safetySaved?["path"]) == "2026/SR-2026-0007 Bird strike BAW123 EGKK-EGLL.pdf",
                         "safety report uploaded to the safety reports folder (" + J.Str(safetySaved?["path"]) + ")");
                     drive.Stop();
+                }
+                {
+                    using var liveBox = new ReportOutbox(store, useBuiltIn: false, liveWebhookUrl: $"http://localhost:{port}/api/webhooks/321/live") { PdfRenderer = _ => Task.FromResult(Array.Empty<byte>()) };
+                    Check(liveBox.LiveAvailable && liveBox.EnqueueLive("landing", new JsonObject { ["flightNo"] = "BAW123", ["dep"] = "EGKK", ["arr"] = "EGLL", ["rate"] = 180, ["rating"] = "Smooth", ["runway"] = "EGLL 27R", ["time"] = "2026-12-08T10:00:00Z" }),
+                        "live update queued for the live channel");
+                    liveBox.SendDueAsync(ignoreSchedule: true).GetAwaiter().GetResult();
+                    string lastLive;
+                    lock (bodies) lastLive = bodies.LastOrDefault(b => b.Contains("/321/live")) ?? "";
+                    Check(lastLive.Contains("BAW123 landed at EGLL") && lastLive.Contains("180 fpm (Smooth)") && lastLive.Contains("NAVDECK Live"), "live update posted to Discord: landed, rate and runway");
                 }
 
                 // safety reports: opened, completed, closed (locked), then posted to Discord

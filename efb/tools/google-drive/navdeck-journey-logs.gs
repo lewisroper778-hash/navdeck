@@ -9,6 +9,11 @@
  * Journey logs:    <flight reports folder> / <pilot> / <year> / 2026-11-30 BAW428 EGLL-EHAM.pdf
  * Safety reports:  <safety reports folder> / <year> / SR-2026-0001 Bird strike BAW428 EGLL-EHAM.pdf
  * A file saved again with the same name replaces the older copy.
+ *
+ * Leaderboard (NAVDECK V2): each closed flight's summary is added to the Google Sheet "NAVDECK Leaderboard"
+ * (made by this script in the flight reports folder the first time). ?board=1 returns the leaderboard.
+ * After pasting a new version: Deploy > Manage deployments > edit (pencil) > Version: New version > Deploy,
+ * so the web app link stays the same. Google asks once more for access, now including Sheets.
  */
 const FLIGHT_REPORTS_FOLDER = 'PASTE THE LINK OF YOUR FLIGHT REPORTS FOLDER HERE';
 const SAFETY_REPORTS_FOLDER = 'PASTE THE LINK OF YOUR SAFETY REPORTS FOLDER HERE';
@@ -18,6 +23,7 @@ function doPost(e) {
   const lock = LockService.getScriptLock();
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (body.app === 'NAVDECK EFB' && body.kind === 'stats') return saveStats(body.row, lock);
     if (body.app !== 'NAVDECK EFB' || !body.pdf) return answer({ ok: false, error: 'not allowed' });
     const bytes = Utilities.base64Decode(body.pdf);
     if (bytes.length > MAX_BYTES || String.fromCharCode.apply(null, bytes.slice(0, 5)) !== '%PDF-') return answer({ ok: false, error: 'not allowed' });
@@ -42,9 +48,73 @@ function doPost(e) {
   }
 }
 
-// Lets the NAVDECK build check the link works (no data is returned).
-function doGet() {
-  return answer({ ok: true, service: 'NAVDECK journey logs' });
+// Lets the NAVDECK build check the link works. ?board=1 returns the community leaderboard.
+function doGet(e) {
+  if (e && e.parameter && e.parameter.board) return answer(leaderboard());
+  return answer({ ok: true, service: 'NAVDECK journey logs', leaderboard: true });
+}
+
+// ---------------------------------------------------------------- leaderboard
+const BOARD_COLUMNS = ['id', 'pilot', 'date', 'flightNo', 'dep', 'arr', 'type', 'blockMin', 'airMin', 'rate', 'distanceNm', 'fuelDiffKg', 'goArounds', 'diverted', 'received'];
+
+function boardSheet() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('BOARD_ID');
+  if (id) { try { return SpreadsheetApp.openById(id).getSheets()[0]; } catch (ignored) { /* deleted: make a new one */ } }
+  const ss = SpreadsheetApp.create('NAVDECK Leaderboard');
+  try { DriveApp.getFileById(ss.getId()).moveTo(baseFolder(FLIGHT_REPORTS_FOLDER, 'NAVDECK Flight reports')); } catch (ignored) { /* stays in My Drive */ }
+  const sh = ss.getSheets()[0];
+  sh.setName('Flights');
+  sh.appendRow(BOARD_COLUMNS);
+  sh.setFrozenRows(1);
+  props.setProperty('BOARD_ID', ss.getId());
+  return sh;
+}
+
+function saveStats(row, lock) {
+  if (!row || !row.id || !row.pilot) return answer({ ok: false, error: 'not allowed' });
+  lock.waitLock(30000);
+  const sh = boardSheet();
+  const id = String(row.id).slice(0, 60);
+  if (sh.getLastRow() > 1 && sh.getRange(2, 1, sh.getLastRow() - 1, 1).createTextFinder(id).matchEntireCell(true).findNext()) return answer({ ok: true, duplicate: true });
+  sh.appendRow(BOARD_COLUMNS.map(c => c === 'received' ? new Date().toISOString() : c === 'id' ? id
+    : typeof row[c] === 'number' || typeof row[c] === 'boolean' ? row[c] : String(row[c] == null ? '' : row[c]).replace(/[\r\n\t]+/g, ' ').slice(0, 60)));
+  CacheService.getScriptCache().remove('board');
+  return answer({ ok: true });
+}
+
+function leaderboard() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('board');
+  if (hit) return JSON.parse(hit);
+  const sh = boardSheet();
+  const rows = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, BOARD_COLUMNS.length).getValues() : [];
+  const flights = rows.map(r => Object.fromEntries(BOARD_COLUMNS.map((c, i) => [c, r[i]]))).filter(f => f.pilot);
+  const weekAgo = Date.now() - 7 * 86400000;
+  const num = v => (v === '' || v == null || isNaN(Number(v)) ? null : Number(v));
+  function totals(list) {
+    const by = {};
+    for (const f of list) {
+      const p = (by[f.pilot] = by[f.pilot] || { pilot: f.pilot, sectors: 0, minutes: 0, rates: [], best: null, butter: 0, nm: 0 });
+      p.sectors++; p.minutes += num(f.blockMin) || 0; p.nm += num(f.distanceNm) || 0;
+      const r = num(f.rate);
+      if (r != null) { p.rates.push(r); if (r < 120) p.butter++; if (!p.best || r < p.best.rate) p.best = { rate: r, flightNo: f.flightNo, arr: f.arr }; }
+    }
+    return Object.values(by).map(p => ({ pilot: p.pilot, sectors: p.sectors, hours: Math.round(p.minutes / 6) / 10, avgRate: p.rates.length ? Math.round(p.rates.reduce((a, b) => a + b, 0) / p.rates.length) : null,
+      best: p.best, butter: p.butter, distanceNm: Math.round(p.nm) })).sort((a, b) => b.hours - a.hours);
+  }
+  const when = v => (v instanceof Date ? v.getTime() : Date.parse(v));    // Sheets turns ISO dates into dates
+  const week = flights.filter(f => when(f.date) >= weekAgo);
+  const smooth = week.filter(f => num(f.rate) != null).sort((a, b) => num(a.rate) - num(b.rate))[0] || null;
+  const result = {
+    ok: true, updated: new Date().toISOString(), flights: flights.length,
+    allTime: totals(flights).slice(0, 50),
+    week: totals(week).slice(0, 50),
+    weekFlights: week.length,
+    smoothest: smooth ? { pilot: smooth.pilot, rate: num(smooth.rate), flightNo: smooth.flightNo, dep: smooth.dep, arr: smooth.arr, type: smooth.type } : null,
+  };
+  cache.put('board', JSON.stringify(result), 300);
+  return result;
 }
 
 // The folder from its link or id; if it was not filled in, a folder of that name in My Drive.

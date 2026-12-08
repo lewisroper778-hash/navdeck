@@ -65,7 +65,23 @@ const pushDoc = doc => send({ t: 'doc', doc, d: state[doc] });
 const notify = (title, text, kind = 'info') => send({ t: 'notify', d: { title, text, kind } });
 const summary = f => ({ id: f.id, date: f.times.out || f.created, flightNo: f.flightNo, dep: f.dep, arr: f.arr, type: f.type,
   blockMs: f.times.out && f.times.in ? Date.parse(f.times.in) - Date.parse(f.times.out) : null, rate: f.landing ? f.landing.rate : null,
-  burnKg: f.fuel.out != null && f.fuel.in != null ? f.fuel.out - f.fuel.in : null });
+  burnKg: f.fuel.out != null && f.fuel.in != null ? f.fuel.out - f.fuel.in : null,
+  airMs: f.times.off && f.times.on ? Date.parse(f.times.on) - Date.parse(f.times.off) : null, distanceNm: f.distanceNm ?? null,
+  arrFuelDiffKg: f.fuel.in != null && f.fuel.planLanding != null ? f.fuel.in - f.fuel.planLanding : null, goArounds: (f.goArounds || []).length,
+  diverted: !!f.diversion, airline: f.airline || '', reg: f.reg || '', pic: f.closed?.name || '' });
+
+// MOCK_HISTORY=1: a career's worth of flights, for screenshots of the Pilot page
+if (process.env.MOCK_HISTORY) {
+  const legs = [['EGLL', 'EHAM', 'A20N', 55, 200], ['EHAM', 'EGLL', 'A20N', 60, 200], ['EGLL', 'LEMD', 'A321', 135, 670], ['LEMD', 'EGLL', 'A321', 140, 670], ['EGLL', 'KJFK', 'B77W', 470, 3000],
+    ['KJFK', 'EGLL', 'B77W', 420, 3000], ['EGLL', 'EDDF', 'A20N', 80, 350], ['EGKK', 'LPPT', 'B738', 165, 860], ['EGLL', 'VHHH', 'A35K', 760, 5200], ['EGCC', 'EGLL', 'AT76', 70, 150]];
+  const start = Date.parse('2026-03-01T06:00:00Z');
+  for (let i = 0; i < 46; i++) {
+    const [dep, arr, type, mins, nm] = legs[i % legs.length];
+    const out = new Date(start + i * 4.3 * 86400000 + (i % 7) * 3600000);
+    state.history.unshift({ id: 'h' + i, date: out.toISOString(), flightNo: 'BAW' + (100 + i), dep, arr, type, blockMs: (mins + 18) * 60000, airMs: mins * 60000, distanceNm: nm,
+      rate: [48, 95, 140, 180, 220, 260, 310, 150, 110, 420, 205, 75, 640, 170][i % 14], arrFuelDiffKg: [-40, 80, 210, -120, 30, 60, -15][i % 7], goArounds: i === 17 ? 1 : 0, diverted: i === 29, airline: 'BAW', reg: 'G-EUYA', pic: 'Lewis Roper' });
+  }
+}
 
 // ---------------------------------------------------------------- sample SimBrief plan
 function sampleOfp() {
@@ -132,6 +148,11 @@ function simStep(action) {
       x.ata = new Date(off + (x.planT + 60 + i * 20) * 1000).toISOString();
       x.fob = Math.round(x.planFob + (i % 2 ? -140 - i * 12 : 90));
       x.alt = x.planAlt; x.auto = true;
+      // like the host's track recording: a couple of points per fix, slightly off the planned line
+      f.track = f.track || [];
+      const prev = f.navlog[i - 1];
+      if (prev && Number.isFinite(prev.lat)) for (const t of [0.35, 0.7]) f.track.push([prev.lat + (x.lat - prev.lat) * t + 0.06 * Math.sin(i + t * 3), prev.lon + (x.lon - prev.lon) * t + 0.05, Math.round(x.planAlt * (0.9 + 0.1 * t))]);
+      if (Number.isFinite(x.lat)) f.track.push([x.lat + 0.02, x.lon, x.planAlt]);
       tele({ stage: 2, altFt: x.planAlt, gsKt: 430, fobKg: x.fob, onGround: false, lat: x.lat, lon: x.lon, nextDistNm: 24 });
       notify('Waypoint ' + x.ident, 'Time and fuel on board logged');
       pushDoc('flight');
@@ -191,6 +212,40 @@ http.createServer(async (req, res) => {
       return json(res, 200, { ok: true });
     }
     if (p === '/api/flight/new' && req.method === 'POST') { state.flight = JSON.parse(await readBody(req)).flight; ensurePic(state.flight); pushDoc('flight'); return json(res, 200, { ok: true }); }
+    if (p === '/api/weather') {
+      const metar = (id, wdir, wspd, wgst, raw) => ({ icaoId: id, obsTime: Math.floor(Date.now() / 1000) - 600, wdir, wspd, wgst, visib: '10+', temp: 7, dewp: 3, altim: 1013, wxString: id === 'EHAM' ? '-RA' : null,
+        clouds: id === 'EHAM' ? [{ cover: 'SCT', base: 1800 }, { cover: 'BKN', base: 2600 }] : [{ cover: 'FEW', base: 3500 }], rawOb: raw });
+      const airports = {
+        EGLL: { metar: metar('EGLL', 240, 14, null, 'EGLL 081920Z 24014KT 9999 FEW035 07/03 Q1013'), taf: { rawTAF: 'TAF EGLL 081700Z 0818/0924 24014KT 9999 FEW035 TEMPO 0820/0824 25020G32KT 6000 -RA BECMG 0903/0906 27010KT' },
+          runways: [{ id: '09L', hdg: 90, lengthM: 3902 }, { id: '27R', hdg: 270, lengthM: 3902 }, { id: '09R', hdg: 90, lengthM: 3660 }, { id: '27L', hdg: 270, lengthM: 3660 }] },
+        EHAM: { metar: metar('EHAM', 230, 22, 38, 'EHAM 081925Z 23022G38KT 9999 -RA SCT018 BKN026 08/05 Q1009'), taf: { rawTAF: 'TAF EHAM 081700Z 0818/0924 23020G35KT 9999 BKN025 PROB30 TEMPO 0819/0823 6000 RA' },
+          runways: [{ id: '18R', hdg: 183, lengthM: 3800 }, { id: '36L', hdg: 3, lengthM: 3800 }, { id: '24', hdg: 236, lengthM: 3500 }, { id: '06', hdg: 56, lengthM: 3500 }] },
+        EBBR: { metar: metar('EBBR', 220, 10, null, 'EBBR 081920Z 22010KT CAVOK 09/04 Q1011'), taf: null, runways: [{ id: '25R', hdg: 245, lengthM: 3638 }, { id: '07L', hdg: 65, lengthM: 3638 }] },
+      };
+      const ids = String(url.searchParams.get('ids') || '').split(',');
+      return json(res, 200, { fetched: new Date().toISOString(), airports: Object.fromEntries(ids.map(i => [i, airports[i] || { metar: null, taf: null, runways: [] }])) });
+    }
+    if (p === '/api/acars/status') return json(res, 200, { status: state.settings.hoppieLogon ? 'online' : 'off' });
+    if (p === '/api/acars/send' && req.method === 'POST') {
+      const b = JSON.parse(await readBody(req)); const f = state.flight; f.acars = f.acars || [];
+      if (!state.settings.hoppieLogon) return json(res, 400, { error: 'Add your Hoppie logon code in Settings > ACARS first.' });
+      const t = new Date().toISOString(), id = () => Math.random().toString(36).slice(2, 12);
+      const down = (to, type, text) => f.acars.push({ id: id(), dir: 'down', to, type, text, time: t });
+      const up = (from, type, text, extra = {}) => f.acars.push({ id: id(), dir: 'up', from, type, text, time: t, ...extra });
+      if (b.kind === 'inforeq') { down('SERVER', 'inforeq', 'REQUEST ' + b.text.toUpperCase()); up('SERVER', 'info', `${b.text.split(' ')[1]} ATIS INFO K 1950Z EXPECT ILS APPROACH RWY 27L 24014KT 9999 FEW035 07/03 Q1013`); }
+      else if (b.kind === 'cpdlc-logon') { down(b.to.toUpperCase(), 'cpdlc', 'REQUEST LOGON'); up(b.to.toUpperCase(), 'cpdlc', 'LOGON ACCEPTED', { min: 1, mrn: 1, ra: 'NE' }); f.acarsStation = b.to.toUpperCase();
+        up(b.to.toUpperCase(), 'cpdlc', 'CLIMB TO AND MAINTAIN FL250', { min: 2, ra: 'WU' }); }
+      else if (b.kind === 'cpdlc-reply') { const m = f.acars.find(x => x.id === b.replyTo); if (m) m.answered = b.text; down(m?.from || 'ATC', 'cpdlc', b.text); }
+      else if (b.kind === 'pdc') { down(b.to.toUpperCase(), 'telex', `REQUEST PREDEP CLEARANCE ${f.callsign} ${f.type} TO ${f.arr} AT ${f.dep} STAND ${b.stand} ATIS ${b.atis}`); }
+      else down(b.to || '', b.kind, b.text || '');
+      pushDoc('flight'); return json(res, 200, { ok: true });
+    }
+    if (p === '/api/leaderboard') return json(res, 200, { ok: true, updated: new Date().toISOString(), flights: 184,
+      week: [{ pilot: 'Sam Carter', sectors: 9, hours: 21.4, avgRate: 162, best: { rate: 41, flightNo: 'EZY812' }, butter: 4 }, { pilot: 'Lewis Roper', sectors: 7, hours: 15.2, avgRate: 188, best: { rate: 64, flightNo: 'BAW428' }, butter: 3 },
+        { pilot: 'Priya Shah', sectors: 5, hours: 12.9, avgRate: 240, best: { rate: 120, flightNo: 'VIR3' }, butter: 0 }, { pilot: 'Tom Hughes', sectors: 3, hours: 4.1, avgRate: 410, best: { rate: 260, flightNo: 'RYR12' }, butter: 0 }],
+      allTime: [{ pilot: 'Lewis Roper', sectors: 46, hours: 192.1, avgRate: 207, best: { rate: 48 }, butter: 14 }, { pilot: 'Sam Carter', sectors: 61, hours: 170.3, avgRate: 175, best: { rate: 22 }, butter: 19 }],
+      weekFlights: 24, smoothest: { pilot: 'Sam Carter', rate: 41, flightNo: 'EZY812', dep: 'EGKK', arr: 'LIRF', type: 'A320' } });
+    if (p === '/api/simbrief/latest') return json(res, 200, { id: 'mock-ofp-2', generated: '1796000000', flightNo: 'BAW432', dep: 'EGLL', arr: 'EHAM' });
     if (p === '/api/flight/phase' && req.method === 'POST') {
       const stage = { parked: 0, taxiout: 1, airborne: 2, taxiin: 3 }[JSON.parse(await readBody(req)).phase];
       if (stage == null) return json(res, 400, { error: 'Unknown phase.' });
