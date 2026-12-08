@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 
-namespace NavdeckEFB;
+namespace NavdeckEfb;
 
 // Records the final approach (below 2,500 ft above the ground) and, at touchdown, works out how it was flown:
 // speed, sink rate and height against a 3° glidepath to the touchdown point, with stable-approach gates at

@@ -4,7 +4,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace NavdeckEFB;
+namespace NavdeckEfb;
 
 // Twitch chat bot: posts flight updates (pushback, airborne, landed, on blocks) in the streamer's own Twitch chat.
 //
