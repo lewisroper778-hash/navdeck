@@ -11,6 +11,7 @@ internal sealed class FlightEngine
     private readonly Task<RunwayDb> _db;
     private readonly FlightTracker _tracker = new();
     private readonly GoAroundDetector _goAround = new();
+    private readonly ApproachMonitor _approach = new();
     private readonly FaultMonitor _faults = new();
     private readonly GsxServiceWatch _gsx = new();
     private Sample? _lastSample;
@@ -118,6 +119,7 @@ internal sealed class FlightEngine
                 _minDist = double.MaxValue;
                 _fuelBase = _fuelLast = double.NaN;
                 _goAround.Reset();
+                _approach.Reset();
                 // Always start the new flight from scratch: a phase left over from an earlier flight (abandoned in
                 // the air or on the taxiway) must not carry over. The check below picks the right phase from where
                 // the aircraft is and what the new flight already has recorded.
@@ -286,6 +288,8 @@ internal sealed class FlightEngine
                     ["lon"] = Math.Round(s.Lon, 5),
                     ["altFt"] = Math.Round(s.AltFt),
                     ["gsKt"] = Math.Round(s.GroundSpeedKt),
+                    ["hdg"] = Math.Round(s.HeadingDeg),
+                    ["iasKt"] = double.IsFinite(s.IasKt) ? Math.Round(s.IasKt) : null,
                     ["vsFpm"] = double.IsFinite(s.VerticalSpeedFpm) ? Math.Round(s.VerticalSpeedFpm) : 0,
                     ["fobKg"] = fobKg ?? 0,
                     ["onGround"] = s.OnGround,
@@ -302,6 +306,7 @@ internal sealed class FlightEngine
     private void TouchAndGo(JsonObject f, DateTime now, string message)
     {
         _goAround.Reset();     // the climb-out must not also count as a separate go-around
+        _approach.Restart();
         Arr(f, "goArounds").Add(new JsonObject
         {
             ["time"] = J.Iso(now), ["raFt"] = 0.0, ["kind"] = "touch-and-go", ["reason"] = "", ["remark"] = "",
@@ -316,6 +321,7 @@ internal sealed class FlightEngine
         fuel.Remove("on");
         fuel.Remove("in");
         f.Remove("landing");
+        f.Remove("approach");
         if (f["navlog"] is JsonArray nav && nav.Count > 0 && nav[^1] is JsonObject last &&
             J.Str(last["type"]) == "apt" && J.Bool(last["auto"], false))
         {
@@ -546,10 +552,12 @@ internal sealed class FlightEngine
         if (_goAround.Update(s, now, airborne: true) is { } ga)
         {
             Arr(f, "goArounds").Add(new JsonObject { ["time"] = J.Iso(now), ["raFt"] = ga.RadioAltFt, ["reason"] = "", ["remark"] = "" });
+            _approach.Restart();
             _store.Notify("Go-around detected", "Enter the reason and complete a safety report before the flight can be signed and closed.", "warn");
             changed = true;
         }
 
+        _approach.Add(s, now);
         changed |= PassFix(f, s, now, fobKg);
         changed |= RecordTrack(f, s, now);
 
@@ -672,6 +680,13 @@ internal sealed class FlightEngine
             landing["widthFt"] = Math.Round(m.WidthFt);
         }
         f["landing"] = landing;
+        if (_tracker.TouchdownLat is { } tla && _tracker.TouchdownLon is { } tlo && _approach.Analyse(tla, tlo) is { } appr)
+        {
+            appr["time"] = J.Iso(now);
+            f["approach"] = appr;
+            TrackLog.Write($"Approach: {(J.Bool(appr["stable"], true) ? "stable" : "unstable")}, score {J.Num(appr["score"])}, Vapp {J.Num(appr["vapp"])?.ToString() ?? "-"} kt");
+        }
+        _approach.Reset();
 
         // the arrival airport at the end of the NavLog gets the landing time and fuel
         if (f["navlog"] is JsonArray nav && nav.Count > 0 && nav[^1] is JsonObject last &&

@@ -3,6 +3,7 @@
 import { S, h, num, fmtDate, fmtDur } from '../core.js';
 import { career, RANKS } from '../career.js';
 import { leaderboardSection } from '../leaderboard.js';
+import { money, starsText } from '../scores.js';
 
 const rateCls = r => (r < 120 ? 'good' : r < 250 ? 'good' : r < 400 ? 'accent' : r < 600 ? 'warn' : 'bad');
 
@@ -30,7 +31,10 @@ function kpis(c) {
     k('Sectors', num(c.sectors), `${c.airports} airports, ${c.types} types`),
     k('Average landing', c.avgRate != null ? num(Math.round(c.avgRate)) + ' fpm' : '--', `${c.butter} butter, ${c.hard} hard`, c.avgRate != null ? rateCls(c.avgRate) : ''),
     k('Fuel accuracy', c.fuelAccuracy != null ? '± ' + num(Math.round(c.fuelAccuracy)) + ' kg' : '--', 'Arrival fuel against plan'),
-    k('Distance', num(Math.round(c.distanceNm)) + ' nm', c.distanceNm > 21600 ? `${num(c.distanceNm / 21600, 1)} times round the world` : 'Planned route distance'));
+    k('Distance', num(Math.round(c.distanceNm)) + ' nm', c.distanceNm > 21600 ? `${num(c.distanceNm / 21600, 1)} times round the world` : 'Planned route distance'),
+    k('Passengers', c.pax.avg != null ? num(c.pax.avg, 1) + ' ★' : '--', c.pax.flights ? `${c.pax.five} five-star flights` : 'Rated on each flight', c.pax.avg >= 4.5 ? 'good' : c.pax.avg != null && c.pax.avg < 3.5 ? 'warn' : ''),
+    k('On time', c.otp.arrPct != null ? Math.round(c.otp.arrPct) + '%' : '--', c.otp.arrFlights ? `arrivals within 15 min (${c.otp.arrFlights})` : 'Arrivals against STA', c.otp.arrPct >= 85 ? 'good' : c.otp.arrPct != null && c.otp.arrPct < 70 ? 'warn' : ''),
+    k('Stable approaches', c.approach.stablePct != null ? Math.round(c.approach.stablePct) + '%' : '--', c.approach.avg != null ? `average score ${Math.round(c.approach.avg)}/100` : 'Gates at 1,000 and 500 ft'));
 }
 
 function landingsCard(c) {
@@ -53,6 +57,32 @@ function recordsCard(c) {
       row('Longest flight', c.longest?.blockMs ? fmtDur(c.longest.blockMs) : '--', c.longest ? `${c.longest.flightNo || ''} ${c.longest.dep}-${c.longest.arr}` : null),
       row('Favourite aircraft', c.favouriteType ? c.favouriteType[0] : '--', c.favouriteType ? `${c.favouriteType[1]} flights` : null),
       row('Favourite route', c.favouriteRoute ? c.favouriteRoute[0] : '--', c.favouriteRoute ? `${c.favouriteRoute[1]} times` : null)));
+}
+
+function airlineCard(c) {
+  const e = c.economics, cur = e.currency;
+  const max = Math.max(1, ...e.recent.map(r => Math.abs(r.profit)));
+  return h('div', { class: 'card c7 airline-card' },
+    h('h3', null, 'Airline economics', h('span', { class: 'spacer' }), h('small', { class: 'muted' }, 'Profit per flight, newest on the right')),
+    h('div', { class: 'kv' },
+      h('div', null, h('span', null, 'Company balance'), h('b', { class: 'mono ' + (e.balance >= 0 ? 'good' : 'bad') }, money(e.balance, cur)), h('small', null, `${num(e.flights)} costed flights`)),
+      h('div', null, h('span', null, 'Profit per flight'), h('b', { class: 'mono' }, e.perFlight != null ? money(e.perFlight, cur) : '--'), h('small', null, e.flights ? `${e.profitable} of ${e.flights} profitable` : '')),
+      h('div', null, h('span', null, 'Revenue'), h('b', { class: 'mono' }, money(e.revenue, cur))),
+      h('div', null, h('span', null, 'Best flight'), h('b', { class: 'mono' }, e.best ? money(e.best.profit, cur) : '--'), h('small', null, e.best ? `${e.best.flightNo || ''} ${e.best.dep}-${e.best.arr}` : ''))),
+    e.recent.length ? h('div', { class: 'profit-bars' }, e.recent.map(r => h('div', { class: 'profit-bar ' + (r.profit >= 0 ? 'up' : 'down'), title: `${r.label}: ${money(r.profit, cur)}` },
+      h('div', { style: { height: Math.max(3, Math.abs(r.profit) / max * 100) + '%' } }))))
+      : h('div', { class: 'empty' }, 'Every flight closed from V2.0 on earns revenue and costs money. Your company balance builds up here.'));
+}
+
+function punctualityCard(c) {
+  const o = c.otp;
+  return h('div', { class: 'card c5' },
+    h('h3', null, 'Punctuality'),
+    h('div', { class: 'recs' },
+      h('div', { class: 'rec' }, h('span', null, 'Arrivals on time'), h('b', null, o.arrPct != null ? Math.round(o.arrPct) + '%' : '--'), h('small', null, o.arrFlights ? `${o.arrFlights} flights with an STA` : 'Needs STD and STA in the plan')),
+      h('div', { class: 'rec' }, h('span', null, 'Departures on time'), h('b', null, o.depPct != null ? Math.round(o.depPct) + '%' : '--')),
+      h('div', { class: 'rec' }, h('span', null, 'Average delay when late'), h('b', null, o.avgLate != null ? Math.round(o.avgLate) + ' min' : '--')),
+      h('div', { class: 'rec' }, h('span', null, 'Most used delay codes'), h('b', null, o.codes.length ? o.codes.map(([code, n]) => `${code} (${n})`).join(', ') : '--'))));
 }
 
 function badgesCard(c) {
@@ -82,6 +112,6 @@ export default {
     const c = career(S.history);
     root.append(
       h('div', { class: 'page-head' }, h('h2', null, 'Pilot')),
-      h('div', { class: 'grid' }, idCard(c), kpis(c), landingsCard(c), recordsCard(c), badgesCard(c), monthsCard(c), leaderboardSection()));
+      h('div', { class: 'grid' }, idCard(c), kpis(c), landingsCard(c), recordsCard(c), airlineCard(c), punctualityCard(c), badgesCard(c), monthsCard(c), leaderboardSection()));
   },
 };

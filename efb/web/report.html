@@ -50,6 +50,9 @@
   /* building blocks */
   .cols { display: grid; gap: 7mm; min-height: 0; }
   .c2 { grid-template-columns: 1fr 1fr; } .c64 { grid-template-columns: 1.5fr 1fr; } .c46 { grid-template-columns: 1fr 1.5fr; }
+  .c3 { grid-template-columns: 1.1fr .9fr 1fr; }
+  .apchart { border: .25mm solid var(--rule); border-radius: 1.2mm; padding: 1.5mm; }
+  .stars-print { font-size: 15pt; color: #c98a00; margin-bottom: 2mm; letter-spacing: .5mm; } .stars-print b { color: var(--ink, #111); font-size: 11pt; }
   h2 { margin: 0 0 2.2mm; display: flex; align-items: center; gap: 2.5mm; font-size: 7pt; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: var(--brand); }
   h2::after { content: ""; flex: 1; border-bottom: .25mm solid var(--rule); }
   .form { display: grid; border: .3mm solid var(--rule); border-radius: 1.2mm; overflow: hidden; }

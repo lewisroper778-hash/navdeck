@@ -68,7 +68,10 @@ const summary = f => ({ id: f.id, date: f.times.out || f.created, flightNo: f.fl
   burnKg: f.fuel.out != null && f.fuel.in != null ? f.fuel.out - f.fuel.in : null,
   airMs: f.times.off && f.times.on ? Date.parse(f.times.on) - Date.parse(f.times.off) : null, distanceNm: f.distanceNm ?? null,
   arrFuelDiffKg: f.fuel.in != null && f.fuel.planLanding != null ? f.fuel.in - f.fuel.planLanding : null, goArounds: (f.goArounds || []).length,
-  diverted: !!f.diversion, airline: f.airline || '', reg: f.reg || '', pic: f.closed?.name || '' });
+  diverted: !!f.diversion, airline: f.airline || '', reg: f.reg || '', pic: f.closed?.name || '',
+  paxStars: f.scores?.paxStars ?? null, revenue: f.scores?.revenue ?? null, profit: f.scores?.profit ?? null, currency: f.scores?.currency || '',
+  depDelayMin: f.scores?.depDelayMin ?? null, arrDelayMin: f.scores?.arrDelayMin ?? null, delayCodes: f.scores?.delayCodes || null,
+  approachScore: f.approach?.score ?? null, stable: f.approach ? f.approach.stable !== false : null, imported: !!f.imported, source: f.source || '' });
 
 // MOCK_HISTORY=1: a career's worth of flights, for screenshots of the Pilot page
 if (process.env.MOCK_HISTORY) {
@@ -79,7 +82,10 @@ if (process.env.MOCK_HISTORY) {
     const [dep, arr, type, mins, nm] = legs[i % legs.length];
     const out = new Date(start + i * 4.3 * 86400000 + (i % 7) * 3600000);
     state.history.unshift({ id: 'h' + i, date: out.toISOString(), flightNo: 'BAW' + (100 + i), dep, arr, type, blockMs: (mins + 18) * 60000, airMs: mins * 60000, distanceNm: nm,
-      rate: [48, 95, 140, 180, 220, 260, 310, 150, 110, 420, 205, 75, 640, 170][i % 14], arrFuelDiffKg: [-40, 80, 210, -120, 30, 60, -15][i % 7], goArounds: i === 17 ? 1 : 0, diverted: i === 29, airline: 'BAW', reg: 'G-EUYA', pic: 'Lewis Roper' });
+      rate: [48, 95, 140, 180, 220, 260, 310, 150, 110, 420, 205, 75, 640, 170][i % 14], arrFuelDiffKg: [-40, 80, 210, -120, 30, 60, -15][i % 7], goArounds: i === 17 ? 1 : 0, diverted: i === 29, airline: 'BAW', reg: 'G-EUYA', pic: 'Lewis Roper',
+      paxStars: [5, 4.5, 4, 5, 3.5, 4.5, 5, 3, 4][i % 9], revenue: Math.round(nm * 22 + 9000), profit: Math.round(nm * 6 + [2400, -800, 1500, 3100, 600][i % 5]), currency: 'EUR',
+      depDelayMin: [2, 9, 24, -3, 41, 0, 12][i % 7], arrDelayMin: [-4, 6, 18, -8, 35, -2, 9][i % 7], delayCodes: i % 7 === 4 ? ['93'] : i % 7 === 2 ? ['81'] : [],
+      approachScore: [96, 88, 72, 91, 64, 99][i % 6], stable: i % 6 !== 4 });
   }
 }
 
@@ -241,7 +247,7 @@ http.createServer(async (req, res) => {
       pushDoc('flight'); return json(res, 200, { ok: true });
     }
     if (p === '/api/leaderboard') return json(res, 200, { ok: true, updated: new Date().toISOString(), flights: 184,
-      week: [{ pilot: 'Sam Carter', sectors: 9, hours: 21.4, avgRate: 162, best: { rate: 41, flightNo: 'EZY812' }, butter: 4 }, { pilot: 'Lewis Roper', sectors: 7, hours: 15.2, avgRate: 188, best: { rate: 64, flightNo: 'BAW428' }, butter: 3 },
+      week: [{ pilot: 'Sam Carter', sectors: 9, hours: 21.4, avgRate: 162, best: { rate: 41, flightNo: 'EZY812' }, butter: 4, paxStars: 4.4, otp: 89, profit: 61200, currency: 'EUR' }, { pilot: 'Lewis Roper', sectors: 7, hours: 15.2, avgRate: 188, best: { rate: 64, flightNo: 'BAW428' }, butter: 3, paxStars: 4.7, otp: 100, profit: 48300, currency: 'EUR' },
         { pilot: 'Priya Shah', sectors: 5, hours: 12.9, avgRate: 240, best: { rate: 120, flightNo: 'VIR3' }, butter: 0 }, { pilot: 'Tom Hughes', sectors: 3, hours: 4.1, avgRate: 410, best: { rate: 260, flightNo: 'RYR12' }, butter: 0 }],
       allTime: [{ pilot: 'Lewis Roper', sectors: 46, hours: 192.1, avgRate: 207, best: { rate: 48 }, butter: 14 }, { pilot: 'Sam Carter', sectors: 61, hours: 170.3, avgRate: 175, best: { rate: 22 }, butter: 19 }],
       weekFlights: 24, smoothest: { pilot: 'Sam Carter', rate: 41, flightNo: 'EZY812', dep: 'EGKK', arr: 'LIRF', type: 'A320' } });
@@ -321,6 +327,28 @@ http.createServer(async (req, res) => {
       state.history = [summary(f), ...state.history.filter(h => h.id !== f.id)];
       send({ t: 'history', d: state.history });
       return json(res, 200, { ok: true, sending: state.settings.sendReports !== false });
+    }
+    if (p === '/api/logbook/import' && req.method === 'POST') {
+      const body = JSON.parse(await readBody(req));
+      const rows = (body && body.flights) || [];
+      if (!rows.length) return json(res, 400, { error: 'No flights to import.' });
+      let added = 0, skipped = 0;
+      for (const r of rows.slice(0, 5000)) {
+        const t = Date.parse(r.date);
+        if (isNaN(t) || !(r.dep || r.arr)) { skipped++; continue; }
+        const id = 'imp' + require('crypto').createHash('sha1').update(`${String(r.date).slice(0, 16)}|${(r.dep || '').toUpperCase()}|${(r.arr || '').toUpperCase()}|${r.flightNo || ''}`).digest('hex').slice(0, 16);
+        if (state.archive[id]) { skipped++; continue; }
+        const out = r.times?.out || new Date(t).toISOString();
+        const inT = r.times?.in || (r.blockMin ? new Date(Date.parse(out) + r.blockMin * 60000).toISOString() : null);
+        const f = { id, imported: true, source: body.source || 'CSV', created: new Date().toISOString(), flightNo: r.flightNo || '', dep: (r.dep || '').toUpperCase(), arr: (r.arr || '').toUpperCase(), type: (r.type || '').toUpperCase(), reg: r.reg || '',
+          times: { out, in: inT, off: r.times?.off || null, on: r.times?.on || null }, fuel: {}, distanceNm: r.distanceNm || null, landing: r.rate ? { rate: r.rate } : null, goArounds: [], closed: { name: r.pic || state.settings.picName || '', signature: '', imported: true } };
+        state.archive[id] = f;
+        state.history.push(summary(f));
+        added++;
+      }
+      state.history.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      send({ t: 'history', d: state.history });
+      return json(res, 200, { ok: true, added, skipped });
     }
     if (p.startsWith('/api/history/')) {
       const id = p.slice('/api/history/'.length);

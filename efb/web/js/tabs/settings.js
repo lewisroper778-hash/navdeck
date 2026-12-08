@@ -1,5 +1,5 @@
 // Settings: sorted by topic, searchable. Units, themes, airline profiles, tabs, SimBrief, GSX and devices.
-import { S, h, setS, uid } from '../core.js';
+import { S, h, setS, uid, api } from '../core.js';
 import { modal, confirmBox, toast } from '../widgets.js';
 import { activeTabs } from '../app.js';
 import { allAirlines, airlineByIcao, airlineOf } from '../airlines.js';
@@ -117,6 +117,56 @@ function devicesControl() {
       : h('span', { class: 'muted' }, 'Shown when the Windows app is running.'));
 }
 
+// Stream overlays for OBS / Streamlabs: a page on this PC with a transparent background that follows the flight live.
+const OVERLAYS = [
+  ['card', 'Flight card', 'Flight, route with progress, altitude, speed, vertical speed and time to go. Bottom left.'],
+  ['strip', 'Broadcast strip', 'A full-width lower third, like a TV sports bar. Bottom of the screen.'],
+  ['pass', 'Boarding pass', 'A boarding pass ticket with times, aircraft and a phase stamp. Bottom left.'],
+  ['instruments', 'Instruments', 'Glass-cockpit tiles: airspeed, altitude, vertical speed with arrow, heading rose. Bottom right.'],
+  ['minimal', 'Minimal', 'One slim line at the top: flight, route, phase, altitude, speed, time to go.'],
+  ['landing', 'Landing only', 'Nothing until touchdown, then a big landing rate with the rating and passenger stars. Combine with any other.'],
+];
+let ovOpts = { pos: '', scale: '1', theme: 'dark', accent: '' };
+function overlayControl() {
+  const port = (() => { try { return new URL((S.info.urls || [])[0]).port || '8080'; } catch { return '8080'; } })();
+  const address = id => {
+    const p = new URLSearchParams({ style: id });
+    if (ovOpts.pos) p.set('pos', ovOpts.pos);
+    if (ovOpts.scale !== '1') p.set('scale', ovOpts.scale);
+    if (ovOpts.theme !== 'dark') p.set('theme', ovOpts.theme);
+    if (ovOpts.accent) p.set('accent', ovOpts.accent.replace('#', ''));
+    return `http://localhost:${port}/overlay.html?${p}`;
+  };
+  const grid = h('div', { class: 'ov-grid' });
+  const drawGrid = () => { grid.replaceChildren(...OVERLAYS.map(([id, name, about]) => {
+    const prev = new URLSearchParams({ style: id, demo: '1', land: id === 'landing' ? '1' : '0' });
+    if (ovOpts.theme !== 'dark') prev.set('theme', ovOpts.theme);
+    if (ovOpts.accent) prev.set('accent', ovOpts.accent.replace('#', ''));
+    if (ovOpts.pos) prev.set('pos', ovOpts.pos);
+    return h('div', { class: 'ov-item', 'data-style': id },
+      h('div', { class: 'ov-thumb' }, h('iframe', { src: 'overlay.html?' + prev, title: name + ' preview', loading: 'lazy', tabindex: '-1' })),
+      h('div', { class: 'ov-meta' }, h('b', null, name), h('small', null, about),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn small primary', onclick: () => navigator.clipboard?.writeText(address(id)).then(() => toast(`In OBS: Sources → + → Browser, paste the address, width 1920, height 1080.`, 'good', name + ' address copied')).catch(() => toast(address(id))) }, 'Copy address'),
+          h('a', { class: 'btn small', href: 'overlay.html?' + new URLSearchParams({ style: id, demo: '1' }), target: '_blank', rel: 'noopener' }, 'Open'))));
+  }));
+    requestAnimationFrame(() => grid.querySelectorAll('.ov-thumb').forEach(t => t.clientWidth && t.style.setProperty('--ovs', String(t.clientWidth / 1920))));
+  };
+  const sel = (key, opts) => h('select', { class: 'input', onchange: e => { ovOpts[key] = e.target.value; drawGrid(); } }, opts.map(([v, l]) => h('option', { value: v, selected: ovOpts[key] === v }, l)));
+  const accent = h('input', { class: 'input', type: 'color', value: ovOpts.accent || '#4fc3f7', onchange: e => { ovOpts.accent = e.target.value; drawGrid(); } });
+  drawGrid();
+  // the previews are full 1920 × 1080 pages shrunk to fit their tile
+  try { new ResizeObserver(() => grid.querySelectorAll('.ov-thumb').forEach(t => t.style.setProperty('--ovs', String(t.clientWidth / 1920)))).observe(grid); } catch { /* older browsers: default size */ }
+  return h('div', { class: 'stack' },
+    h('div', { class: 'ov-opts' },
+      h('label', { class: 'field' }, h('span', null, 'Position'), sel('pos', [['', 'Style default'], ['bl', 'Bottom left'], ['bc', 'Bottom centre'], ['br', 'Bottom right'], ['tl', 'Top left'], ['tc', 'Top centre'], ['tr', 'Top right']])),
+      h('label', { class: 'field' }, h('span', null, 'Size'), sel('scale', [['0.8', 'Small'], ['1', 'Normal'], ['1.25', 'Large'], ['1.5', 'Extra large']])),
+      h('label', { class: 'field' }, h('span', null, 'Theme'), sel('theme', [['dark', 'Dark'], ['light', 'Light']])),
+      h('label', { class: 'field' }, h('span', null, 'Accent colour'), accent)),
+    grid,
+    h('p', { class: 'muted' }, 'The address uses localhost, so OBS must run on the same PC as NAVDECK. Every overlay pops up your landing rate at touchdown. You can add more than one, for example Minimal at the top and Landing only in the middle.'));
+}
+
 function topics() {
   const st = S.settings, u = st.units;
   return [
@@ -128,6 +178,9 @@ function topics() {
       row('Your name (PIC)', 'Shown as PIC (captain) on every sector, and used for signatures, journey logs and safety reports.', text(['picName'], st.picName, 'Your name')),
       row('Company name', 'Shown on the journey log.', text(['company'], st.company, 'Airline or virtual airline')),
       row('Company e-mail', 'Used by "Send to company".', text(['companyEmail'], st.companyEmail, 'ops@example.com', 'email')),
+    ] },
+    { id: 'overlay', label: 'Stream overlay', rows: [
+      { ...row('Stream overlays for OBS', 'Show your flight on stream. Pick a style, copy its address, and in OBS or Streamlabs add a Browser source with it (1920 × 1080). The background is transparent and it follows the simulator live.', overlayControl()), wide: true },
     ] },
     { id: 'acars', label: 'ACARS', rows: [
       row('Hoppie logon code', 'Your own code for the Hoppie ACARS network (free, from hoppie.nl). Used for ATIS, departure clearance and CPDLC with VATSIM and IVAO controllers on the Ops page. Keep it to yourself.',
@@ -229,7 +282,7 @@ export default {
         : all.filter(t => t.id === topic);
       nav.replaceChildren(...all.map(t => h('button', { class: !query && t.id === topic ? 'on' : '', onclick: () => { topic = t.id; query = ''; search.value = ''; draw(); } }, t.label)));
       body.replaceChildren(...shown.map(t => h('div', { class: 'card' }, h('h3', null, t.label),
-        t.rows.length ? t.rows.map(r => h('div', { class: 'setting' }, h('div', { class: 'info' }, h('b', null, r.title), r.hint && h('small', null, r.hint)), h('div', { class: 'control' }, r.control)))
+        t.rows.length ? t.rows.map(r => h('div', { class: 'setting' + (r.wide ? ' wide' : '') }, h('div', { class: 'info' }, h('b', null, r.title), r.hint && h('small', null, r.hint)), h('div', { class: 'control' }, r.control)))
           : h('div', { class: 'empty' }, 'No setting matches.'))));
     };
     search.addEventListener('input', () => { query = search.value.trim(); draw(); });

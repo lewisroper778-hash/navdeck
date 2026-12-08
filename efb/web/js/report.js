@@ -15,6 +15,8 @@ import { loadFigures } from './tabs/loads.js';
 import { SPECIAL_CODES } from './data.js';
 import { airlinesReady, airlineOf, airlineLogoImg } from './airlines.js';
 import { flapsText } from './flaps.js';
+import { approachSvg } from './approach.js';
+import { passengerScore, economics, onTime, starsText, money, delayText } from './scores.js';
 
 const q = new URLSearchParams(location.search);
 const NAV_ROWS = 20;        // waypoints per page
@@ -207,6 +209,34 @@ function build() {
             const d = c.plan != null ? c.fob - c.plan : null;
             return h('tr', null, td(z(c.time), 'mono'), td(fmtW(c.fob, false), 'num'), td(fmtW(c.plan, false), 'num muted'), td(d == null ? '' : fmtSignedW(d), 'num ' + (d == null ? '' : d >= 0 ? 'good' : 'bad')));
           }))] : null)));
+
+  // ------------------------------------------------------------------ approach, passengers and economics (V2.0)
+  if (f.approach || f.scores || f.times.in) {
+    const ap = f.approach;
+    const pax = f.scores ? { stars: f.scores.paxStars, factors: f.scores.paxFactors || [] } : passengerScore(f);
+    const ec = f.scores ? { currency: f.scores.currency, revenue: f.scores.revenueLines || [], costs: f.scores.costLines || [], totalRevenue: f.scores.revenue, totalCost: f.scores.cost, profit: f.scores.profit } : economics(f, st);
+    const ot = onTime(f);
+    const chart = h('div', { class: 'apchart' });
+    if (ap) chart.innerHTML = approachSvg(ap, { width: 900, height: 205, print: true });
+    sheet('Approach and service', ap ? `${ap.stable ? 'Stable' : 'Unstable'} approach  ·  score ${ap.score}/100  ·  passengers ${pax.stars} of 5` : `Passengers ${pax.stars} of 5`,
+      ap ? h('div', { class: 'blk' }, h('h2', null, 'Approach analysis (last 2,000 ft)'), chart,
+        h('div', { class: 'form f4', style: { marginTop: '3mm' } },
+          ...[0, 1].map(i => { const g = ap.gates?.[i]; return cell(i ? '500 ft gate' : '1,000 ft gate', g ? (g.stable ? 'Stable' : 'Unstable') : 'Not recorded', g && !g.stable ? (g.reasons || []).join(', ') : g ? `${g.ias ?? '--'} kt, ${g.vs != null ? Math.round(g.vs) : '--'} fpm` : null, g?.stable === false ? 'bad' : 'good'); }),
+          cell('Approach speed', ap.vapp != null ? ap.vapp + ' kt' : '--', ap.speedRangeKt != null ? `${ap.speedRangeKt} kt spread below 1,000 ft` : null),
+          cell('Max sink below 1,000 ft', ap.maxSinkFpm != null ? num(ap.maxSinkFpm) + ' fpm' : '--', ap.avgDevFt != null ? `average ${ap.avgDevFt} ft off the glidepath` : null)))
+        : null,
+      h('div', { class: 'cols c3' },
+        block('Passenger satisfaction', h('div', { class: 'stars-print' }, starsText(pax.stars), h('b', null, ` ${pax.stars} / 5`)),
+          pax.factors.length ? tbl(['Item', 'Detail'], pax.factors.slice(0, 7).map(x => h('tr', null, td(h('b', null, x.label)), td(x.text, x.pts < 0 ? 'bad' : '')))) : h('div', { class: 'none' }, 'Nothing to report.')),
+        block('Punctuality', h('div', { class: 'form f2' },
+          cell('Departure', delayText(ot.depDelayMin), t.std ? 'against STD ' + z(t.std) : 'no STD', ot.depDelayMin > 15 ? 'bad' : ''),
+          cell('Arrival', delayText(ot.arrDelayMin), t.sta ? 'against STA ' + z(t.sta) : 'no STA', ot.arrDelayMin > 15 ? 'bad' : ''),
+          cell('Delay codes', ot.codes.length ? ot.codes.map(c => `${c.code} (${c.minutes} min)`).join(', ') : 'None'))),
+        block('Flight economics', tbl(['Item', `#${ec.currency}`], [
+          ...ec.revenue.map(r => h('tr', null, td(r.label), td(money(r.amount, ec.currency), 'num'))),
+          ...ec.costs.map(r => h('tr', null, td(r.label), td(money(-r.amount, ec.currency), 'num muted'))),
+          h('tr', null, td(h('b', null, ec.profit >= 0 ? 'Profit' : 'Loss')), td(h('b', null, money(ec.profit, ec.currency)), 'num ' + (ec.profit >= 0 ? 'good' : 'bad')))]))));
+  }
 
   // ------------------------------------------------------------------ occurrences (only when there are any)
   const safetyRows = [...f.safety.map(r => [z(r.time), r.category, r.text]),

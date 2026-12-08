@@ -55,12 +55,19 @@ function doGet(e) {
 }
 
 // ---------------------------------------------------------------- leaderboard
-const BOARD_COLUMNS = ['id', 'pilot', 'date', 'flightNo', 'dep', 'arr', 'type', 'blockMin', 'airMin', 'rate', 'distanceNm', 'fuelDiffKg', 'goArounds', 'diverted', 'received'];
+const BOARD_COLUMNS = ['id', 'pilot', 'date', 'flightNo', 'dep', 'arr', 'type', 'blockMin', 'airMin', 'rate', 'distanceNm', 'fuelDiffKg', 'goArounds', 'diverted', 'received',
+  'paxStars', 'profit', 'currency', 'arrDelayMin', 'approachScore'];    // added in V2.0: kept after 'received' so older sheets still line up
 
 function boardSheet() {
   const props = PropertiesService.getScriptProperties();
   const id = props.getProperty('BOARD_ID');
-  if (id) { try { return SpreadsheetApp.openById(id).getSheets()[0]; } catch (ignored) { /* deleted: make a new one */ } }
+  if (id) {
+    try {
+      const sh = SpreadsheetApp.openById(id).getSheets()[0];
+      if (sh.getLastColumn() < BOARD_COLUMNS.length) sh.getRange(1, 1, 1, BOARD_COLUMNS.length).setValues([BOARD_COLUMNS]);   // new columns
+      return sh;
+    } catch (ignored) { /* deleted: make a new one */ }
+  }
   const ss = SpreadsheetApp.create('NAVDECK Leaderboard');
   try { DriveApp.getFileById(ss.getId()).moveTo(baseFolder(FLIGHT_REPORTS_FOLDER, 'NAVDECK Flight reports')); } catch (ignored) { /* stays in My Drive */ }
   const sh = ss.getSheets()[0];
@@ -88,20 +95,28 @@ function leaderboard() {
   const hit = cache.get('board');
   if (hit) return JSON.parse(hit);
   const sh = boardSheet();
-  const rows = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, BOARD_COLUMNS.length).getValues() : [];
+  const rows = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(BOARD_COLUMNS.length, sh.getLastColumn())).getValues() : [];
   const flights = rows.map(r => Object.fromEntries(BOARD_COLUMNS.map((c, i) => [c, r[i]]))).filter(f => f.pilot);
   const weekAgo = Date.now() - 7 * 86400000;
   const num = v => (v === '' || v == null || isNaN(Number(v)) ? null : Number(v));
   function totals(list) {
     const by = {};
     for (const f of list) {
-      const p = (by[f.pilot] = by[f.pilot] || { pilot: f.pilot, sectors: 0, minutes: 0, rates: [], best: null, butter: 0, nm: 0 });
+      const p = (by[f.pilot] = by[f.pilot] || { pilot: f.pilot, sectors: 0, minutes: 0, rates: [], best: null, butter: 0, nm: 0, stars: [], profit: 0, profitCur: '', timed: 0, onTime: 0, appr: [] });
       p.sectors++; p.minutes += num(f.blockMin) || 0; p.nm += num(f.distanceNm) || 0;
+      if (num(f.paxStars) != null) p.stars.push(num(f.paxStars));
+      if (num(f.profit) != null) { p.profit += num(f.profit); p.profitCur = p.profitCur || String(f.currency || ''); }
+      if (num(f.arrDelayMin) != null) { p.timed++; if (num(f.arrDelayMin) <= 15) p.onTime++; }
+      if (num(f.approachScore) != null) p.appr.push(num(f.approachScore));
       const r = num(f.rate);
       if (r != null) { p.rates.push(r); if (r < 120) p.butter++; if (!p.best || r < p.best.rate) p.best = { rate: r, flightNo: f.flightNo, arr: f.arr }; }
     }
     return Object.values(by).map(p => ({ pilot: p.pilot, sectors: p.sectors, hours: Math.round(p.minutes / 6) / 10, avgRate: p.rates.length ? Math.round(p.rates.reduce((a, b) => a + b, 0) / p.rates.length) : null,
-      best: p.best, butter: p.butter, distanceNm: Math.round(p.nm) })).sort((a, b) => b.hours - a.hours);
+      best: p.best, butter: p.butter, distanceNm: Math.round(p.nm),
+      paxStars: p.stars.length ? Math.round(p.stars.reduce((a, b) => a + b, 0) / p.stars.length * 10) / 10 : null,
+      profit: Math.round(p.profit), currency: p.profitCur || 'EUR',
+      otp: p.timed ? Math.round(p.onTime / p.timed * 100) : null,
+      approach: p.appr.length ? Math.round(p.appr.reduce((a, b) => a + b, 0) / p.appr.length) : null })).sort((a, b) => b.hours - a.hours);
   }
   const when = v => (v instanceof Date ? v.getTime() : Date.parse(v));    // Sheets turns ISO dates into dates
   const week = flights.filter(f => when(f.date) >= weekAgo);

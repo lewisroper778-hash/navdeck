@@ -325,6 +325,18 @@ internal sealed class Store : IDisposable
             ["pic"] = J.Str((f["closed"] as JsonObject)?["name"]),
             ["runway"] = J.Str((f["landing"] as JsonObject)?["runway"]),
             ["safety"] = (f["safety"] as JsonArray)?.Count ?? 0,
+            // V2: passenger score, economics, punctuality and approach (saved with the flight when it is signed)
+            ["paxStars"] = J.Num(f["scores"]?["paxStars"]),
+            ["revenue"] = J.Num(f["scores"]?["revenue"]),
+            ["profit"] = J.Num(f["scores"]?["profit"]),
+            ["currency"] = J.Str(f["scores"]?["currency"]),
+            ["depDelayMin"] = J.Num(f["scores"]?["depDelayMin"]),
+            ["arrDelayMin"] = J.Num(f["scores"]?["arrDelayMin"]),
+            ["delayCodes"] = f["scores"]?["delayCodes"] is JsonArray dc ? dc.DeepClone() : null,
+            ["approachScore"] = J.Num(f["approach"]?["score"]),
+            ["stable"] = f["approach"] is JsonObject ap ? (JsonNode)J.Bool(ap["stable"], true) : null,
+            ["imported"] = J.Bool(f["imported"], false),
+            ["source"] = J.Str(f["source"]),
         };
     }
 
@@ -501,6 +513,69 @@ internal sealed class Store : IDisposable
                 if (J.Str((History[i] as JsonObject)?["id"]) == id) History.RemoveAt(i);
             Broadcast(new JsonObject { ["t"] = "history", ["d"] = History.DeepClone() });
         }
+    }
+
+    // Logbook import: past flights from another logbook app (already read from its CSV by the iPad page).
+    // Each becomes a closed, read-only flight marked "imported"; the same flight imported twice is skipped.
+    // Imported flights count towards hours and the Pilot page, but never go to the leaderboard.
+    public (int Added, int Skipped) ImportFlights(JsonArray rows, string source)
+    {
+        int added = 0, skipped = 0;
+        lock (Gate)
+        {
+            foreach (var row in rows.OfType<JsonObject>().Take(5000))
+            {
+                var date = J.Str(row["date"]);
+                var dep = J.Str(row["dep"]).ToUpperInvariant();
+                var arr = J.Str(row["arr"]).ToUpperInvariant();
+                if (J.Time(row["date"]) is null || (dep.Length == 0 && arr.Length == 0)) { skipped++; continue; }
+                var key = $"{date[..Math.Min(16, date.Length)]}|{dep}|{arr}|{J.Str(row["flightNo"])}";
+                var hash = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(key)))[..16].ToLowerInvariant();
+                var id = "imp" + hash;
+                var path = Path.Combine(_flightsDir, id + ".json");
+                if (File.Exists(path)) { skipped++; continue; }
+                string Clip(string k, int n) => new string(J.Str(row[k]).Where(c => !char.IsControl(c)).Take(n).ToArray());
+                var times = new JsonObject();
+                foreach (var k in new[] { "out", "off", "on", "in" })
+                    if (J.Time(row["times"]?[k]) is { } t) times[k] = J.Iso(t);
+                if (times["out"] is null) times["out"] = J.Iso(J.Time(row["date"])!.Value);
+                if (times["in"] is null && J.Num(row["blockMin"]) is { } bm && bm is > 0 and < 2000)
+                    times["in"] = J.Iso(J.Time(times["out"])!.Value.AddMinutes(bm));
+                if (times["off"] is null && times["on"] is null && J.Num(row["airMin"]) is { } am && am is > 0 and < 2000)
+                {
+                    var taxi = J.Time(times["in"]) is { } inT ? Math.Max(0, ((inT - J.Time(times["out"])!.Value).TotalMinutes - am) / 2) : 10;
+                    times["off"] = J.Iso(J.Time(times["out"])!.Value.AddMinutes(taxi));
+                    times["on"] = J.Iso(J.Time(times["off"])!.Value.AddMinutes(am));
+                }
+                var f = new JsonObject
+                {
+                    ["id"] = id,
+                    ["imported"] = true,
+                    ["source"] = source.Length > 0 ? new string(source.Take(40).ToArray()) : "CSV",
+                    ["created"] = J.Iso(DateTime.UtcNow),
+                    ["flightNo"] = Clip("flightNo", 12),
+                    ["dep"] = new string(dep.Take(4).ToArray()),
+                    ["arr"] = new string(arr.Take(4).ToArray()),
+                    ["type"] = Clip("type", 8).ToUpperInvariant(),
+                    ["reg"] = Clip("reg", 10).ToUpperInvariant(),
+                    ["times"] = times,
+                    ["fuel"] = new JsonObject(),
+                    ["distanceNm"] = J.Num(row["distanceNm"]) is { } d && d is > 0 and < 12000 ? Math.Round(d) : null,
+                    ["landing"] = J.Num(row["rate"]) is { } r && r is > 0 and < 3000 ? new JsonObject { ["rate"] = Math.Round(r) } : null,
+                    ["goArounds"] = new JsonArray(),
+                    ["remarks"] = Clip("remarks", 200),
+                    ["closed"] = new JsonObject { ["time"] = J.Iso(DateTime.UtcNow), ["name"] = Clip("pic", 40) is { Length: > 0 } pic ? pic : J.Str(Settings["picName"]), ["signature"] = "", ["imported"] = true },
+                };
+                WriteAtomic(path, f.ToJsonString());
+                added++;
+            }
+            if (added > 0)
+            {
+                LoadHistory();
+                Broadcast(new JsonObject { ["t"] = "history", ["d"] = History.DeepClone() });
+            }
+        }
+        return (added, skipped);
     }
 
     private static string SafeId(string id) => new(id.Where(char.IsLetterOrDigit).Take(40).ToArray());

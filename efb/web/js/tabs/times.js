@@ -2,6 +2,7 @@
 import { S, h, fmtT, fmtDur, diffMs, now, usingSimClock, setS, push, nowIso, addNotice } from '../core.js';
 import { editTime } from '../actions.js';
 import { navTimes } from './navlog.js';
+import { otpCard } from '../scorecards.js';
 
 const hm = iso => fmtT(iso).replace(':', '');
 const day = iso => String(new Date(iso).getUTCDate()).padStart(2, '0');
@@ -99,7 +100,7 @@ export default {
   deps: ['flight', 'settings'],
   render(root) {
     root.append(h('div', { class: 'page-head' }, h('h2', null, 'Times')),
-      h('div', { class: 'grid' }, blockCard(), slotCard(), clockCard(), movementCard()));
+      h('div', { class: 'grid' }, blockCard(), otpCard(), slotCard(), clockCard(), movementCard()));
     tick();
   },
   tick,

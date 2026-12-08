@@ -1,0 +1,33 @@
+name: NAVDECK EFB live channel test
+
+# Posts one test card to the live updates channel (EFB_DISCORD_LIVE_WEBHOOK), to check it is set up.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post a test card
+        env:
+          LIVE_HOOK: ${{ secrets.EFB_DISCORD_LIVE_WEBHOOK }}
+        shell: python
+        run: |
+          import json, os, re, sys, urllib.request, urllib.error
+          hook = os.environ.get("LIVE_HOOK", "").strip()
+          if not re.match(r"^https://(ptb\.|canary\.)?(discord|discordapp)\.com/api/webhooks/\d+/[\w-]+$", hook):
+              print("::error::EFB_DISCORD_LIVE_WEBHOOK is not set or is not a Discord webhook link."); sys.exit(1)
+          payload = {"username": "NAVDECK Live", "allowed_mentions": {"parse": []}, "embeds": [{
+              "title": "NAVDECK Live is connected", "color": 0x4FD8FF,
+              "description": "Live flight updates will appear here: pushed back, airborne, landed (with the landing rate) and on blocks.",
+              "fields": [{"name": "Route", "value": "EGLL → EHAM", "inline": True}, {"name": "Aircraft", "value": "A20N G-TEST", "inline": True}, {"name": "Pilot", "value": "Test", "inline": True}],
+              "footer": {"text": "NAVDECK EFB | Live | test message"}}]}
+          req = urllib.request.Request(hook + "?wait=true", data=json.dumps(payload).encode(), headers={"Content-Type": "application/json", "User-Agent": "NAVDECK-EFB"}, method="POST")
+          try:
+              urllib.request.urlopen(req, timeout=30)
+              print("Posted the test card to the live channel.")
+          except urllib.error.HTTPError as e:
+              print(f"::error::Discord did not accept the post (HTTP {e.code})."); sys.exit(1)

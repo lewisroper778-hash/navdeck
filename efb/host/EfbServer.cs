@@ -15,7 +15,7 @@ namespace NavdeckEfb;
 // load the same pages from it and stay in step through /api/events.
 internal sealed class EfbServer : IAsyncDisposable
 {
-    public const string Version = "2.0.0";
+    public const string Version = "2.0.1";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     private readonly Store _store;
     private readonly FlightEngine _engine;
@@ -322,6 +322,20 @@ internal sealed class EfbServer : IAsyncDisposable
             var json = _store.ReadArchived((string?)ctx.Request.RouteValues["id"] ?? "");
             if (json is null) await Json(ctx, new JsonObject { ["error"] = "Flight not found" }, 404);
             else await Text(ctx, json);
+        });
+
+        // Logbook import: {"source": "LittleNavmap", "flights": [{date, flightNo, dep, arr, type, reg, pic, blockMin, airMin, distanceNm, rate, times: {out, off, on, in}}]}
+        app.MapPost("/api/logbook/import", async ctx =>
+        {
+            var body = await Body(ctx);
+            if (body?["flights"] is not JsonArray rows || rows.Count == 0)
+            {
+                await Json(ctx, new JsonObject { ["error"] = "No flights to import." }, 400);
+                return;
+            }
+            var (added, skipped) = _store.ImportFlights(rows, J.Str(body["source"]));
+            TrackLog.Write($"Logbook import: {added} flights added, {skipped} skipped");
+            await Json(ctx, new JsonObject { ["ok"] = true, ["added"] = added, ["skipped"] = skipped });
         });
 
         app.MapDelete("/api/history/{id}", async ctx =>
