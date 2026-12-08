@@ -49,7 +49,14 @@ internal static class Program
         using var hoppie = new HoppieClient(store);
         hoppie.Start();
         server.Hoppie = hoppie;
-        engine.LiveSink = (ev, info) => { if (J.Bool(store.Settings["liveUpdates"], true)) outbox.EnqueueLive(ev, info); };
+        using var twitch = new TwitchClient(store);
+        twitch.Start();
+        server.Twitch = twitch;
+        engine.LiveSink = (ev, info) =>
+        {
+            if (J.Bool(store.Settings["liveUpdates"], true)) outbox.EnqueueLive(ev, info);
+            twitch.Enqueue(ev, info);
+        };
         engine.FaultSink = fault => J.Bool(store.Settings["sendReports"], true) && J.Bool(store.Settings["sendFaults"], true) && outbox.EnqueueFault(fault);
         var hidden = args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
         var form = new MainForm(store, server, hidden);

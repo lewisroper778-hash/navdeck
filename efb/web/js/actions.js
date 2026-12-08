@@ -1,5 +1,6 @@
 // Actions shared by several tabs: starting a flight, fuel checks, sign and close, PDF export.
 import { S, api, h, setF, setS, push, nowIso, fmtT, blankFlight, loadState, fromW, toW, wUnit, addNotice, hhmmToIso } from './core.js';
+import { flightScores } from './scores.js';
 import { flightFromOfp, planAt, ofpFromFile } from './simbrief.js';
 import { toast, modal, confirmBox, signaturePad, keypad } from './widgets.js';
 import { GO_AROUND_REASONS } from './data.js';
@@ -184,6 +185,7 @@ export async function signAndClose() {
   if (!sig) return;
   const airline = airlineOf(f);   // kept with the flight for the logbook and the Discord post
   if (airline && (f.airline !== airline.icao || f.airlineName !== airline.name || f.airlineIata !== airline.iata)) { await setF(['airline'], airline.icao); await setF(['airlineName'], airline.name); await setF(['airlineIata'], airline.iata || ''); }
+  await setF(['scores'], flightScores(S.flight, S.settings));   // passenger score, economics and punctuality, kept with the flight
   await setF(['closed'], { time: nowIso(), name: sig.name, signature: sig.image });
   if (!S.settings.picName) setS(['picName'], sig.name);
   let closing = null;

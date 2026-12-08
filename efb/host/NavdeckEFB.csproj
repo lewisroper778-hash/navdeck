@@ -75,6 +75,14 @@
     </AssemblyAttribute>
   </ItemGroup>
 
+  <!-- Optional Twitch application client ID for the chat bot (GitHub secret EFB_TWITCH_CLIENT_ID; public, not a password). -->
+  <ItemGroup Condition="'$(EFB_TWITCH_CLIENT_ID)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>TwitchClientId</_Parameter1>
+      <_Parameter2>$(EFB_TWITCH_CLIENT_ID)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
   <ItemGroup>
     <EmbeddedResource Include="Data/runways.csv" LogicalName="NavdeckEfb.Data.runways.csv" />
     <Content Include="../manuals/**/*.pdf" Link="manuals/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Always" />

@@ -202,6 +202,61 @@ internal static class SelfTest
             Check(updated.Stage == Stage.Airborne && J.Str(F()["times"]?["on"]).Length == 0 && F()["landing"] is null && J.Num(F()["fuel"]?["on"]) is null,
                 "a stale landing is cleared automatically when the app starts in the air");
 
+            // approach analysis: a steady 3° approach is stable; a fast, steep, high one is not
+            {
+                static JsonObject? Fly(double speedAt1000, double sinkAt1000, double highBy)
+                {
+                    var apm = new ApproachMonitor();
+                    var t0 = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+                    // touchdown at 51.0 N, 0.0 E, approaching from the south
+                    for (var i = 0; i <= 120; i++)
+                    {
+                        var distNm = 7.5 - i * 7.5 / 120;
+                        var agl = distNm * 318 + (distNm < 3.5 && distNm > 1.2 ? highBy : 0);
+                        var lat = 51.0 - distNm / 60.0;
+                        var near1000 = agl is <= 1100 and >= 900;
+                        var ias = near1000 ? speedAt1000 : 140;
+                        var vs = near1000 ? -sinkAt1000 : -740;
+                        apm.Add(new Sample(false, 140, 0, false, 10000, lat, 0, agl + 300, 0, agl, vs, true, 300, true, ias), t0.AddSeconds(i * 2));
+                    }
+                    return apm.Analyse(51.0, 0.0);
+                }
+                var apGood = Fly(140, 740, 0);
+                Check(apGood is not null && J.Bool(apGood["stable"], false) && J.Num(apGood["vapp"]) == 140 && (J.Num(apGood["score"]) ?? 0) >= 85,
+                    "approach analysis: a steady 3° approach is stable at 1,000 and 500 ft");
+                var apBad = Fly(175, 1500, 400);
+                var apReasons = apBad?["gates"]?[0]?["reasons"]?.ToJsonString() ?? "";
+                Check(apBad is not null && !J.Bool(apBad["stable"], true) && apReasons.Contains("sink rate") && apReasons.Contains("fast") && apReasons.Contains("high"),
+                    "approach analysis: fast, steep and high at 1,000 ft is unstable with reasons");
+            }
+
+            // logbook import: past flights are added once, marked imported, and kept off the leaderboard
+            {
+                var impDir = Path.Combine(outDir, "data-import");
+                if (Directory.Exists(impDir)) Directory.Delete(impDir, true);
+                using var istore = new Store(impDir);
+                var impRows = new JsonArray(
+                    new JsonObject { ["date"] = "2025-05-01T08:10:00Z", ["flightNo"] = "EZY123", ["dep"] = "egkk", ["arr"] = "LFPG", ["type"] = "a320", ["blockMin"] = 75, ["airMin"] = 55, ["rate"] = 180 },
+                    new JsonObject { ["date"] = "2025-05-02T10:00:00Z", ["dep"] = "LFPG", ["arr"] = "EGKK", ["blockMin"] = 70 },
+                    new JsonObject { ["date"] = "not a date", ["dep"] = "EGLL" });
+                var impFirst = istore.ImportFlights(impRows, "Test");
+                var impAgain = istore.ImportFlights(impRows, "Test");
+                var impH0 = istore.History.OfType<JsonObject>().FirstOrDefault(x => J.Str(x["flightNo"]) == "EZY123");
+                Check(impFirst == (2, 1) && impAgain == (0, 3) && istore.History.Count == 2, "logbook import adds valid flights once and skips repeats and bad rows");
+                Check(impH0 is not null && J.Bool(impH0["imported"], false) && J.Num(impH0["blockMs"]) == 75 * 60000 && J.Num(impH0["airMs"]) == 55 * 60000 && J.Num(impH0["rate"]) == 180 && J.Str(impH0["dep"]) == "EGKK",
+                    "imported flight has its block time, air time and landing rate in the logbook");
+                using var impOutbox = new ReportOutbox(istore, useBuiltIn: false, driveUrl: "https://script.google.com/macros/s/test/exec");
+                Check(!impOutbox.EnqueueStats(impH0!), "imported flights are not sent to the leaderboard");
+            }
+
+            // Twitch chat messages for each flight event
+            {
+                var twInfo = new JsonObject { ["flightNo"] = "BAW428", ["dep"] = "EGLL", ["arr"] = "EHAM", ["type"] = "A20N", ["pax"] = "158", ["rate"] = 138.0, ["rating"] = "Smooth", ["runway"] = "EHAM 18R", ["flightTime"] = "0:54", ["blockTime"] = "1:12" };
+                var twLanding = TwitchClient.Message("landing", twInfo) ?? "";
+                Check(twLanding.Contains("BAW428") && twLanding.Contains("EHAM 18R") && twLanding.Contains("138 fpm") && (TwitchClient.Message("pushback", twInfo) ?? "").Contains("158 passengers") && TwitchClient.Message("other", twInfo) is null,
+                    "Twitch chat messages: " + twLanding);
+            }
+
             // ACARS (Hoppie) replies are read correctly
             {
                 var acarsMsgs = HoppieClient.Parse("ok {EGLL cpdlc {/data2/2/1/NE/LOGON ACCEPTED}} {SERVER info {EGLL ATIS INFO B 1920Z 24014KT}}");

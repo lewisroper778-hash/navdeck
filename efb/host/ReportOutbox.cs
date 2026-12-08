@@ -155,6 +155,7 @@ internal sealed class ReportOutbox : IDisposable
     public bool EnqueueStats(JsonObject summary)
     {
         if (!DriveAvailable) return false;
+        if (J.Bool(summary["imported"], false)) return false;     // flights imported from another logbook are not on the leaderboard
         var id = new string(J.Str(summary["id"]).Where(char.IsLetterOrDigit).Take(40).ToArray());
         if (id.Length == 0) return false;
         var pilot = J.Str(summary["pic"]) is { Length: > 0 } p ? p : J.Str(_store.Settings["picName"]);
@@ -175,6 +176,11 @@ internal sealed class ReportOutbox : IDisposable
             ["fuelDiffKg"] = J.Num(summary["arrFuelDiffKg"]) is { } fd ? Math.Round(fd) : null,
             ["goArounds"] = J.Num(summary["goArounds"]) ?? 0,
             ["diverted"] = J.Bool(summary["diverted"], false),
+            ["paxStars"] = J.Num(summary["paxStars"]),
+            ["profit"] = J.Num(summary["profit"]) is { } pr ? Math.Round(pr) : null,
+            ["currency"] = J.Str(summary["currency"]),
+            ["arrDelayMin"] = J.Num(summary["arrDelayMin"]) is { } ad ? Math.Round(ad) : null,
+            ["approachScore"] = J.Num(summary["approachScore"]),
         };
         File.WriteAllText(Path.Combine(_dir, "stats" + id + ".json"), new JsonObject
         {

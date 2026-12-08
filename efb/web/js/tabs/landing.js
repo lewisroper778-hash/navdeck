@@ -3,6 +3,8 @@ import { chatBubble } from '../landing-chat.js';
 import { S, h, api, fmtT, fmtAlt, num, setF } from '../core.js';
 import { drawTouchdown, lateralText, rateRating, rateClass, modal, confirmBox, toast } from '../widgets.js';
 import { GO_AROUND_REASONS } from '../data.js';
+import { approachCard } from '../approach.js';
+import { paxCard, econCard } from '../scorecards.js';
 
 async function editReason(i) {
   const g = S.flight.goArounds[i];
@@ -73,6 +75,8 @@ export default {
             h('div', null, h('span', null, 'Time'), h('b', { class: 'mono' }, fmtT(f.times.on) + (f.times.on ? 'z' : ''))))),
         h('div', { class: 'card c12' }, h('h3', null, 'Touchdown plotter', h('span', { class: 'spacer' }),
           (l || f.times.on) && !f.closed && !f.times.in && h('button', { class: 'btn small danger', onclick: undoLanding }, 'Undo landing')), canvas),
+        approachCard(f),
+        paxCard(f), econCard(f),
         h('div', { class: 'card c12' }, h('h3', null, 'Go-arounds and touch-and-goes', h('span', { class: 'spacer' }),
           !f.closed && f.times.off && h('button', { class: 'btn small', onclick: logGoAround }, 'Log a go-around')),
           f.goArounds.length ? h('table', { class: 'tbl' },

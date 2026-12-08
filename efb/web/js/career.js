@@ -43,6 +43,10 @@ export const BADGES = [
   { id: 'props', name: 'Prop power', icon: '✣', how: 'Fly a turboprop.', test: l => l.find(f => PROPS.test(String(f.type).toUpperCase())) },
   { id: 'types', name: 'Type rated', icon: '5', how: 'Fly 5 different aircraft types.', test: l => { const seen = new Set(); for (const f of l) { if (f.type) seen.add(f.type); if (seen.size >= 5) return f; } return null; } },
   { id: 'globe', name: 'Globetrotter', icon: '◍', how: 'Visit 25 different airports.', test: l => { const seen = new Set(); for (const f of l) { [f.dep, f.arr].filter(Boolean).forEach(a => seen.add(a)); if (seen.size >= 25) return f; } return null; } },
+  { id: 'fivestar', name: 'Five-star service', icon: '✦', how: '10 flights rated 5 stars by passengers.', test: l => l.filter(f => f.paxStars === 5)[9] },
+  { id: 'clockwork', name: 'Like clockwork', icon: '◷', how: '10 arrivals in a row within 15 minutes of schedule.', test: l => { let run = 0; for (const f of l) { if (f.arrDelayMin == null) continue; run = f.arrDelayMin <= 15 ? run + 1 : 0; if (run >= 10) return f; } return null; } },
+  { id: 'stable', name: 'Stabilised', icon: '⌖', how: '10 stable approaches in a row.', test: l => { let run = 0; for (const f of l) { if (f.stable == null) continue; run = f.stable ? run + 1 : 0; if (run >= 10) return f; } return null; } },
+  { id: 'profit', name: 'In the black', icon: '€', how: 'Earn the company 100,000 in profit.', test: l => { let p = 0; for (const f of l) { p += f.profit || 0; if (p >= 100000) return f; } return null; } },
   { id: 'thousand', name: '1,000 hours', icon: 'M', how: 'Log 1,000 block hours.', test: l => { let ms = 0; for (const f of l) { ms += f.blockMs || 0; if (hours(ms) >= 1000) return f; } return null; } },
 ];
 
@@ -76,6 +80,27 @@ export function career(history = []) {
     rank: rankFor(h),
     badges: BADGES.map(b => { const f = b.test(list); return { ...b, earned: !!f, on: f?.date || null, flight: f || null }; }),
     recentRates: rated.slice(-20).map(f => ({ rate: f.rate, label: `${f.flightNo || ''} ${f.arr || ''}`.trim() })),
+    // V2.0: airline economics, passengers, punctuality and approaches (flights closed in V2.0 or later)
+    economics: (() => {
+      const e = list.filter(f => f.profit != null);
+      const profit = e.reduce((a, f) => a + f.profit, 0);
+      return { flights: e.length, balance: profit, revenue: e.reduce((a, f) => a + (f.revenue || 0), 0), perFlight: e.length ? profit / e.length : null,
+        currency: e.find(f => f.currency)?.currency || 'EUR', profitable: e.filter(f => f.profit >= 0).length,
+        best: e.slice().sort((a, b) => b.profit - a.profit)[0] || null, worst: e.slice().sort((a, b) => a.profit - b.profit)[0] || null,
+        recent: e.slice(-20).map(f => ({ profit: f.profit, label: `${f.flightNo || ''} ${f.dep || ''}-${f.arr || ''}`.trim() })) };
+    })(),
+    pax: (() => { const p = list.filter(f => f.paxStars != null); return { flights: p.length, avg: p.length ? p.reduce((a, f) => a + f.paxStars, 0) / p.length : null, five: p.filter(f => f.paxStars === 5).length }; })(),
+    otp: (() => {
+      const arr = list.filter(f => f.arrDelayMin != null), dep = list.filter(f => f.depDelayMin != null);
+      const codes = new Map();
+      for (const f of list) for (const c of f.delayCodes || []) codes.set(c, (codes.get(c) || 0) + 1);
+      const late = arr.filter(f => f.arrDelayMin > 15);
+      return { arrFlights: arr.length, arrPct: arr.length ? arr.filter(f => f.arrDelayMin <= 15).length / arr.length * 100 : null,
+        depFlights: dep.length, depPct: dep.length ? dep.filter(f => f.depDelayMin <= 15).length / dep.length * 100 : null,
+        avgLate: late.length ? late.reduce((a, f) => a + f.arrDelayMin, 0) / late.length : null, codes: [...codes.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5) };
+    })(),
+    approach: (() => { const a = list.filter(f => f.approachScore != null); return { flights: a.length, avg: a.length ? a.reduce((x, f) => x + f.approachScore, 0) / a.length : null, stablePct: a.length ? a.filter(f => f.stable !== false).length / a.length * 100 : null }; })(),
+    imported: list.filter(f => f.imported).length,
     byMonth: (() => { const m = new Map(); for (const f of list) { const k = String(f.date).slice(0, 7); m.set(k, (m.get(k) || 0) + hours(f.blockMs)); } return [...m.entries()].slice(-12); })(),
   };
 }

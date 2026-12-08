@@ -1,6 +1,8 @@
 // Flight: everything for the sector on one page, in the order it is flown.
 // Boarding pass and "Now", the checklist, loads, takeoff and times, arrival (landing), crew and aircraft, logbook.
 import { S, h, fmtT, fmtW, fmtDur, fmtDate, diffMs, push, del, api, nowIso, flightTitle, now, fmtAlt } from '../core.js';
+import { exportLogbook, importLogbook } from '../logbook-io.js';
+import { starsText, delayText, money } from '../scores.js';
 import { newFromSimbrief, newBlank, signAndClose, exportPdf } from '../actions.js';
 import { modal, confirmBox, toast, rateRating, rateClass } from '../widgets.js';
 import { CREW_ROLES } from '../data.js';
@@ -207,16 +209,21 @@ function historyCard() {
     await api('/api/history/' + encodeURIComponent(item.id), { method: 'DELETE' });
   };
   return h('div', { class: 'card c12' },
-    h('h3', null, 'Logbook'),
-    S.history.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'tbl' },
-      h('thead', null, h('tr', null, ['Date', 'Flight', 'From', 'To', 'Aircraft', 'Block', 'Landing', 'Fuel burned', ''].map(x => h('th', null, x)))),
+    h('h3', null, 'Logbook', h('span', { class: 'spacer' }),
+      h('button', { class: 'btn small', onclick: importLogbook }, 'Import flights'),
+      h('button', { class: 'btn small', onclick: exportLogbook, disabled: !S.history.length }, 'Export CSV')),
+    S.history.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'tbl logbook-tbl' },
+      h('thead', null, h('tr', null, ['Date', 'Flight', 'From', 'To', 'Aircraft', 'Block', 'Landing', 'Passengers', 'Arrival', 'Profit', ''].map(x => h('th', null, x)))),
       h('tbody', null, S.history.map(item => h('tr', null,
         h('td', null, fmtDate(item.date)), h('td', null, item.flightNo || '-'), h('td', null, item.dep), h('td', null, item.arr), h('td', null, item.type || ''),
         h('td', { class: 'mono' }, fmtDur(item.blockMs)), h('td', { class: 'mono ' + rateClass(item.rate) }, item.rate != null ? item.rate + ' fpm' : '-'),
-        h('td', { class: 'mono' }, fmtW(item.burnKg)),
+        h('td', { class: 'mono stars-sm' }, item.paxStars != null ? starsText(item.paxStars) : '-'),
+        h('td', { class: 'mono ' + (item.arrDelayMin == null ? '' : item.arrDelayMin <= 15 ? 'good' : 'warn') }, item.arrDelayMin != null ? (Math.abs(item.arrDelayMin) <= 1 ? 'On time' : (item.arrDelayMin > 0 ? '+' : '−') + Math.abs(item.arrDelayMin) + ' min') : '-'),
+        h('td', { class: 'mono ' + (item.profit > 0 ? 'good' : item.profit < 0 ? 'bad' : '') }, item.profit != null ? money(item.profit, item.currency || 'EUR') : '-'),
         h('td', null, h('div', { class: 'row', style: { justifyContent: 'flex-end', flexWrap: 'nowrap' } },
-          h('button', { class: 'btn small', onclick: () => open(item) }, 'Report'),
-          h('button', { class: 'btn small', onclick: () => exportPdf(item.id) }, 'PDF'),
+          item.imported ? h('span', { class: 'tag', title: 'Imported from ' + (item.source || 'CSV') }, 'Imported') : [
+            h('button', { class: 'btn small', onclick: () => open(item) }, 'Report'),
+            h('button', { class: 'btn small', onclick: () => exportPdf(item.id) }, 'PDF')],
           h('button', { class: 'btn small danger', 'aria-label': 'Delete', onclick: () => remove(item) }, '✕'))))))))
       : h('div', { class: 'empty' }, 'Closed flights appear here.'));
 }
@@ -325,7 +332,7 @@ export default {
       section('weather', 'Weather', 'Departure, arrival and alternate, with the wind on your runway', h('div', { class: 'grid' }, weatherCard())),
       section('loads', 'Loads', 'Load sheet and LID, signed automatically at pushback', ...embed(loads)),
       section('times', 'Takeoff and times', 'Block times, slots and movement messages', ...embed(times)),
-      section('arrival', 'Arrival', 'Landing rate, touchdown and go-arounds', ...embed(landing)),
+      section('arrival', 'Arrival', 'Landing rate, approach analysis, passengers and economics', ...embed(landing)),
       section('crew', 'Crew & aircraft', 'Crew, safety reports and aircraft faults', h('div', { class: 'grid' }, crewCard(), safetyCard(), faultsCard())),
       section('logbook', 'Logbook', 'Your closed flights', h('div', { class: 'grid' }, historyCard())));
     times.tick?.();

@@ -1,5 +1,5 @@
 // Settings: sorted by topic, searchable. Units, themes, airline profiles, tabs, SimBrief, GSX and devices.
-import { S, h, setS, uid } from '../core.js';
+import { S, h, setS, uid, api } from '../core.js';
 import { modal, confirmBox, toast } from '../widgets.js';
 import { activeTabs } from '../app.js';
 import { allAirlines, airlineByIcao, airlineOf } from '../airlines.js';
@@ -117,6 +117,56 @@ function devicesControl() {
       : h('span', { class: 'muted' }, 'Shown when the Windows app is running.'));
 }
 
+// Twitch: the OBS overlay address, and the chat bot that posts flight updates in the streamer's chat.
+function overlayControl() {
+  const port = (() => { try { return new URL((S.info.urls || [])[0]).port || '8080'; } catch { return '8080'; } })();
+  const url = `http://localhost:${port}/overlay.html`;
+  return h('div', { class: 'stack', style: { minWidth: '280px', gap: '6px' } },
+    h('div', { class: 'row' }, h('b', { class: 'mono', style: { flex: '1' } }, url),
+      h('button', { class: 'btn small', onclick: () => navigator.clipboard?.writeText(url).then(() => toast('Overlay address copied. In OBS add a Browser source with this address, 1920 × 1080.', 'good')) }, 'Copy')),
+    h('div', { class: 'row' }, h('a', { class: 'btn small', href: 'overlay.html?demo=1', target: '_blank', rel: 'noopener' }, 'Preview'),
+      h('small', { class: 'muted' }, 'Add ?pos=br for the bottom right, &scale=1.3 to make it bigger, &theme=light, &compact=1.')));
+}
+
+let twitchInfo = null;
+function twitchControl() {
+  const box = h('div', { class: 'stack', style: { minWidth: '280px', gap: '8px' } }, h('span', { class: 'muted' }, 'Checking…'));
+  const draw = t => {
+    twitchInfo = t;
+    if (!t || t.available === false && !t.connected) {
+      box.replaceChildren(h('span', { class: 'muted' }, t ? 'Enter the Twitch client ID below to turn on the chat bot.' : 'Available in the Windows app.'));
+      return;
+    }
+    const st = t.status === 'online' ? ['good', 'In chat'] : t.connected ? ['warn', t.status === 'paused' ? 'Paused' : 'Connecting'] : ['', 'Not connected'];
+    box.replaceChildren(
+      h('div', { class: 'row' }, h('span', { class: 'tag ' + st[0] }, st[1]), t.connected && h('b', null, `${t.login} → #${t.channel}`)),
+      h('div', { class: 'row' },
+        !t.connected && h('button', { class: 'btn small primary', onclick: connect }, 'Connect Twitch'),
+        t.connected && h('button', { class: 'btn small', onclick: async () => { try { await api('/api/twitch/test', { method: 'POST', body: {} }); toast('Test message sent to your chat.', 'good'); } catch (e) { toast(e.message, 'bad'); } } }, 'Send test message'),
+        t.connected && h('button', { class: 'btn small danger', onclick: async () => { await api('/api/twitch/disconnect', { method: 'POST', body: {} }); load(); } }, 'Disconnect')));
+  };
+  const load = () => api('/api/twitch').then(draw).catch(() => draw(null));
+  const connect = async () => {
+    let res;
+    try { res = await api('/api/twitch/connect', { method: 'POST', body: {} }); } catch (e) { toast(e.message, 'bad', 'Twitch'); return; }
+    modal({
+      title: 'Connect Twitch',
+      body: h('div', { class: 'stack' },
+        h('p', null, 'On any phone, tablet or computer, open the Twitch activation page, sign in with the account that should post in chat (your own or a bot account), and enter this code:'),
+        h('div', { class: 'big mono', style: { textAlign: 'center', letterSpacing: '.2em' } }, res.code),
+        h('a', { class: 'btn primary', href: res.url, target: '_blank', rel: 'noopener' }, 'Open ' + res.url.replace(/^https?:\/\//, '')),
+        h('p', { class: 'muted' }, 'NAVDECK can only read and send chat messages. The sign-in stays on your PC. This window can be closed; the connection finishes by itself.')),
+      buttons: [{ label: 'Close', value: null }],
+    });
+    const until = Date.now() + 10 * 60000;
+    const poll = async () => { const t = await api('/api/twitch').catch(() => null); if (t?.connected) { draw(t); return; } if (Date.now() < until) setTimeout(poll, 4000); };
+    setTimeout(poll, 5000);
+  };
+  if (twitchInfo) draw(twitchInfo);
+  load();
+  return box;
+}
+
 function topics() {
   const st = S.settings, u = st.units;
   return [
@@ -128,6 +178,16 @@ function topics() {
       row('Your name (PIC)', 'Shown as PIC (captain) on every sector, and used for signatures, journey logs and safety reports.', text(['picName'], st.picName, 'Your name')),
       row('Company name', 'Shown on the journey log.', text(['company'], st.company, 'Airline or virtual airline')),
       row('Company e-mail', 'Used by "Send to company".', text(['companyEmail'], st.companyEmail, 'ops@example.com', 'email')),
+    ] },
+    { id: 'twitch', label: 'Twitch', rows: [
+      row('Stream overlay', 'Shows your flight on stream: flight number, route with progress, altitude, speed, time to go, and a pop-up with the landing rate. In OBS or Streamlabs add a Browser source on this PC with this address (1920 × 1080); the background is transparent.', overlayControl()),
+      row('Chat bot', 'Posts in your Twitch chat when you push back, take off, land (with the landing rate) and arrive on blocks.', twitchControl()),
+      row('Post in chat', 'Turn chat posts off without disconnecting.', toggle(['twitchChat'], st.twitchChat !== false, 'Post flight updates in Twitch chat')),
+      row('Channel', 'The chat to post in. Leave empty for the channel of the signed-in account (use this when the bot is a separate account).', text(['twitchChannel'], st.twitchChannel || '', 'your channel name')),
+      ...[['pushback', 'Pushback'], ['takeoff', 'Take-off'], ['landing', 'Landing with landing rate'], ['gatein', 'On blocks']].map(([k, label]) =>
+        row(label, '', toggle(['twitchEvent_' + k], st['twitchEvent_' + k] !== false, 'Post ' + label))),
+      row('Twitch client ID', 'Only needed when this version has no Twitch app built in: create an app at dev.twitch.tv/console (category Application Integration, client type Public, redirect http://localhost) and paste its client ID. A client ID is not a password.',
+        text(['twitchClientId'], st.twitchClientId || '', 'Client ID')),
     ] },
     { id: 'acars', label: 'ACARS', rows: [
       row('Hoppie logon code', 'Your own code for the Hoppie ACARS network (free, from hoppie.nl). Used for ATIS, departure clearance and CPDLC with VATSIM and IVAO controllers on the Ops page. Keep it to yourself.',

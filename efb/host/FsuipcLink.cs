@@ -17,7 +17,8 @@ internal readonly record struct Sample(
     double VerticalSpeedFpm = double.NaN,
     bool Engine1On = true,
     double GroundElevFt = double.NaN,
-    bool? GearDown = null)
+    bool? GearDown = null,
+    double IasKt = double.NaN)
 {
     // Height above the ground: the radio altimeter, or altitude minus ground elevation when the
     // aircraft's radio altimeter reads nothing (some MSFS aircraft, or above its range).
@@ -52,6 +53,7 @@ internal sealed class FsuipcLink : IDisposable
     private readonly Offset<int> _radioAlt = new(Group, 0x31E4);         // metres * 65536
     private readonly Offset<int> _verticalSpeed = new(Group, 0x02C8);    // m/s * 256
     private readonly Offset<int> _groundElev = new(Group, 0x0020);       // metres * 256
+    private readonly Offset<int> _ias = new(Group, 0x02BC);              // indicated airspeed, knots * 128
     private readonly Offset<int> _gearHandle = new(Group, 0x0BE8);       // 0 up, 16383 down
     private readonly Offset<short> _engine1 = new(Group, 0x0894);        // combustion flag
     private readonly Offset<byte> _second = new(Group, 0x023A);          // simulator clock
@@ -161,7 +163,8 @@ internal sealed class FsuipcLink : IDisposable
                 VerticalSpeedFpm: _verticalSpeed.Value / 256.0 * MpsToFpm,
                 Engine1On: _engine1.Value != 0,
                 GroundElevFt: _groundElev.Value / 256.0 * 3.28084,
-                GearDown: _gearHandle.Value > 8000);
+                GearDown: _gearHandle.Value > 8000,
+                IasKt: _ias.Value / 128.0);
         }
         catch (Exception)
         {

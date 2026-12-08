@@ -28,6 +28,7 @@ internal sealed class EfbServer : IAsyncDisposable
     public Func<string, Task<byte[]>>? PdfRenderer { get; set; }
     public ReportOutbox? Outbox { get; set; }
     public HoppieClient? Hoppie { get; set; }
+    public TwitchClient? Twitch { get; set; }
     public FlightEngine? Engine { get; set; }
 
     public EfbServer(Store store, FlightEngine engine)
@@ -324,6 +325,20 @@ internal sealed class EfbServer : IAsyncDisposable
             else await Text(ctx, json);
         });
 
+        // Logbook import: {"source": "LittleNavmap", "flights": [{date, flightNo, dep, arr, type, reg, pic, blockMin, airMin, distanceNm, rate, times: {out, off, on, in}}]}
+        app.MapPost("/api/logbook/import", async ctx =>
+        {
+            var body = await Body(ctx);
+            if (body?["flights"] is not JsonArray rows || rows.Count == 0)
+            {
+                await Json(ctx, new JsonObject { ["error"] = "No flights to import." }, 400);
+                return;
+            }
+            var (added, skipped) = _store.ImportFlights(rows, J.Str(body["source"]));
+            TrackLog.Write($"Logbook import: {added} flights added, {skipped} skipped");
+            await Json(ctx, new JsonObject { ["ok"] = true, ["added"] = added, ["skipped"] = skipped });
+        });
+
         app.MapDelete("/api/history/{id}", async ctx =>
         {
             _store.DeleteArchived((string?)ctx.Request.RouteValues["id"] ?? "");
@@ -375,6 +390,20 @@ internal sealed class EfbServer : IAsyncDisposable
 
         // Weather briefing: METAR and TAF from the Aviation Weather Center (aviationweather.gov) plus the runways of
         // each airport for the crosswind. Cached for 10 minutes. ?ids=EGLL,EHAM,EBBR
+        // Twitch: chat bot sign-in and status (the token itself never leaves this PC)
+        app.MapGet("/api/twitch", async ctx => await Json(ctx, Twitch?.Info() ?? new JsonObject { ["available"] = false }));
+        app.MapPost("/api/twitch/connect", async ctx =>
+        {
+            var res = Twitch is null ? new JsonObject { ["error"] = "Twitch is not available." } : await Twitch.StartLoginAsync(ctx.RequestAborted);
+            await Json(ctx, res, res["error"] is null ? 200 : 400);
+        });
+        app.MapPost("/api/twitch/disconnect", async ctx => { Twitch?.Disconnect(); await Json(ctx, new JsonObject { ["ok"] = true }); });
+        app.MapPost("/api/twitch/test", async ctx =>
+        {
+            var error = Twitch is null ? "Twitch is not available." : await Twitch.SendTestAsync();
+            await Json(ctx, error is null ? new JsonObject { ["ok"] = true } : new JsonObject { ["error"] = error }, error is null ? 200 : 400);
+        });
+
         // ACARS (Hoppie): send a message, and the connection status
         app.MapPost("/api/acars/send", async ctx =>
         {

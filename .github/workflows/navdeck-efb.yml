@@ -76,6 +76,7 @@ jobs:
           EFB_DISCORD_FAULTS_WEBHOOK: ${{ secrets.EFB_DISCORD_FAULTS_WEBHOOK }}
           EFB_GDRIVE_URL: ${{ secrets.EFB_GDRIVE_URL }}
           EFB_DISCORD_LIVE_WEBHOOK: ${{ secrets.EFB_DISCORD_LIVE_WEBHOOK }}
+          EFB_TWITCH_CLIENT_ID: ${{ secrets.EFB_TWITCH_CLIENT_ID }}
         run: |
           $drive = "$env:EFB_GDRIVE_URL".Trim()
           if (-not $drive) { Write-Host 'EFB_GDRIVE_URL is not set: journey logs are not uploaded to Google Drive.' }
@@ -104,6 +105,7 @@ jobs:
           EFB_DISCORD_FAULTS_WEBHOOK: ${{ secrets.EFB_DISCORD_FAULTS_WEBHOOK }}
           EFB_GDRIVE_URL: ${{ secrets.EFB_GDRIVE_URL }}
           EFB_DISCORD_LIVE_WEBHOOK: ${{ secrets.EFB_DISCORD_LIVE_WEBHOOK }}
+          EFB_TWITCH_CLIENT_ID: ${{ secrets.EFB_TWITCH_CLIENT_ID }}
         run: >
           dotnet publish efb/host/NavdeckEFB.csproj
           --configuration Release

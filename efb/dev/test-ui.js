@@ -244,6 +244,18 @@ async function sign(page) {
     check(await page.locator('text=164 fpm').count() >= 1, 'landing rate shown');
     check(await page.locator('td:has-text("Touch-and-go")').count() === 1, 'touch-and-go listed with the go-arounds');
     await shot('06-landing');
+    // V2.0: approach analysis (recorded by the Windows app), passenger score and economics in the Arrival section
+    const prof = []; for (let i = 0; i <= 40; i++) { const d = 6 - i * 0.15; prof.push([+d.toFixed(2), Math.round(d * 318 + (d > 2 && d < 3.5 ? 120 : 0)), 138 + (i % 3), -720, Math.round(d * 318)]); }
+    await post('/api/patch', { doc: 'flight', ops: [{ op: 'set', path: ['approach'], value: { vapp: 138, stable: false, score: 71, maxSinkFpm: 900, avgDevFt: 40, speedRangeKt: 4, profile: prof,
+      gates: [{ ft: 1000, ias: 139, vs: -720, distNm: 3.1, devFt: 120, stable: false, reasons: ['high, 120 ft above the glidepath'] }, { ft: 500, ias: 138, vs: -700, distNm: 1.6, devFt: 5, stable: true, reasons: [] }] } }] });
+    await page.waitForTimeout(400);
+    const arrText = await page.locator('#view').innerText();
+    check(/Approach analysis/i.test(arrText) && /Unstable approach/i.test(arrText) && /high, 120 ft above the glidepath/i.test(arrText) && await page.locator('.appr-chart svg path').count() >= 3,
+      'Arrival shows the approach analysis with the 1,000 ft and 500 ft gates and the glidepath picture');
+    check(/Passenger satisfaction/i.test(arrText) && /★/.test(arrText) && /Flight economics/i.test(arrText) && /Tickets/i.test(arrText) && /Fuel/i.test(arrText),
+      'Arrival shows passenger satisfaction and the flight economics');
+    await page.evaluate(() => document.querySelector('.appr-chart')?.scrollIntoView());
+    await shot('06b-approach');
     // a go-around the EFB missed can be logged by hand
     await page.click('button:has-text("Log a go-around")');
     await page.locator('.modal select').selectOption('Unstable approach');
@@ -386,6 +398,28 @@ async function sign(page) {
     await page.click('.modal-foot button:has-text("Done")');
     await page.waitForTimeout(300);
     check(await page.locator('.tbl tbody tr:has-text("EHAM")').count() >= 1, 'closed flight appears in the logbook');
+    const closedSummary = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.history[0]));
+    check(closedSummary.paxStars >= 1 && closedSummary.paxStars <= 5 && typeof closedSummary.profit === 'number' && closedSummary.revenue > 0 && closedSummary.approachScore === 71 && closedSummary.stable === false,
+      'passenger stars, profit and approach score are saved with the closed flight: ' + JSON.stringify({ s: closedSummary.paxStars, p: closedSummary.profit, a: closedSummary.approachScore }));
+    // logbook export (CSV for Excel) and import from another logbook app
+    const csv = await page.evaluate(() => import('/js/logbook-io.js').then(m => m.logbookCsv()));
+    const csvLines = csv.trim().split(/\r?\n/);
+    check(csv.charCodeAt(0) === 0xFEFF && /^\uFEFF?Date,Off blocks \(UTC\),Flight,From,To/.test(csvLines[0]) && csvLines.length === 1 + (await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.history.length))) && /EHAM/.test(csv),
+      'logbook exports as a CSV that opens in Excel');
+    const io = await page.evaluate(() => import('/js/logbook-io.js').then(m => {
+      const text = 'Date;Flight Number;Departure ICAO;Arrival ICAO;Aircraft;Block Time;Flight Time;Landing Rate;Distance (nm)\n01/05/2025;EZY123;egkk;LFPG;A320;1:15;0:55;-182;245\n02/05/2025 10:00;EZY124;LFPG;EGKK;A320;1.25;;150;245\nbad;;;;;;;;\n';
+      const rows = m.parseCsv(text);
+      const map = m.guessColumns(rows[0]);
+      return { map, flights: m.buildFlights(rows.slice(1), map), mins: [m.toMinutes('1:15'), m.toMinutes('85'), m.toMinutes('1.5'), m.toMinutes('2h05')] };
+    }));
+    check(io.flights.length === 2 && io.flights[0].dep === 'EGKK' && io.flights[0].blockMin === 75 && io.flights[0].airMin === 55 && io.flights[0].rate === 182 && io.flights[0].date.startsWith('2025-05-01') && io.flights[1].date === '2025-05-02T10:00:00.000Z' && io.flights[1].blockMin === 75,
+      'import recognises another logbook\'s columns, dates and times: ' + JSON.stringify(io.flights[0]));
+    check(JSON.stringify(io.mins) === '[75,85,90,125]', 'import reads block times as h:mm, minutes or decimal hours');
+    const imp1 = await (await post('/api/logbook/import', { source: 'Test logbook', flights: io.flights })).json();
+    const imp2 = await (await post('/api/logbook/import', { source: 'Test logbook', flights: io.flights })).json();
+    check(imp1.added === 2 && imp2.added === 0 && imp2.skipped === 2, 'imported flights are added once');
+    await page.waitForTimeout(400);
+    check(await page.locator('.tbl tbody tr:has-text("LFPG") .tag:has-text("Imported")').count() === 2, 'imported flights are marked in the logbook');
     await shot('11-flight-closed');
 
     await tab('report');
@@ -533,12 +567,40 @@ async function sign(page) {
     await page.waitForFunction(() => /WILCO/.test(document.querySelector('#acars-card .acars-list')?.innerText || '') && !document.querySelector('#acars-card .acars-answers'));
     check(true, 'ACARS: a CPDLC instruction is answered with WILCO');
     await page.locator('#sec-acars').screenshot({ path: path.join(OUT, '08c-acars.png') });
+    // Twitch: stream overlay and chat bot
+    const ov = await ctx.newPage();
+    ov.on('pageerror', e => errors.push('overlay pageerror: ' + e.message));
+    await ov.goto(BASE + '/overlay.html?pos=br');
+    await ov.waitForTimeout(800);
+    const ovText = await ov.locator('#card').innerText();
+    check(/EGLL/.test(ovText) && /EHAM/.test(ovText) && await ov.evaluate(() => getComputedStyle(document.body).backgroundColor) === 'rgba(0, 0, 0, 0)', 'stream overlay shows the flight on a transparent background');
+    await ov.goto(BASE + '/overlay.html?demo=1');
+    await ov.waitForSelector('#toast.show');
+    check(/142 fpm/.test(await ov.locator('#toast').innerText()), 'stream overlay pops up the landing rate');
+    await ov.screenshot({ path: path.join(OUT, '24-overlay.png') });
+    await ov.close();
+    await page.evaluate(() => { location.hash = 'settings'; });
+    await page.waitForSelector('.settings nav');
+    await page.click('.settings nav button:has-text("Twitch")');
+    await page.waitForSelector('button:has-text("Connect Twitch")');
+    check(/overlay\.html/.test(await page.locator('#view').innerText()), 'Settings shows the overlay address for OBS');
+    await page.click('button:has-text("Connect Twitch")');
+    await page.waitForSelector('.modal :text("WDJB-MJHT")');
+    await page.click('.modal-foot button:has-text("Close")');
+    await page.waitForSelector('text=navdeck_bot → #navdeck_bot', { timeout: 12000 });
+    check(true, 'Twitch chat bot connects with the device code');
+    await shot('25-twitch-settings');
     await tab('pilot');
     await page.waitForSelector('.crew-id');
     const pilotText = await page.locator('#view').innerText();
     check(/Cadet|Second Officer|First Officer|Captain/i.test(pilotText) && /Badges/i.test(pilotText) && /First flight/i.test(pilotText) && /Earned/i.test(pilotText) && /Block hours/i.test(pilotText),
       'Pilot page shows rank, career totals and earned badges from the logbook: ' + pilotText.replace(/\s+/g, ' ').slice(0, 200));
+    check(/Airline economics/i.test(pilotText) && /Company balance/i.test(pilotText) && /Punctuality/i.test(pilotText) && /Stable approaches/i.test(pilotText) && /Passengers/i.test(pilotText),
+      'Pilot page shows the company balance, punctuality, passengers and stable approaches');
     await page.waitForSelector('#board-card table.board');
+    check(/Profit/i.test(await page.locator('#board-card thead').innerText()) && /On time/i.test(await page.locator('#board-card thead').innerText()), 'leaderboard has profit, passengers and on-time columns');
+    await page.click('#board-card .seg.small button:has-text("Profit")');
+    check(/Sam Carter/.test(await page.locator('#board-card tbody tr').first().innerText()), 'leaderboard can be ranked by profit');
     check(/Smoothest landing this week/i.test(await page.locator('#board-card').innerText()) && await page.locator('#board-card tbody tr').count() === 4, 'the community leaderboard shows the week and the smoothest landing');
     await tab('report');
     const pages = await report.$$eval('.sheet', els => els.map(e => ({ title: e.dataset.title, w: e.offsetWidth, h: e.offsetHeight, over: e.querySelector('.body').scrollHeight > e.querySelector('.body').clientHeight + 2, tables: e.querySelectorAll('table').length })));
@@ -548,6 +610,8 @@ async function sign(page) {
     check(pages.filter(p => p.title === 'Navigation log').every(p => p.tables === 1), 'the waypoints are on their own page');
     check(titles.includes('Route flown') && await report.locator('.routemap svg path.flown').count() === 1 && await report.locator('.routemap svg path.plan').count() === 1 && await report.locator('.profile svg path.pline').count() === 1,
       'journey log has a map of the planned and flown route with a height profile');
+    check(titles.includes('Approach and service') && await report.locator('.apchart svg path').count() >= 3 && /Passenger satisfaction/i.test(text) && /Flight economics/i.test(text) && /Punctuality/i.test(text),
+      'journey log has the approach analysis, passenger satisfaction, punctuality and economics page');
     check(pages.every(p => !p.over), 'no page is overfilled: ' + pages.filter(p => p.over).map(p => p.title).join(', '));
     check(/Page 1 of \d/.test(text), 'pages are numbered');
     check(/HYD G RSVR LO LVL/.test(text) && /Master caution/.test(text), 'journey log lists the aircraft faults');
