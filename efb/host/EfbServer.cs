@@ -201,6 +201,12 @@ internal sealed class EfbServer : IAsyncDisposable
                 lock (_store.Gate) closed = (JsonObject)_store.Flight.DeepClone();
                 sending = Outbox.Enqueue(closed);
             }
+            if (error is null && Outbox is not null && J.Bool(_store.Settings["leaderboard"], true))
+            {
+                JsonObject? summary;
+                lock (_store.Gate) summary = _store.History.OfType<JsonObject>().FirstOrDefault()?.DeepClone() as JsonObject;
+                if (summary is not null) Outbox.EnqueueStats(summary);
+            }
             if (error is null && Outbox is not null && J.Bool(_store.Settings["driveUpload"], true))
             {
                 JsonObject closed;
@@ -368,6 +374,16 @@ internal sealed class EfbServer : IAsyncDisposable
 
         // Weather briefing: METAR and TAF from the Aviation Weather Center (aviationweather.gov) plus the runways of
         // each airport for the crosswind. Cached for 10 minutes. ?ids=EGLL,EHAM,EBBR
+        // Community leaderboard (from the NAVDECK Google script)
+        app.MapGet("/api/leaderboard", async ctx =>
+        {
+            string? text = null;
+            try { if (Outbox is not null) text = await Outbox.LeaderboardAsync(ctx.RequestAborted); }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ctx.RequestAborted.IsCancellationRequested) { }
+            if (text is null) await Json(ctx, new JsonObject { ["error"] = Outbox?.DriveAvailable == true ? "The leaderboard is not available right now." : "The leaderboard is not set up in this version." }, 503);
+            else await Text(ctx, text);
+        });
+
         app.MapGet("/api/weather", async ctx =>
         {
             var ids = ctx.Request.Query["ids"].ToString().ToUpperInvariant().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

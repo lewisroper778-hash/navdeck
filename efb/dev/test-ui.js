@@ -518,6 +518,8 @@ async function sign(page) {
     const pilotText = await page.locator('#view').innerText();
     check(/Cadet|Second Officer|First Officer|Captain/i.test(pilotText) && /Badges/i.test(pilotText) && /First flight/i.test(pilotText) && /Earned/i.test(pilotText) && /Block hours/i.test(pilotText),
       'Pilot page shows rank, career totals and earned badges from the logbook: ' + pilotText.replace(/\s+/g, ' ').slice(0, 200));
+    await page.waitForSelector('#board-card table.board');
+    check(/Smoothest landing this week/i.test(await page.locator('#board-card').innerText()) && await page.locator('#board-card tbody tr').count() === 4, 'the community leaderboard shows the week and the smoothest landing');
     await tab('report');
     const pages = await report.$$eval('.sheet', els => els.map(e => ({ title: e.dataset.title, w: e.offsetWidth, h: e.offsetHeight, over: e.querySelector('.body').scrollHeight > e.querySelector('.body').clientHeight + 2, tables: e.querySelectorAll('table').length })));
     const titles = pages.map(p => p.title);

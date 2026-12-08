@@ -150,6 +150,77 @@ internal sealed class ReportOutbox : IDisposable
         return true;
     }
 
+    // Leaderboard: a short summary of each closed flight goes to the NAVDECK Google script, which keeps the
+    // community leaderboard in a Google Sheet. The script ignores a flight it already has.
+    public bool EnqueueStats(JsonObject summary)
+    {
+        if (!DriveAvailable) return false;
+        var id = new string(J.Str(summary["id"]).Where(char.IsLetterOrDigit).Take(40).ToArray());
+        if (id.Length == 0) return false;
+        var pilot = J.Str(summary["pic"]) is { Length: > 0 } p ? p : J.Str(_store.Settings["picName"]);
+        if (pilot.Length == 0) return false;
+        var row = new JsonObject
+        {
+            ["id"] = id,
+            ["pilot"] = pilot,
+            ["date"] = J.Str(summary["date"]),
+            ["flightNo"] = J.Str(summary["flightNo"]),
+            ["dep"] = J.Str(summary["dep"]),
+            ["arr"] = J.Str(summary["arr"]),
+            ["type"] = J.Str(summary["type"]),
+            ["blockMin"] = J.Num(summary["blockMs"]) is { } b ? Math.Round(b / 60000) : null,
+            ["airMin"] = J.Num(summary["airMs"]) is { } a ? Math.Round(a / 60000) : null,
+            ["rate"] = J.Num(summary["rate"]) is { } r ? Math.Round(r) : null,
+            ["distanceNm"] = J.Num(summary["distanceNm"]) is { } d ? Math.Round(d) : null,
+            ["fuelDiffKg"] = J.Num(summary["arrFuelDiffKg"]) is { } fd ? Math.Round(fd) : null,
+            ["goArounds"] = J.Num(summary["goArounds"]) ?? 0,
+            ["diverted"] = J.Bool(summary["diverted"], false),
+        };
+        File.WriteAllText(Path.Combine(_dir, "stats" + id + ".json"), new JsonObject
+        {
+            ["kind"] = "stats", ["row"] = row, ["tries"] = 0, ["nextTry"] = J.Iso(DateTime.UtcNow),
+        }.ToJsonString());
+        _wake.Release();
+        return true;
+    }
+
+    // Past flights the leaderboard has not had yet (first start of V2, or flights closed while it was not set up).
+    public int BackfillStats()
+    {
+        if (!DriveAvailable) return 0;
+        var sentFile = Path.Combine(_dir, "..", "leaderboard-sent.txt");
+        var sent = File.Exists(sentFile) ? new HashSet<string>(File.ReadAllLines(sentFile)) : new HashSet<string>();
+        JsonObject[] list;
+        lock (_store.Gate) list = _store.History.OfType<JsonObject>().Select(x => (JsonObject)x.DeepClone()).ToArray();
+        var n = 0;
+        foreach (var item in list.Take(500))
+        {
+            var id = J.Str(item["id"]);
+            if (id.Length == 0 || sent.Contains(id)) continue;
+            if (EnqueueStats(item)) n++;
+        }
+        return n;
+    }
+
+    private void MarkStatsSent(string id)
+    {
+        try { File.AppendAllText(Path.Combine(_dir, "..", "leaderboard-sent.txt"), id + Environment.NewLine); } catch (Exception) { /* sent again next time; the script ignores repeats */ }
+    }
+
+    // The community leaderboard from the Google script (cached for 5 minutes).
+    private (DateTime At, string Json)? _board;
+    public async Task<string?> LeaderboardAsync(CancellationToken token)
+    {
+        if (!DriveAvailable) return null;
+        if (_board is { } c && DateTime.UtcNow - c.At < TimeSpan.FromMinutes(5)) return c.Json;
+        var sep = _driveUrl!.Contains('?') ? "&" : "?";
+        using var response = await Http.GetAsync(_driveUrl + sep + "board=1", token);
+        var text = await response.Content.ReadAsStringAsync(token);
+        if (!response.IsSuccessStatusCode || !text.TrimStart().StartsWith('{')) return null;
+        _board = (DateTime.UtcNow, text);
+        return text;
+    }
+
     // Called when a safety report is closed: queue its PDF for the safety reports folder on Google Drive.
     // Saved as <safety reports folder> / <year> / SR-2026-0001 Bird strike BAW428 EGKK-EGLL.pdf
     public bool EnqueueSafetyDrive(JsonObject report)
@@ -269,14 +340,17 @@ internal sealed class ReportOutbox : IDisposable
                 var fault = J.Str(item["kind"]) == "fault";
                 var drive = J.Str(item["kind"]) == "drive";
                 var live = J.Str(item["kind"]) == "live";
+                var stats = J.Str(item["kind"]) == "stats";
                 if (live && (!liveOn || (J.Time(item["queued"]) is { } q && DateTime.UtcNow - q > TimeSpan.FromMinutes(30)))) { File.Delete(file); continue; }
-                if (!live && (drive ? !driveOn : !discordOn)) continue;    // switched off in Settings: keep it until switched on again
-                var (result, waitSeconds) = live ? await TrySendLiveAsync(item, token) : drive ? await TrySendDriveAsync(item, token) : fault ? await TrySendFaultAsync(item, token) : safety ? await TrySendSafetyAsync(item, token) : await TrySendAsync(item, token);
+                if (stats && !J.Bool(_store.Settings["leaderboard"], true)) { File.Delete(file); continue; }
+                if (!live && !stats && (drive ? !driveOn : !discordOn)) continue;    // switched off in Settings: keep it until switched on again
+                var (result, waitSeconds) = stats ? await TrySendStatsAsync(item, token) : live ? await TrySendLiveAsync(item, token) : drive ? await TrySendDriveAsync(item, token) : fault ? await TrySendFaultAsync(item, token) : safety ? await TrySendSafetyAsync(item, token) : await TrySendAsync(item, token);
                 if (result == Outcome.Sent)
                 {
                     File.Delete(file);
                     sent++;
                     if (live) { }
+                    else if (stats) MarkStatsSent(J.Str(item["row"]?["id"]));
                     else if (drive) _store.Notify(J.Str(item["folder"]) == "safety" ? "Safety report saved to Google Drive" : "Journey log saved to Google Drive",
                         $"{J.Str(item["flight"])} {J.Str(item["route"])} is in the {(J.Str(item["folder"]) == "safety" ? "safety reports" : "flight reports")} folder.", "good");
                     else if (fault) _store.MarkFault(J.Str(item["faultId"]), J.Iso(DateTime.UtcNow));
@@ -291,6 +365,7 @@ internal sealed class ReportOutbox : IDisposable
                 {
                     Directory.CreateDirectory(_failedDir);
                     File.Move(file, Path.Combine(_failedDir, Path.GetFileName(file)), overwrite: true);
+                    if (live || stats) continue;     // nothing for the pilot to do about these
                     if (fault) { _store.MarkFault(J.Str(item["faultId"]), "failed"); continue; }
                     if (drive) { _store.Notify("Journey log not saved to Google Drive", $"The NAVDECK Drive did not accept {J.Str(item["flight"])}. Export the PDF from the Journey log page instead.", "bad"); continue; }
                     if (safety) _store.MarkSafety(J.Str(item["reportId"]), "discord", "failed");
@@ -552,6 +627,26 @@ internal sealed class ReportOutbox : IDisposable
             : J.Str(x["key"]) is "mc" or "mw" ? "The pilot can add the ECAM / EICAS message from the EFB." : "";
         if (description.Length > 0) ((JsonObject)((JsonArray)payload["embeds"]!)[0]!)["description"] = description;
         return await PostAsync(_faultsWebhook!, payload, token);
+    }
+
+    private async Task<(Outcome, double?)> TrySendStatsAsync(JsonObject item, CancellationToken token)
+    {
+        var body = new JsonObject { ["app"] = "NAVDECK EFB", ["kind"] = "stats", ["row"] = item["row"]?.DeepClone() };
+        try
+        {
+            using var content = new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
+            using var response = await Http.PostAsync(_driveUrl, content, token);
+            var text = await response.Content.ReadAsStringAsync(token);
+            JsonObject? answer = null;
+            try { answer = JsonNode.Parse(text) as JsonObject; } catch (Exception) { /* not the script's answer */ }
+            if (answer is not null && J.Bool(answer["ok"], false)) return (Outcome.Sent, null);
+            // an older script without the leaderboard answers "not allowed": keep it for when the script is updated
+            return (Outcome.RetryLater, 3600);
+        }
+        catch (Exception) when (!token.IsCancellationRequested)
+        {
+            return (Outcome.RetryLater, null);
+        }
     }
 
     // Live update card: what happened, where, and the figures that go with it.

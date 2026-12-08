@@ -732,3 +732,15 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size
 .cl-foot .spacer { flex: 1; }
 .cl-stamp { font: 800 12px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--good); padding: 4px 10px; border: 2px solid var(--good); border-radius: 8px; }
 .cl-note { display: block; margin-top: 10px; font-size: 11.5px; }
+
+/* ======================================================================== leaderboard */
+.smoothest { display: flex; align-items: center; gap: 14px; padding: 12px 14px; margin-bottom: 12px; border-radius: 14px; border: 1px solid rgba(241, 215, 124, .35); background: linear-gradient(90deg, rgba(241, 215, 124, .12), transparent); }
+.smoothest small { display: block; font: 700 9.5px var(--font); letter-spacing: .14em; text-transform: uppercase; color: #e8c766; }
+.smoothest b { display: block; font: 800 18px var(--display); }
+.smoothest span:not(.badge-medal) { color: var(--muted); font-size: 12.5px; }
+.board .pos { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font: 800 12px var(--display); background: var(--card2); }
+.board .pos.p1 { background: radial-gradient(circle at 35% 30%, #fff3c4, #e8c766 45%, #a88324); color: #2a2208; }
+.board .pos.p2 { background: radial-gradient(circle at 35% 30%, #fff, #c9ced6 45%, #8a919c); color: #1c1f24; }
+.board .pos.p3 { background: radial-gradient(circle at 35% 30%, #ffd9b0, #cd8a4b 45%, #8d5527); color: #2a1406; }
+.board tr.me td { background: var(--accent-dim); }
+.board tr.me td:first-child { box-shadow: inset 3px 0 0 var(--accent); }

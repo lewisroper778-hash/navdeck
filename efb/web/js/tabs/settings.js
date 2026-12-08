@@ -134,6 +134,10 @@ function topics() {
         ? 'Not available in this version of the app.'
         : 'When you sign and close a flight, its journey log PDF and a short summary are posted automatically to the NAVDECK Discord server. The PDF includes the flight, times, fuel, crew names and signatures.',
         toggle(['sendReports'], st.sendReports !== false, 'Post journey logs to the NAVDECK Discord')),
+      row('Community leaderboard', S.info.driveAvailable === false
+        ? 'Not set up in this version of the app.'
+        : 'Adds a short summary of each closed flight (your name, route, times and landing rate) to the NAVDECK leaderboard, shown on the Pilot page and posted to Discord every Monday.',
+        toggle(['leaderboard'], st.leaderboard !== false, 'Community leaderboard')),
       row('Live flight updates on Discord', S.info.liveAvailable === false
         ? 'Not set up in this version of the app.'
         : 'Posts short updates to the NAVDECK live channel as you fly: pushed back, airborne, landed (with your landing rate) and on blocks.',
