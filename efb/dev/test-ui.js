@@ -259,6 +259,15 @@ async function sign(page) {
     check(undone.on === null && undone.landing === null, 'Undo landing clears the landing so the flight continues');
     await sim('on');
     await page.waitForTimeout(400);
+    await page.evaluate(() => { location.hash = 'flight/checklist'; });
+    await page.waitForSelector('#cl-card .cl-items li');
+    check(/After landing/.test(await page.locator('#cl-card .cl-tab.on').innerText()) && /Airbus/.test(await page.locator('#cl-card h3').innerText()), 'the checklist for the current phase (after landing) opens for an Airbus');
+    await page.click('#cl-card .cl-items li >> nth=0');
+    await page.waitForFunction(() => document.querySelector('#cl-card .cl-items li')?.classList.contains('ticked'));
+    await page.click('#cl-card button:has-text("Tick all")');
+    await page.waitForSelector('#cl-card .cl-stamp');
+    check(true, 'checklist items tick and the checklist shows as complete');
+    await page.locator('#sec-checklist').screenshot({ path: path.join(OUT, '06e-checklist.png') });
     await page.evaluate(() => { location.hash = 'flight/weather'; });
     await page.waitForSelector('#wx-card .wx-apt');
     const wxText = await page.locator('#wx-card').innerText();
