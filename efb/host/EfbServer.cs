@@ -15,7 +15,7 @@ namespace NavdeckEfb;
 // load the same pages from it and stay in step through /api/events.
 internal sealed class EfbServer : IAsyncDisposable
 {
-    public const string Version = "1.16.0";
+    public const string Version = "2.0.0";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     private readonly Store _store;
     private readonly FlightEngine _engine;
@@ -27,6 +27,7 @@ internal sealed class EfbServer : IAsyncDisposable
     public int Port { get; private set; }
     public Func<string, Task<byte[]>>? PdfRenderer { get; set; }
     public ReportOutbox? Outbox { get; set; }
+    public HoppieClient? Hoppie { get; set; }
     public FlightEngine? Engine { get; set; }
 
     public EfbServer(Store store, FlightEngine engine)
@@ -374,6 +375,17 @@ internal sealed class EfbServer : IAsyncDisposable
 
         // Weather briefing: METAR and TAF from the Aviation Weather Center (aviationweather.gov) plus the runways of
         // each airport for the crosswind. Cached for 10 minutes. ?ids=EGLL,EHAM,EBBR
+        // ACARS (Hoppie): send a message, and the connection status
+        app.MapPost("/api/acars/send", async ctx =>
+        {
+            var body = await Body(ctx) ?? new JsonObject();
+            var error = Hoppie is null ? "ACARS is not available." : await Hoppie.SendAsync(body, ctx.RequestAborted);
+            if (error is null) await Json(ctx, new JsonObject { ["ok"] = true });
+            else await Json(ctx, new JsonObject { ["error"] = error }, 400);
+        });
+        app.MapGet("/api/acars/status", async ctx =>
+            await Json(ctx, new JsonObject { ["status"] = Hoppie?.Status ?? "off", ["lastPoll"] = Hoppie?.LastPoll is { } lp ? J.Iso(lp) : null }));
+
         // Community leaderboard (from the NAVDECK Google script)
         app.MapGet("/api/leaderboard", async ctx =>
         {

@@ -513,6 +513,22 @@ async function sign(page) {
     check(/British Airways \(BA \/ BAW\)/.test(text), 'journey log names the airline from the flight');
     check(/SR-\d{4}-0001/.test(text), 'journey log lists the flight\'s safety reports');
     check(/Flaps\s+T\/O 1\+F\s+·\s+LDG FULL/i.test(text), 'journey log shows the flap settings');
+    await page.evaluate(() => import('/js/core.js').then(m => m.setS(['hoppieLogon'], 'testlogoncode123')));
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { location.hash = 'ops/acars'; });
+    await page.waitForSelector('#acars-card button:has-text("ATIS")');
+    await page.click('#acars-card button:has-text("ATIS") >> nth=1');
+    await page.waitForSelector('#acars-card .acars-msg.up');
+    check(/ATIS INFO K/.test(await page.locator('#acars-card .acars-list').innerText()), 'ACARS: the ATIS request is answered in the message list');
+    await page.click('#acars-card button:has-text("Log on to ATC")');
+    await page.fill('.modal input', 'EGTT');
+    await page.click('.modal-foot .btn.primary');
+    await page.waitForSelector('#acars-card .acars-answers button:has-text("WILCO")');
+    check(/logged on to EGTT/i.test(await page.locator('#acars-card').innerText()), 'ACARS: CPDLC logon accepted and the station shown');
+    await page.click('#acars-card .acars-answers button:has-text("WILCO")');
+    await page.waitForFunction(() => /WILCO/.test(document.querySelector('#acars-card .acars-list')?.innerText || '') && !document.querySelector('#acars-card .acars-answers'));
+    check(true, 'ACARS: a CPDLC instruction is answered with WILCO');
+    await page.locator('#sec-acars').screenshot({ path: path.join(OUT, '08c-acars.png') });
     await tab('pilot');
     await page.waitForSelector('.crew-id');
     const pilotText = await page.locator('#view').innerText();
@@ -552,7 +568,7 @@ async function sign(page) {
     await sp.screenshot({ path: path.join(OUT, '18-ipad-portrait.png') });
     check(errors.length === 0, 'no script errors' + (errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''));
   } catch (e) {
-    check(false, 'test run aborted: ' + e.message.split('\n')[0]);
+    check(false, 'test run aborted: ' + e.message.split('\n').slice(0, 3).join(' | '));
     if (errors.length) results.push('      errors: ' + errors.slice(0, 5).join(' | '));
   } finally {
     await browser.close();

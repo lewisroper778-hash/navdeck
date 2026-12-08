@@ -129,6 +129,12 @@ function topics() {
       row('Company name', 'Shown on the journey log.', text(['company'], st.company, 'Airline or virtual airline')),
       row('Company e-mail', 'Used by "Send to company".', text(['companyEmail'], st.companyEmail, 'ops@example.com', 'email')),
     ] },
+    { id: 'acars', label: 'ACARS', rows: [
+      row('Hoppie logon code', 'Your own code for the Hoppie ACARS network (free, from hoppie.nl). Used for ATIS, departure clearance and CPDLC with VATSIM and IVAO controllers on the Ops page. Keep it to yourself.',
+        h('input', { class: 'input mono', type: 'password', autocomplete: 'off', value: st.hoppieLogon || '', placeholder: 'Logon code', 'aria-label': 'Hoppie logon code',
+          onchange: e => setS(['hoppieLogon'], e.target.value.trim()) })),
+      row('Get a logon code', 'Registering is free and takes a minute.', h('a', { class: 'btn small', href: 'https://www.hoppie.nl/acars/system/register.html', target: '_blank', rel: 'noopener' }, 'Open hoppie.nl')),
+    ] },
     { id: 'reports', label: 'Journey logs', rows: [
       row('Post journey logs to the NAVDECK Discord', S.info.reportsAvailable === false
         ? 'Not available in this version of the app.'

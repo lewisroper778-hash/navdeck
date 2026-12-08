@@ -225,6 +225,21 @@ http.createServer(async (req, res) => {
       const ids = String(url.searchParams.get('ids') || '').split(',');
       return json(res, 200, { fetched: new Date().toISOString(), airports: Object.fromEntries(ids.map(i => [i, airports[i] || { metar: null, taf: null, runways: [] }])) });
     }
+    if (p === '/api/acars/status') return json(res, 200, { status: state.settings.hoppieLogon ? 'online' : 'off' });
+    if (p === '/api/acars/send' && req.method === 'POST') {
+      const b = JSON.parse(await readBody(req)); const f = state.flight; f.acars = f.acars || [];
+      if (!state.settings.hoppieLogon) return json(res, 400, { error: 'Add your Hoppie logon code in Settings > ACARS first.' });
+      const t = new Date().toISOString(), id = () => Math.random().toString(36).slice(2, 12);
+      const down = (to, type, text) => f.acars.push({ id: id(), dir: 'down', to, type, text, time: t });
+      const up = (from, type, text, extra = {}) => f.acars.push({ id: id(), dir: 'up', from, type, text, time: t, ...extra });
+      if (b.kind === 'inforeq') { down('SERVER', 'inforeq', 'REQUEST ' + b.text.toUpperCase()); up('SERVER', 'info', `${b.text.split(' ')[1]} ATIS INFO K 1950Z EXPECT ILS APPROACH RWY 27L 24014KT 9999 FEW035 07/03 Q1013`); }
+      else if (b.kind === 'cpdlc-logon') { down(b.to.toUpperCase(), 'cpdlc', 'REQUEST LOGON'); up(b.to.toUpperCase(), 'cpdlc', 'LOGON ACCEPTED', { min: 1, mrn: 1, ra: 'NE' }); f.acarsStation = b.to.toUpperCase();
+        up(b.to.toUpperCase(), 'cpdlc', 'CLIMB TO AND MAINTAIN FL250', { min: 2, ra: 'WU' }); }
+      else if (b.kind === 'cpdlc-reply') { const m = f.acars.find(x => x.id === b.replyTo); if (m) m.answered = b.text; down(m?.from || 'ATC', 'cpdlc', b.text); }
+      else if (b.kind === 'pdc') { down(b.to.toUpperCase(), 'telex', `REQUEST PREDEP CLEARANCE ${f.callsign} ${f.type} TO ${f.arr} AT ${f.dep} STAND ${b.stand} ATIS ${b.atis}`); }
+      else down(b.to || '', b.kind, b.text || '');
+      pushDoc('flight'); return json(res, 200, { ok: true });
+    }
     if (p === '/api/leaderboard') return json(res, 200, { ok: true, updated: new Date().toISOString(), flights: 184,
       week: [{ pilot: 'Sam Carter', sectors: 9, hours: 21.4, avgRate: 162, best: { rate: 41, flightNo: 'EZY812' }, butter: 4 }, { pilot: 'Lewis Roper', sectors: 7, hours: 15.2, avgRate: 188, best: { rate: 64, flightNo: 'BAW428' }, butter: 3 },
         { pilot: 'Priya Shah', sectors: 5, hours: 12.9, avgRate: 240, best: { rate: 120, flightNo: 'VIR3' }, butter: 0 }, { pilot: 'Tom Hughes', sectors: 3, hours: 4.1, avgRate: 410, best: { rate: 260, flightNo: 'RYR12' }, butter: 0 }],

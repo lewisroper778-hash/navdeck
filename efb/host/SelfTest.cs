@@ -202,6 +202,16 @@ internal static class SelfTest
             Check(updated.Stage == Stage.Airborne && J.Str(F()["times"]?["on"]).Length == 0 && F()["landing"] is null && J.Num(F()["fuel"]?["on"]) is null,
                 "a stale landing is cleared automatically when the app starts in the air");
 
+            // ACARS (Hoppie) replies are read correctly
+            {
+                var acarsMsgs = HoppieClient.Parse("ok {EGLL cpdlc {/data2/2/1/NE/LOGON ACCEPTED}} {SERVER info {EGLL ATIS INFO B 1920Z 24014KT}}");
+                Check(acarsMsgs.Count == 2 && acarsMsgs[0].From == "EGLL" && acarsMsgs[0].Type == "cpdlc" && acarsMsgs[1].Type == "info" && acarsMsgs[1].Packet.StartsWith("EGLL ATIS"),
+                    "ACARS poll reply with two messages is read");
+                var cpdlcUp = HoppieClient.ParseCpdlc("/data2/7/3/WU/CLIMB TO @FL350@");
+                Check(cpdlcUp is (7, 3, "WU", "CLIMB TO FL350"), "CPDLC uplink is read (message number, reply to, answer needed, text)");
+                Check(HoppieClient.Parse("error {illegal logon code}").Count == 0 && HoppieClient.Parse("ok").Count == 0, "ACARS errors and empty polls give no messages");
+            }
+
             // tracking always starts cleanly for a newly loaded flight (separate store, so the main flight is untouched)
             {
                 var trackDir = Path.Combine(outDir, "data-tracking");

@@ -744,3 +744,18 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size
 .board .pos.p3 { background: radial-gradient(circle at 35% 30%, #ffd9b0, #cd8a4b 45%, #8d5527); color: #2a1406; }
 .board tr.me td { background: var(--accent-dim); }
 .board tr.me td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+
+/* ======================================================================== ACARS */
+.acars-actions { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-bottom: 14px; }
+.acars-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.acars-group > small { width: 100%; font: 700 9.5px var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.acars-list { display: flex; flex-direction: column; gap: 8px; max-height: 460px; overflow-y: auto; padding-right: 4px; }
+.acars-msg { max-width: 82%; padding: 10px 13px; border-radius: 4px 14px 14px 14px; border: 1px solid var(--line-soft); background: rgba(0, 0, 0, .16); }
+.acars-msg.down { align-self: flex-end; border-radius: 14px 4px 14px 14px; background: var(--accent-dim); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.acars-meta { display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--muted); margin-bottom: 4px; flex-wrap: wrap; }
+.acars-meta b { color: var(--text); font-size: 12.5px; }
+.acars-text { font-size: 13px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; color: #9ff7c8; }
+:root[data-theme="day"] .acars-text { color: #0b6b43; }
+.acars-msg.down .acars-text { color: var(--text); }
+.acars-answers { display: flex; gap: 6px; margin-top: 8px; }
+:root[data-theme="day"] .acars-msg.up { background: var(--card2); }

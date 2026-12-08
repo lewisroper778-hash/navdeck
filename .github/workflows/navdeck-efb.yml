@@ -176,4 +176,6 @@ jobs:
 
           SHA-256: ``$hash``
           "@
-          gh release create $tag $exe --target $env:GITHUB_SHA --title "NAVDECK EFB $version" --notes $notes --latest
+          $major = [int]($version.Split('.')[0])
+          $title = if ($major -ge 2) { "NAVDECK EFB V$major ($version)" } else { "NAVDECK EFB $version" }
+          gh release create $tag $exe --target $env:GITHUB_SHA --title $title --notes $notes --latest
