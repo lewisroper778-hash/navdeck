@@ -10,6 +10,7 @@ import { stepsCard } from '../steps.js';
 import { chooseFlaps } from '../flaps.js';
 import { flightProgress } from '../progress.js';
 import { chatBubble } from '../landing-chat.js';
+import { weatherCard } from '../weather.js';
 import { airlineOf, airlineLogoImg } from '../airlines.js';
 import { activeProfile } from '../app.js';
 import { embed, section, sectionBar, watchSections } from '../sections.js';
@@ -303,6 +304,7 @@ export default {
     root.append(
       sectionBar('flight', [
         ['now', 'Now'],
+        ['weather', 'Weather'],
         ['loads', 'Loads', f.load?.sheetSig ? { text: '✓', cls: 'good' } : null],
         ['times', 'Times'],
         ['arrival', 'Arrival', needReason ? { text: '!', cls: 'bad' } : t.on ? { text: '✓', cls: 'good' } : null],
@@ -317,6 +319,7 @@ export default {
       !f.closed && needReason && h('div', { class: 'banner' }, h('div', null, h('b', null, (() => { const open = f.goArounds.filter(g => !g.reason); const tg = open.some(g => g.kind === 'touch-and-go'), ga = open.some(g => g.kind !== 'touch-and-go'); return (ga && tg ? 'Go-around and touch-and-go detected. ' : tg ? 'Touch-and-go detected. ' : 'Go-around detected. '); })()), 'The reason must be entered before the flight can be signed and closed.'), h('div', { class: 'spacer' }), h('button', { class: 'btn small', onclick: signAndClose }, 'Enter reason')),
       f.diversion && h('div', { class: 'banner b-bad' }, h('div', null, h('b', null, `Diverted to ${f.diversion.to}. `), `${fmtT(f.diversion.time)}z  ${f.diversion.reason || ''}`)),
       section('now', null, null, h('div', { class: 'grid' }, boardingPass(), !f.closed && nowCard(), !f.closed && stepsCard())),
+      section('weather', 'Weather', 'Departure, arrival and alternate, with the wind on your runway', h('div', { class: 'grid' }, weatherCard())),
       section('loads', 'Loads', 'Load sheet and LID, signed automatically at pushback', ...embed(loads)),
       section('times', 'Takeoff and times', 'Block times, slots and movement messages', ...embed(times)),
       section('arrival', 'Arrival', 'Landing rate, touchdown and go-arounds', ...embed(landing)),

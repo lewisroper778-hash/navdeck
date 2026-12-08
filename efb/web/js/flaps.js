@@ -1,28 +1,29 @@
 // Flap settings per aircraft type, so the pilot picks from the settings their aircraft actually has.
 // Takeoff and landing settings follow the NAVDECK FCOM / QRH fleet data (typical values).
+// xw: a typical maximum demonstrated crosswind in knots, for the weather briefing (approximate, for the simulator only).
 import { S, h, setF } from './core.js';
 import { modal } from './widgets.js';
 
 const FAMILIES = [
-  { name: 'Airbus A220', re: /^(BCS1|BCS3|A22\d)/, to: ['1', '2', '3'], ldg: ['4', '5'] },
-  { name: 'Airbus A320 family', re: /^(A318|A319|A320|A321|A19N|A20N|A21N)/, to: ['1+F', '2', '3'], ldg: ['3', 'FULL'] },
-  { name: 'Airbus A300 / A310', re: /^(A30B|A306|A310|A3ST)/, to: ['15/0', '15/15', '15/20'], ldg: ['15/20', '30/40'] },
-  { name: 'Airbus A330 / A340 / A350 / A380', re: /^(A33|A34|A35|A38)/, to: ['1+F', '2', '3'], ldg: ['3', 'FULL'] },
-  { name: 'Boeing 737', re: /^(B73|B37M|B38M|B39M|B3XM)/, to: ['1', '5', '10', '15', '25'], ldg: ['15', '30', '40'] },
-  { name: 'Boeing 747', re: /^B74/, to: ['10', '20'], ldg: ['25', '30'] },
-  { name: 'Boeing 757 / 767', re: /^(B75|B76)/, to: ['5', '15', '20'], ldg: ['25', '30'] },
-  { name: 'Boeing 777', re: /^B77/, to: ['5', '15', '20'], ldg: ['25', '30'] },
-  { name: 'Boeing 787', re: /^B78/, to: ['5', '15', '17', '18', '20'], ldg: ['25', '30'] },
-  { name: 'McDonnell Douglas MD-11', re: /^MD11/, to: ['15', '22', '25', '28'], ldg: ['35', '50'] },
-  { name: 'McDonnell Douglas MD-80', re: /^MD8/, to: ['0', '5', '11', '15', '24'], ldg: ['28', '40'] },
-  { name: 'Embraer E-Jets', re: /^(E17|E75|E19|E29|E2)/, to: ['1', '2', '3', '4'], ldg: ['5', 'FULL'] },
-  { name: 'Bombardier CRJ', re: /^CRJ/, to: ['1', '8', '20'], ldg: ['30', '45'] },
-  { name: 'ATR 42 / 72', re: /^AT[4-7]/, to: ['0', '15'], ldg: ['15', '30'] },
-  { name: 'De Havilland Dash 8', re: /^DH8/, to: ['5', '10', '15'], ldg: ['10', '15', '35'] },
-  { name: 'BAe 146 / Avro RJ', re: /^(B46|RJ)/, to: ['18', '24', '30'], ldg: ['30', '33'] },
+  { name: 'Airbus A220', xw: 35, re: /^(BCS1|BCS3|A22\d)/, to: ['1', '2', '3'], ldg: ['4', '5'] },
+  { name: 'Airbus A320 family', xw: 38, re: /^(A318|A319|A320|A321|A19N|A20N|A21N)/, to: ['1+F', '2', '3'], ldg: ['3', 'FULL'] },
+  { name: 'Airbus A300 / A310', xw: 35, re: /^(A30B|A306|A310|A3ST)/, to: ['15/0', '15/15', '15/20'], ldg: ['15/20', '30/40'] },
+  { name: 'Airbus A330 / A340 / A350 / A380', xw: 40, re: /^(A33|A34|A35|A38)/, to: ['1+F', '2', '3'], ldg: ['3', 'FULL'] },
+  { name: 'Boeing 737', xw: 33, re: /^(B73|B37M|B38M|B39M|B3XM)/, to: ['1', '5', '10', '15', '25'], ldg: ['15', '30', '40'] },
+  { name: 'Boeing 747', xw: 30, re: /^B74/, to: ['10', '20'], ldg: ['25', '30'] },
+  { name: 'Boeing 757 / 767', xw: 35, re: /^(B75|B76)/, to: ['5', '15', '20'], ldg: ['25', '30'] },
+  { name: 'Boeing 777', xw: 38, re: /^B77/, to: ['5', '15', '20'], ldg: ['25', '30'] },
+  { name: 'Boeing 787', xw: 38, re: /^B78/, to: ['5', '15', '17', '18', '20'], ldg: ['25', '30'] },
+  { name: 'McDonnell Douglas MD-11', xw: 35, re: /^MD11/, to: ['15', '22', '25', '28'], ldg: ['35', '50'] },
+  { name: 'McDonnell Douglas MD-80', xw: 30, re: /^MD8/, to: ['0', '5', '11', '15', '24'], ldg: ['28', '40'] },
+  { name: 'Embraer E-Jets', xw: 30, re: /^(E17|E75|E19|E29|E2)/, to: ['1', '2', '3', '4'], ldg: ['5', 'FULL'] },
+  { name: 'Bombardier CRJ', xw: 27, re: /^CRJ/, to: ['1', '8', '20'], ldg: ['30', '45'] },
+  { name: 'ATR 42 / 72', xw: 35, re: /^AT[4-7]/, to: ['0', '15'], ldg: ['15', '30'] },
+  { name: 'De Havilland Dash 8', xw: 32, re: /^DH8/, to: ['5', '10', '15'], ldg: ['10', '15', '35'] },
+  { name: 'BAe 146 / Avro RJ', xw: 30, re: /^(B46|RJ)/, to: ['18', '24', '30'], ldg: ['30', '33'] },
 ];
 // Anything else (general aviation, other airliners): common settings.
-const GENERIC = { name: 'Other aircraft', to: ['UP / 0', '1', '5', '10', '15', '20'], ldg: ['15', '20', '25', '30', '40', 'FULL'] };
+const GENERIC = { name: 'Other aircraft', xw: 15, to: ['UP / 0', '1', '5', '10', '15', '20'], ldg: ['15', '20', '25', '30', '40', 'FULL'] };
 
 export function flapFamily(type) {
   const t = String(type || '').toUpperCase().trim();

@@ -630,3 +630,27 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size
 .phase-opt small { color: var(--muted); font-size: 12px; line-height: 1.35; }
 .phase-opt.on { border-color: var(--accent); background: var(--accent-dim); box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 20%, transparent); }
 .phase-opt.on b { color: var(--accent); }
+
+/* ======================================================================== weather briefing */
+.wx-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.wx-apt { border: 1px solid var(--line-soft); border-radius: 14px; padding: 14px; background: rgba(0, 0, 0, .12); min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+:root[data-theme="day"] .wx-apt { background: var(--card2); }
+.wx-head { display: flex; align-items: baseline; gap: 8px; }
+.wx-head > small:first-child { font: 700 9.5px var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.wx-head > b { font: 800 20px var(--display); letter-spacing: .04em; }
+.wx-head .spacer { flex: 1; }
+.wx-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+.wx-facts span { display: block; font: 700 9.5px var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.wx-facts b { display: block; font-weight: 600; font-size: 13.5px; line-height: 1.3; }
+.wx-rwy { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 9px 11px; border-radius: 11px; border: 1px solid color-mix(in srgb, var(--good) 35%, transparent); background: color-mix(in srgb, var(--good) 8%, transparent); font-size: 13px; }
+.wx-rwy small { color: var(--muted); }
+.wx-rwy .wx-limit { width: 100%; font-size: 12px; color: var(--good); font-weight: 600; }
+.wx-rwy.warn { border-color: color-mix(in srgb, var(--warn) 45%, transparent); background: color-mix(in srgb, var(--warn) 9%, transparent); } .wx-rwy.warn .wx-limit { color: var(--warn); }
+.wx-rwy.bad { border-color: color-mix(in srgb, var(--bad) 50%, transparent); background: color-mix(in srgb, var(--bad) 10%, transparent); } .wx-rwy.bad .wx-limit { color: var(--bad); }
+.wx-raw { font-size: 11.5px; color: var(--muted); line-height: 1.5; word-break: break-word; }
+.wx-taf summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--accent); }
+.wx-taf .wx-raw { margin-top: 6px; }
+.wx-foot { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.wx-foot .spacer { flex: 1; }
+.toast.action { cursor: default; border-left-color: var(--accent); }
+.toast-actions { display: flex; gap: 8px; margin-top: 8px; }

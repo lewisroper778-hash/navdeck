@@ -3,6 +3,7 @@ import { S, on, loadState, connectEvents, h, fmtT, now, usingSimClock, fmtW, fmt
 import { airlinesReady, airlineCode, airlineOf, airlineLogoImg } from './airlines.js';
 import { nextStep } from './steps.js';
 import { chatBubble } from './landing-chat.js';
+import { loadLatestSimbrief } from './actions.js';
 import { signAndClose } from './actions.js';
 import { ALL_TABS, OCC_TEMPLATES, PAGE_ALIASES, SUB_PAGES } from './data.js';
 import { flightProgress } from './progress.js';
@@ -51,6 +52,31 @@ function followFlight() {
   const el = document.activeElement;
   if (el && /INPUT|TEXTAREA|SELECT/.test(el.tagName)) return;                 // never interrupt typing
   location.hash = page;
+}
+
+// A newer SimBrief plan than the loaded one: offer to load it (checked every 3 minutes while not flying).
+let lastPlanOffered = '';
+async function checkSimbrief() {
+  const f = S.flight, user = S.settings.simbriefUser;
+  if (!user || S.settings.simbriefWatch === false || (f.dep && !f.closed && f.times?.out)) return;
+  try {
+    const p = await api('/api/simbrief/latest?user=' + encodeURIComponent(user));
+    if (!p?.id || p.id === f.ofpId || p.id === lastPlanOffered) return;
+    if (!f.ofpId && f.dep && !f.closed && f.flightNo === p.flightNo && f.dep === p.dep && f.arr === p.arr) return;   // same plan, loaded before 2.0
+    lastPlanOffered = p.id;
+    toastAction(`${p.flightNo || 'Flight'} ${p.dep}-${p.arr} is ready in SimBrief.`, 'New SimBrief plan', 'Load it', loadLatestSimbrief);
+  } catch { /* SimBrief or the PC offline: try again later */ }
+}
+
+// A toast with a button, kept until tapped or closed.
+function toastAction(text, title, label, run) {
+  document.querySelector('.toast.action')?.remove();
+  const box = document.getElementById('toasts') || document.body;
+  const el = h('div', { class: 'toast action' }, h('b', null, title), h('span', null, text),
+    h('div', { class: 'toast-actions' },
+      h('button', { class: 'btn small primary', onclick: e => { e.stopPropagation(); el.remove(); run(); } }, label),
+      h('button', { class: 'btn small', onclick: e => { e.stopPropagation(); el.remove(); } }, 'Not now')));
+  box.append(el);
 }
 
 // Touchdown: a chat message from the cabin about the landing pops up for a few seconds (tap to close).
@@ -361,6 +387,8 @@ async function start() {
   tickClock();
   setInterval(() => { tickClock(); if (current?.tick) current.tick(); }, 1000);
   setInterval(renderStrip, 15000);
+  setInterval(checkSimbrief, 180000);
+  setTimeout(checkSimbrief, 8000);
   setInterval(fuelCheckReminder, 20000);
 }
 start();

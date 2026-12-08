@@ -161,6 +161,7 @@ function topics() {
     ] },
     { id: 'navlog', label: 'NavLog and fuel', rows: [
       row('SimBrief username', 'Username or pilot ID used by "Load SimBrief plan".', text(['simbriefUser'], st.simbriefUser, 'SimBrief username')),
+      row('Tell me about new SimBrief plans', 'Checks SimBrief every few minutes while you are not flying, and offers to load a plan you have just generated.', toggle(['simbriefWatch'], st.simbriefWatch !== false, 'Tell me about new SimBrief plans')),
       row('Automatic fuel checks', 'Records the fuel on board during the flight and reminds you.', toggle(['fuelCheckOn'], st.fuelCheckOn, 'Automatic fuel checks')),
       row('Fuel check interval', '', seg(['fuelCheckMin'], [[30, '30 minutes'], [60, '60 minutes']], st.fuelCheckMin)),
       row('Hide TOC and TOD', 'Hides the SimBrief top of climb and top of descent rows.', toggle(['hideTocTod'], st.hideTocTod, 'Hide TOC and TOD')),

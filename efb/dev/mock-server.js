@@ -191,6 +191,20 @@ http.createServer(async (req, res) => {
       return json(res, 200, { ok: true });
     }
     if (p === '/api/flight/new' && req.method === 'POST') { state.flight = JSON.parse(await readBody(req)).flight; ensurePic(state.flight); pushDoc('flight'); return json(res, 200, { ok: true }); }
+    if (p === '/api/weather') {
+      const metar = (id, wdir, wspd, wgst, raw) => ({ icaoId: id, obsTime: Math.floor(Date.now() / 1000) - 600, wdir, wspd, wgst, visib: '10+', temp: 7, dewp: 3, altim: 1013, wxString: id === 'EHAM' ? '-RA' : null,
+        clouds: id === 'EHAM' ? [{ cover: 'SCT', base: 1800 }, { cover: 'BKN', base: 2600 }] : [{ cover: 'FEW', base: 3500 }], rawOb: raw });
+      const airports = {
+        EGLL: { metar: metar('EGLL', 240, 14, null, 'EGLL 081920Z 24014KT 9999 FEW035 07/03 Q1013'), taf: { rawTAF: 'TAF EGLL 081700Z 0818/0924 24014KT 9999 FEW035 TEMPO 0820/0824 25020G32KT 6000 -RA BECMG 0903/0906 27010KT' },
+          runways: [{ id: '09L', hdg: 90, lengthM: 3902 }, { id: '27R', hdg: 270, lengthM: 3902 }, { id: '09R', hdg: 90, lengthM: 3660 }, { id: '27L', hdg: 270, lengthM: 3660 }] },
+        EHAM: { metar: metar('EHAM', 230, 22, 38, 'EHAM 081925Z 23022G38KT 9999 -RA SCT018 BKN026 08/05 Q1009'), taf: { rawTAF: 'TAF EHAM 081700Z 0818/0924 23020G35KT 9999 BKN025 PROB30 TEMPO 0819/0823 6000 RA' },
+          runways: [{ id: '18R', hdg: 183, lengthM: 3800 }, { id: '36L', hdg: 3, lengthM: 3800 }, { id: '24', hdg: 236, lengthM: 3500 }, { id: '06', hdg: 56, lengthM: 3500 }] },
+        EBBR: { metar: metar('EBBR', 220, 10, null, 'EBBR 081920Z 22010KT CAVOK 09/04 Q1011'), taf: null, runways: [{ id: '25R', hdg: 245, lengthM: 3638 }, { id: '07L', hdg: 65, lengthM: 3638 }] },
+      };
+      const ids = String(url.searchParams.get('ids') || '').split(',');
+      return json(res, 200, { fetched: new Date().toISOString(), airports: Object.fromEntries(ids.map(i => [i, airports[i] || { metar: null, taf: null, runways: [] }])) });
+    }
+    if (p === '/api/simbrief/latest') return json(res, 200, { id: 'mock-ofp-2', generated: '1796000000', flightNo: 'BAW432', dep: 'EGLL', arr: 'EHAM' });
     if (p === '/api/flight/phase' && req.method === 'POST') {
       const stage = { parked: 0, taxiout: 1, airborne: 2, taxiin: 3 }[JSON.parse(await readBody(req)).phase];
       if (stage == null) return json(res, 400, { error: 'Unknown phase.' });

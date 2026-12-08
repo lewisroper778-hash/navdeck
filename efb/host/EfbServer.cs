@@ -338,6 +338,51 @@ internal sealed class EfbServer : IAsyncDisposable
             else await Text(ctx, text);
         });
 
+        // Only the identity of the latest SimBrief plan (to tell the pilot a newer plan is ready).
+        app.MapGet("/api/simbrief/latest", async ctx =>
+        {
+            var user = ctx.Request.Query["user"].ToString().Trim();
+            if (user.Length == 0) { await Json(ctx, new JsonObject { ["error"] = "No SimBrief username set." }, 400); return; }
+            try
+            {
+                var key = user.All(char.IsDigit) ? "userid" : "username";
+                using var response = await Http.GetAsync($"https://www.simbrief.com/api/xml.fetcher.php?{key}={Uri.EscapeDataString(user)}&json=1", ctx.RequestAborted);
+                var ofp = JsonNode.Parse(await response.Content.ReadAsStringAsync(ctx.RequestAborted)) as JsonObject;
+                var p = ofp?["params"] as JsonObject;
+                var g = ofp?["general"] as JsonObject;
+                await Json(ctx, new JsonObject
+                {
+                    ["id"] = J.Str(p?["request_id"]) is { Length: > 0 } rid ? rid : J.Str(p?["time_generated"]),
+                    ["generated"] = J.Str(p?["time_generated"]),
+                    ["flightNo"] = J.Str(g?["icao_airline"]) + J.Str(g?["flight_number"]),
+                    ["dep"] = J.Str(ofp?["origin"]?["icao_code"]),
+                    ["arr"] = J.Str(ofp?["destination"]?["icao_code"]),
+                });
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ctx.RequestAborted.IsCancellationRequested)
+            {
+                await Json(ctx, new JsonObject { ["error"] = "SimBrief is not reachable right now." }, 502);
+            }
+        });
+
+        // Weather briefing: METAR and TAF from the Aviation Weather Center (aviationweather.gov) plus the runways of
+        // each airport for the crosswind. Cached for 10 minutes. ?ids=EGLL,EHAM,EBBR
+        app.MapGet("/api/weather", async ctx =>
+        {
+            var ids = ctx.Request.Query["ids"].ToString().ToUpperInvariant().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(x => x.Length == 4 && x.All(char.IsLetterOrDigit)).Distinct().Take(6).ToArray();
+            if (ids.Length == 0) { await Json(ctx, new JsonObject { ["error"] = "No airports." }, 400); return; }
+            try
+            {
+                var result = await WeatherAsync(ids, ctx.RequestAborted);
+                await Json(ctx, result);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ctx.RequestAborted.IsCancellationRequested)
+            {
+                await Json(ctx, new JsonObject { ["error"] = "The weather service is not reachable right now." }, 502);
+            }
+        });
+
         app.MapGet("/api/vatsim", async ctx =>
         {
             try
@@ -532,6 +577,55 @@ internal sealed class EfbServer : IAsyncDisposable
 
     private static bool IsAllowedFile(string path) =>
         Path.GetExtension(path).ToLowerInvariant() is ".pdf" or ".png" or ".jpg" or ".jpeg";
+
+    private readonly Dictionary<string, (DateTime At, JsonNode? Metar, JsonNode? Taf)> _wx = new();
+    private readonly SemaphoreSlim _wxGate = new(1, 1);
+
+    private async Task<JsonObject> WeatherAsync(string[] ids, CancellationToken token)
+    {
+        await _wxGate.WaitAsync(token);
+        try
+        {
+            var stale = ids.Where(id => !_wx.TryGetValue(id, out var c) || DateTime.UtcNow - c.At > TimeSpan.FromMinutes(10)).ToArray();
+            if (stale.Length > 0)
+            {
+                var list = string.Join(",", stale);
+                async Task<JsonArray> Get(string what)
+                {
+                    using var req = new HttpRequestMessage(HttpMethod.Get, $"https://aviationweather.gov/api/data/{what}?ids={list}&format=json");
+                    req.Headers.UserAgent.ParseAdd($"NAVDECK-EFB/{Version}");
+                    using var res = await Http.SendAsync(req, token);
+                    var text = await res.Content.ReadAsStringAsync(token);
+                    return res.IsSuccessStatusCode && text.TrimStart().StartsWith('[') ? (JsonNode.Parse(text) as JsonArray ?? new JsonArray()) : new JsonArray();
+                }
+                var metars = await Get("metar");
+                var tafs = await Get("taf");
+                foreach (var id in stale)
+                {
+                    var m = metars.OfType<JsonObject>().FirstOrDefault(x => J.Str(x["icaoId"]) == id);
+                    var t = tafs.OfType<JsonObject>().FirstOrDefault(x => J.Str(x["icaoId"]) == id);
+                    _wx[id] = (DateTime.UtcNow, m?.DeepClone(), t?.DeepClone());
+                }
+            }
+            var db = _engine.Runways;
+            var outObj = new JsonObject { ["fetched"] = J.Iso(DateTime.UtcNow) };
+            var airports = new JsonObject();
+            foreach (var id in ids)
+            {
+                _wx.TryGetValue(id, out var c);
+                var rwys = new JsonArray();
+                if (db is not null)
+                    foreach (var r in db.Runways(id)) rwys.Add(new JsonObject { ["id"] = r.Ident, ["hdg"] = r.HeadingTrue, ["lengthM"] = r.LengthM });
+                airports[id] = new JsonObject { ["metar"] = c.Metar?.DeepClone(), ["taf"] = c.Taf?.DeepClone(), ["runways"] = rwys };
+            }
+            outObj["airports"] = airports;
+            return outObj;
+        }
+        finally
+        {
+            _wxGate.Release();
+        }
+    }
 
     private static async Task<JsonObject?> Body(HttpContext ctx)
     {

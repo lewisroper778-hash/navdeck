@@ -23,6 +23,17 @@ async function useOfp(ofp) {
   toast(`${flight.flightNo || flight.callsign}  ${flight.dep} to ${flight.arr}, ${flight.navlog.length} fixes`, 'good', 'SimBrief plan loaded');
 }
 
+// Loads the newest SimBrief plan straight away (from the "new SimBrief plan" notice).
+export async function loadLatestSimbrief() {
+  const f = S.flight;
+  if (f.dep && !f.closed && f.times?.out && !(await confirmBox('Replace the current flight?', 'The current flight is under way and has not been closed. Loading the new plan replaces it.', 'Replace', true))) return;
+  try {
+    const ofp = await api('/api/simbrief?user=' + encodeURIComponent(S.settings.simbriefUser));
+    if (!ofp?.origin) throw new Error('SimBrief returned no flight plan.');
+    await useOfp(ofp);
+  } catch (e) { toast(e.message, 'bad', 'SimBrief plan not loaded'); }
+}
+
 // Pulls the latest plan for the saved SimBrief user (through the PC), or imports a saved SimBrief file.
 export async function newFromSimbrief() {
   if (S.flight.dep && !S.flight.closed && !(await confirmBox('Replace the current flight?', 'The current flight has not been closed. Loading a new plan replaces it.', 'Replace', true))) return;

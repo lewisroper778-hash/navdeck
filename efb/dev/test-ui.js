@@ -259,6 +259,15 @@ async function sign(page) {
     check(undone.on === null && undone.landing === null, 'Undo landing clears the landing so the flight continues');
     await sim('on');
     await page.waitForTimeout(400);
+    await page.evaluate(() => { location.hash = 'flight/weather'; });
+    await page.waitForSelector('#wx-card .wx-apt');
+    const wxText = await page.locator('#wx-card').innerText();
+    check(/EGLL/.test(wxText) && /EHAM/.test(wxText) && /240° at 14 kt/.test(wxText) && /gusting 38/.test(wxText) && /Runway \w+/.test(wxText) && /crosswind/i.test(wxText) && /light rain/i.test(wxText),
+      'weather briefing decodes the METAR and works out the wind on the runway');
+    check(/(Above|Within) the \d+ kt typical limit/.test(wxText), 'weather briefing compares the crosswind with the aircraft limit');
+    await page.locator('#sec-weather').screenshot({ path: path.join(OUT, '06d-weather.png') });
+    await page.evaluate(() => { location.hash = 'flight/arrival'; });
+    await page.waitForTimeout(300);
     check(await page.evaluate(() => location.hash) === '#flight/arrival', 'after touchdown the Landing page is shown');
     check(/Tracking\s+Landed, waiting for on blocks/.test(await page.locator('#now-card .track-row').innerText()), 'the Flight page shows what the tracking is waiting for');
     await page.click('#now-card .track-row button:has-text("Not right?")');
