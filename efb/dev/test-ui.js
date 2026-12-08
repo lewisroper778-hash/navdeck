@@ -84,6 +84,10 @@ async function sign(page) {
     await page.reload();
     await page.waitForSelector('#rail a');
     await page.waitForTimeout(300);
+    check(await page.locator('#rail a.pass.active').getAttribute('href') === '#pilot' && await page.locator('#rail a.pass').first().getAttribute('href') === '#pilot' && await page.locator('.crew-id').count() === 1,
+      'the app opens on the Pilot page, first in the sidebar');
+    await page.evaluate(() => { location.hash = 'flight'; });
+    await page.waitForTimeout(300);
     await shot('01-start');
     check(await page.locator('text=Start a flight').count() === 1, 'start screen shown');
     check(await page.locator('#rail .brand img[src="img/logo.svg"]').count() === 1, 'logo shown in the app');

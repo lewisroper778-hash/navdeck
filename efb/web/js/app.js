@@ -28,7 +28,8 @@ let current = null, currentId = '', dirty = false;
 export function activeTabs() {
   const saved = S.settings.tabs;
   const order = Array.isArray(saved) ? saved.filter(t => ALL_TABS.some(a => a.id === t.id)) : [];
-  for (const t of ALL_TABS) if (!order.some(x => x.id === t.id)) order.push({ id: t.id, on: true });
+  // pages added in an update go where they belong in the standard order (Pilot first), not at the end
+  ALL_TABS.forEach((t, i) => { if (!order.some(x => x.id === t.id)) order.splice(Math.min(i, order.length), 0, { id: t.id, on: true }); });
   return order.map(t => ({ ...ALL_TABS.find(a => a.id === t.id), on: t.on !== false || t.id === 'settings' }));
 }
 
@@ -152,7 +153,7 @@ function renderRail() {
     badge[t.id] && h('span', { class: 'dot ' + badge[t.id][1] }, badge[t.id][0]));
   const main = tabs.filter(t => t.id !== 'settings');
   rail.replaceChildren(
-    h('a', { class: 'brand', href: '#flight', title: profile?.name || airlineOf(S.flight)?.name || 'NAVDECK EFB' },
+    h('a', { class: 'brand', href: '#pilot', title: profile?.name || airlineOf(S.flight)?.name || 'NAVDECK EFB' },
       airlineLogoImg(S.flight, profile, S.settings, h),
       h('span', { class: 'brand-name' }, (profile?.icao || airlineOf(S.flight)?.icao) || 'NAVDECK')),
     h('div', { class: 'rail-passes' }, main.map(pass)),
@@ -383,7 +384,7 @@ async function start() {
   renderTopbar();
   landingChatPop();
   autoMessages();
-  go(location.hash.slice(1) || 'flight');
+  go(location.hash.slice(1) || 'pilot');
   askPilotName();
   tickClock();
   setInterval(() => { tickClock(); if (current?.tick) current.tick(); }, 1000);
