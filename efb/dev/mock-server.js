@@ -328,13 +328,6 @@ http.createServer(async (req, res) => {
       send({ t: 'history', d: state.history });
       return json(res, 200, { ok: true, sending: state.settings.sendReports !== false });
     }
-    if (p === '/api/twitch') return json(res, 200, state.twitch || { available: true, connected: false, status: 'off', login: '', channel: '' });
-    if (p === '/api/twitch/connect' && req.method === 'POST') {
-      setTimeout(() => { state.twitch = { available: true, connected: true, status: 'online', login: 'navdeck_bot', channel: (state.settings.twitchChannel || 'navdeck_bot').toLowerCase() }; notify('Twitch connected', 'Signed in as navdeck_bot.', 'good'); }, 1500);
-      return json(res, 200, { ok: true, code: 'WDJB-MJHT', url: 'https://www.twitch.tv/activate' });
-    }
-    if (p === '/api/twitch/disconnect' && req.method === 'POST') { state.twitch = null; return json(res, 200, { ok: true }); }
-    if (p === '/api/twitch/test' && req.method === 'POST') return state.twitch?.connected ? json(res, 200, { ok: true }) : json(res, 400, { error: 'Connect Twitch first.' });
     if (p === '/api/logbook/import' && req.method === 'POST') {
       const body = JSON.parse(await readBody(req));
       const rows = (body && body.flights) || [];

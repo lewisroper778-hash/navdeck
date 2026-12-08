@@ -5,124 +5,243 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NAVDECK stream overlay</title>
 <!--
-  Twitch / OBS stream overlay. In OBS: Sources → + → Browser, URL http://localhost:<port>/overlay.html,
-  width 1920, height 1080. The background is transparent. Options in the address:
-    pos=bl|br|tl|tr   corner (default bl)      scale=1.25   size
-    theme=dark|light                          compact=1    one line only
+  Live stream overlays for OBS / Streamlabs. Add a Browser source on the simulator PC:
+    http://localhost:<port>/overlay.html?style=card        width 1920, height 1080 (transparent background)
+  Styles:  card · strip · pass · instruments · minimal · landing
+  Options: pos=bl|br|tl|tr|tc|bc   scale=1.25   theme=dark|light   accent=4fc3f7 (hex, no #)   demo=1 (sample flight)
 -->
 <style>
-  :root { --bg: rgba(18, 20, 24, .86); --line: rgba(255, 255, 255, .1); --text: #f2f4f7; --muted: #9aa3ad; --accent: #4fc3f7; --good: #3ddc97; --warn: #ffb74d; --bad: #ef5350; --gold: #ffc94d; }
-  :root[data-theme="light"] { --bg: rgba(255, 255, 255, .92); --line: rgba(0, 0, 0, .1); --text: #111821; --muted: #5b6470; --accent: #0b74c9; }
+  :root { --bg: rgba(18, 20, 24, .88); --bg2: rgba(255, 255, 255, .05); --line: rgba(255, 255, 255, .1); --text: #f2f4f7; --muted: #9aa3ad; --accent: #4fc3f7;
+    --good: #3ddc97; --warn: #ffb74d; --bad: #ef5350; --gold: #ffc94d; --mono: "JetBrains Mono", ui-monospace, Consolas, monospace; --font: Inter, "Segoe UI", system-ui, sans-serif; }
+  :root[data-theme="light"] { --bg: rgba(255, 255, 255, .94); --bg2: rgba(0, 0, 0, .04); --line: rgba(0, 0, 0, .1); --text: #111821; --muted: #5b6470; }
   html, body { margin: 0; background: transparent; overflow: hidden; }
-  body { font: 500 16px/1.25 Inter, "Segoe UI", system-ui, sans-serif; color: var(--text); width: 100vw; height: 100vh; }
-  .wrap { position: absolute; display: flex; flex-direction: column; gap: 12px; transform-origin: bottom left; margin: 28px; }
-  .bl { left: 0; bottom: 0; } .br { right: 0; bottom: 0; transform-origin: bottom right; align-items: flex-end; }
+  body { font: 500 16px/1.25 var(--font); color: var(--text); width: 100vw; height: 100vh; }
+  .wrap { position: absolute; display: flex; flex-direction: column; gap: 12px; margin: 28px; }
+  .bl { left: 0; bottom: 0; transform-origin: bottom left; } .br { right: 0; bottom: 0; transform-origin: bottom right; align-items: flex-end; }
   .tl { left: 0; top: 0; transform-origin: top left; flex-direction: column-reverse; } .tr { right: 0; top: 0; transform-origin: top right; align-items: flex-end; flex-direction: column-reverse; }
-  .card { width: 520px; background: var(--bg); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, .35); backdrop-filter: blur(10px); }
-  .top { display: flex; align-items: center; gap: 12px; }
+  .tc { left: 50%; top: 0; transform-origin: top center; translate: -50% 0; flex-direction: column-reverse; align-items: center; }
+  .bc { left: 50%; bottom: 0; transform-origin: bottom center; translate: -50% 0; align-items: center; }
+  .wrap.full { left: 0; right: 0; margin: 0; translate: none; align-items: stretch; }
+  .lbl { display: block; color: var(--muted); font: 700 10px/1 var(--font); letter-spacing: .14em; text-transform: uppercase; margin-bottom: 5px; }
+  .num { font: 700 18px/1 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hidden { display: none !important; }
+  .plane { fill: var(--text); filter: drop-shadow(0 0 6px var(--accent)); }
+
+  /* ---------- card */
+  .card { width: 560px; box-sizing: border-box; background: var(--bg); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, .35); backdrop-filter: blur(10px); }
+  .card .top { display: flex; align-items: center; gap: 12px; }
   .flt { font-weight: 800; font-size: 22px; letter-spacing: .02em; }
-  .type { color: var(--muted); font-size: 14px; }
-  .phase { margin-left: auto; font: 700 11px/1 Inter, system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); padding: 6px 9px; border-radius: 999px; }
+  .sub { color: var(--muted); font-size: 14px; }
+  .chip { margin-left: auto; font: 700 11px/1 var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); padding: 6px 9px; border-radius: 999px; white-space: nowrap; }
   .route { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; margin: 14px 0 12px; }
   .apt b { display: block; font-size: 26px; font-weight: 800; letter-spacing: .04em; }
-  .apt small { color: var(--muted); font-size: 12px; }
+  .apt small { color: var(--muted); font-size: 12px; white-space: nowrap; }
   .apt.r { text-align: right; }
   .bar { position: relative; height: 4px; border-radius: 4px; background: var(--line); }
-  .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 30%, transparent), var(--accent)); }
-  .bar svg { position: absolute; top: 50%; width: 22px; height: 22px; transform: translate(-50%, -50%) rotate(90deg); fill: var(--text); filter: drop-shadow(0 0 6px var(--accent)); }
-  .nums { display: grid; grid-template-columns: 1fr 1fr 1fr 1.5fr; gap: 10px; white-space: nowrap; }
-  .nums div span { display: block; color: var(--muted); font: 700 10px/1 Inter, system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; margin-bottom: 5px; }
-  .nums div b { font: 700 18px/1 "JetBrains Mono", ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; }
-  .compact .route, .compact .nums { display: none; }
-  .toast { width: 520px; box-sizing: border-box; background: var(--bg); border: 1px solid var(--line); border-left: 5px solid var(--good); border-radius: 16px; padding: 16px 18px; display: flex; align-items: center; gap: 16px;
-    transform: translateY(20px); opacity: 0; transition: transform .4s cubic-bezier(.2, .9, .3, 1.3), opacity .3s; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 25%, transparent), var(--accent)); }
+  .bar svg { position: absolute; top: 50%; width: 22px; height: 22px; transform: translate(-50%, -50%) rotate(90deg); }
+  .nums { display: grid; grid-template-columns: 1fr 1fr 1fr 1.5fr; gap: 10px; }
+
+  /* ---------- strip (broadcast lower third, full width) */
+  .strip { display: grid; grid-template-columns: auto auto 1fr repeat(4, auto); align-items: stretch; background: var(--bg); border-top: 1px solid var(--line); backdrop-filter: blur(10px); height: 74px; }
+  .strip > div { display: flex; flex-direction: column; justify-content: center; padding: 0 22px; border-right: 1px solid var(--line); }
+  .strip .id { background: var(--accent); color: #0b0f14; padding: 0 26px; }
+  .strip .id .flt { font-size: 24px; } .strip .id small { font: 700 11px/1 var(--font); letter-spacing: .14em; text-transform: uppercase; opacity: .75; margin-top: 4px; }
+  .strip .rt { flex-direction: row; align-items: center; gap: 18px; }
+  .strip .rt b { font-size: 26px; font-weight: 800; letter-spacing: .05em; }
+  .strip .prog { min-width: 220px; }
+  .strip .prog .bar { margin-top: 8px; }
+  .strip > div:last-child { border-right: 0; }
+
+  /* ---------- pass (boarding pass) */
+  .pass { display: flex; width: 600px; filter: drop-shadow(0 18px 40px rgba(0, 0, 0, .35)); }
+  .pass .main, .pass .stub { background: var(--bg); backdrop-filter: blur(10px); }
+  .pass .main { flex: 1; border-radius: 16px 0 0 16px; padding: 16px 20px; position: relative; -webkit-mask: radial-gradient(circle at right 0, transparent 10px, #000 10.5px) top / 100% 51% no-repeat, radial-gradient(circle at right 100%, transparent 10px, #000 10.5px) bottom / 100% 51% no-repeat; }
+  .pass .stub { width: 150px; border-radius: 0 16px 16px 0; padding: 16px 16px; border-left: 2px dashed var(--line); -webkit-mask: radial-gradient(circle at left 0, transparent 10px, #000 10.5px) top / 100% 51% no-repeat, radial-gradient(circle at left 100%, transparent 10px, #000 10.5px) bottom / 100% 51% no-repeat; }
+  .pass .hd { display: flex; justify-content: space-between; align-items: center; font: 800 11px/1 var(--font); letter-spacing: .22em; text-transform: uppercase; color: var(--accent); }
+  .pass .route { margin: 12px 0 10px; }
+  .pass .apt b { font-size: 34px; }
+  .pass .row { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; }
+  .pass .stub .num { font-size: 15px; }
+  .pass .stub > div { margin-bottom: 10px; }
+  .pass .stamp { display: inline-block; margin-top: 2px; padding: 5px 8px; border: 2px solid var(--accent); color: var(--accent); border-radius: 6px; font: 800 11px/1 var(--font); letter-spacing: .14em; text-transform: uppercase; transform: rotate(-4deg); }
+  .barcode { height: 26px; margin-top: 6px; background: repeating-linear-gradient(90deg, var(--text) 0 2px, transparent 2px 4px, var(--text) 4px 5px, transparent 5px 8px, var(--text) 8px 11px, transparent 11px 13px); opacity: .7; border-radius: 2px; }
+
+  /* ---------- instruments (glass cockpit tiles) */
+  .inst { display: grid; grid-template-columns: repeat(3, 181px); gap: 8px; }
+  .tile { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; backdrop-filter: blur(10px); position: relative; overflow: hidden; }
+  .tile::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--accent); opacity: .8; }
+  .tile .num { font-size: 26px; }
+  .tile small { color: var(--muted); font-size: 12px; margin-left: 3px; }
+  .tile.wide { grid-column: span 3; display: flex; align-items: center; gap: 14px; }
+  .tile.wide .flt { font-size: 18px; }
+  .vsarrow { display: inline-block; transition: transform .3s; color: var(--accent); }
+  .rose { width: 46px; height: 46px; float: right; margin-top: -6px; }
+  .rose circle { fill: none; stroke: var(--line); stroke-width: 2; } .rose path { fill: var(--accent); }
+
+  /* ---------- minimal (one line) */
+  .mini { display: flex; align-items: center; gap: 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 10px 18px 10px 12px; backdrop-filter: blur(10px); white-space: nowrap; box-shadow: 0 10px 30px rgba(0, 0, 0, .3); }
+  .mini .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--good); box-shadow: 0 0 10px var(--good); }
+  .mini b { font-weight: 800; } .mini .sep { width: 1px; height: 18px; background: var(--line); }
+  .mini .num { font-size: 15px; }
+
+  /* ---------- landing pop-up (every style) and the big one for style=landing */
+  .toast { width: 560px; box-sizing: border-box; background: var(--bg); border: 1px solid var(--line); border-left: 5px solid var(--good); border-radius: 16px; padding: 16px 18px; display: flex; align-items: center; gap: 16px;
+    transform: translateY(20px); opacity: 0; transition: transform .45s cubic-bezier(.2, .9, .3, 1.3), opacity .3s; backdrop-filter: blur(10px); }
   .toast.show { transform: none; opacity: 1; }
-  .toast .rate { font: 800 34px/1 "JetBrains Mono", ui-monospace, Consolas, monospace; }
+  .toast .rate { font: 800 34px/1 var(--mono); }
   .toast .txt b { display: block; font-size: 18px; }
   .toast .txt span { color: var(--muted); font-size: 14px; }
-  .toast .stars { color: var(--gold); font-size: 20px; letter-spacing: 2px; }
-  .hidden { display: none !important; }
+  .stars { color: var(--gold); font-size: 20px; letter-spacing: 2px; }
+  .full .toast { margin: 0 28px; }
+  .big { position: absolute; left: 50%; top: 42%; translate: -50% -50%; text-align: center; opacity: 0; scale: .85; transition: opacity .35s, scale .5s cubic-bezier(.2, .9, .3, 1.4); }
+  .big.show { opacity: 1; scale: 1; }
+  .big .word { font: 900 92px/1 var(--font); letter-spacing: .04em; text-transform: uppercase; color: var(--accent); text-shadow: 0 6px 30px rgba(0, 0, 0, .55), 0 0 40px color-mix(in srgb, var(--accent) 50%, transparent); }
+  .big .rate { font: 800 44px/1.1 var(--mono); color: #fff; text-shadow: 0 4px 18px rgba(0, 0, 0, .6); margin-top: 8px; }
+  .big .stars { font-size: 34px; margin-top: 8px; text-shadow: 0 2px 10px rgba(0, 0, 0, .5); }
+  .big .where { color: #fff; font-size: 18px; opacity: .85; margin-top: 6px; text-shadow: 0 2px 10px rgba(0, 0, 0, .6); }
 </style>
 </head>
 <body>
-<div class="wrap" id="wrap">
-  <div class="toast" id="toast"><div class="rate" id="t-rate"></div><div class="txt"><b id="t-title"></b><span id="t-sub"></span><div class="stars" id="t-stars"></div></div></div>
-  <div class="card hidden" id="card">
-    <div class="top"><span class="flt" id="flt">----</span><span class="type" id="type"></span><span class="phase" id="phase">Parked</span></div>
-    <div class="route">
-      <div class="apt"><b id="dep">----</b><small id="depn"></small></div>
-      <div class="bar"><i id="prog" style="width:0"></i><svg id="plane" viewBox="0 0 24 24" style="left:0"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg></div>
-      <div class="apt r"><b id="arr">----</b><small id="arrn"></small></div>
-    </div>
-    <div class="nums">
-      <div><span>Altitude</span><b id="alt">--</b></div>
-      <div><span>Ground speed</span><b id="gs">--</b></div>
-      <div><span>Vertical</span><b id="vs">--</b></div>
-      <div><span id="rem-l">To go</span><b id="rem">--</b></div>
-    </div>
-  </div>
-</div>
+<div class="wrap" id="wrap"></div>
 <script>
 (() => {
   const q = new URLSearchParams(location.search);
-  const $ = id => document.getElementById(id);
-  const wrap = $('wrap');
-  wrap.classList.add(['bl', 'br', 'tl', 'tr'].includes(q.get('pos')) ? q.get('pos') : 'bl');
+  const STYLES = ['card', 'strip', 'pass', 'instruments', 'minimal', 'landing'];
+  const style = STYLES.includes(q.get('style')) ? q.get('style') : 'card';
+  const wrap = document.getElementById('wrap');
+  const defPos = { card: 'bl', strip: 'bc', pass: 'bl', instruments: 'br', minimal: 'tc', landing: 'bc' }[style];
+  const pos = ['bl', 'br', 'tl', 'tr', 'tc', 'bc'].includes(q.get('pos')) ? q.get('pos') : defPos;
+  wrap.classList.add(style === 'strip' ? (pos.startsWith('t') ? 'tl' : 'bl') : pos);
+  if (style === 'strip') wrap.classList.add('full');
   if (q.get('theme') === 'light') document.documentElement.dataset.theme = 'light';
-  if (q.get('compact') === '1') wrap.classList.add('compact');
+  if (/^[0-9a-f]{6}$/i.test(q.get('accent') || '')) document.documentElement.style.setProperty('--accent', '#' + q.get('accent'));
   const scale = parseFloat(q.get('scale') || '1');
-  if (scale > 0.3 && scale < 4) wrap.style.transform = `scale(${scale})`;
+  if (scale > 0.3 && scale < 4 && style !== 'strip') wrap.style.scale = String(scale);
 
   const PHASES = ['At the gate', 'Taxiing out', 'In flight', 'Taxiing in', 'Arrived'];
-  let flight = null, sim = null, lastLanding = null, toastTimer = null;
+  const PLANE = '<svg viewBox="0 0 24 24"><path class="plane" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>';
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const n = v => Math.round(v).toLocaleString('en-GB');
   const nm = (a, b, c, d) => { const r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 3440.065 * 2 * Math.asin(Math.sqrt(x)); };
-  const ends = f => { const n = (f?.navlog || []).filter(x => x.lat != null && x.lon != null); return n.length >= 2 ? [n[0], n[n.length - 1]] : null; };
-  const rating = r => (r < 120 ? 'Butter' : r < 250 ? 'Smooth' : r < 400 ? 'Normal' : r < 600 ? 'Firm' : 'Hard');
-  const stars = n => '★'.repeat(Math.floor(n)) + (n % 1 ? '½' : '') + '☆'.repeat(5 - Math.ceil(n));
+  const rating = r => (r < 60 ? 'Butter' : r < 120 ? 'Butter' : r < 250 ? 'Smooth' : r < 400 ? 'Normal' : r < 600 ? 'Firm' : 'Hard');
+  const starText = s => '★'.repeat(Math.floor(s)) + (s % 1 ? '½' : '') + '☆'.repeat(5 - Math.ceil(s));
+  const hhmm = iso => (iso ? new Date(iso).toISOString().slice(11, 16) + 'z' : '--');
+
+  let flight = null, sim = null, lastLanding = null, toastTimer = null;
+
+  // Everything the styles show, worked out once.
+  function model() {
+    const f = flight;
+    if (!f || !f.dep) return null;
+    const live = !!sim?.connected;
+    const arr = f.diversion ? f.diversion.to : f.arr;
+    const navs = (f.navlog || []).filter(x => x.lat != null && x.lon != null);
+    let progress = f.times?.in || f.times?.on ? 1 : 0, toGo = null, eta = null;
+    if (navs.length >= 2 && sim?.hasPosition && !f.times?.on) {
+      const a = navs[0], b = navs[navs.length - 1];
+      const total = nm(a.lat, a.lon, b.lat, b.lon);
+      toGo = nm(sim.lat, sim.lon, b.lat, b.lon);
+      progress = total > 1 ? Math.max(0, Math.min(1, 1 - toGo / total)) : 0;
+      if (sim.gsKt > 80) eta = toGo / sim.gsKt * 60;
+    }
+    return {
+      flt: f.flightNo || f.callsign || '----', type: f.type || '', reg: f.reg || '', dep: f.dep, arr: arr || '----',
+      depName: f.depName || '', arrName: f.diversion ? 'Diverting' : f.arrName || '',
+      phase: f.closed ? 'Flight complete' : live ? PHASES[sim.stage ?? 0] || '' : f.times?.in ? 'Arrived' : 'Simulator offline',
+      live, progress, toGo, eta,
+      alt: live ? (sim.altFt > 18000 ? 'FL' + String(Math.round(sim.altFt / 100)).padStart(3, '0') : n(sim.altFt) + ' ft') : '--',
+      altRaw: live ? sim.altFt : null, gs: live ? n(sim.gsKt) : '--', ias: live && sim.iasKt != null ? n(sim.iasKt) : null,
+      vs: live ? (sim.vsFpm > 0 ? '+' : '') + n(sim.vsFpm) : '--', vsRaw: live ? sim.vsFpm : 0,
+      hdg: live && sim.hdg != null ? String(Math.round(sim.hdg) % 360).padStart(3, '0') : '---', hdgRaw: live ? sim.hdg || 0 : 0,
+      fob: live && sim.fobKg ? n(sim.fobKg) : '--',
+      togoText: toGo != null ? `${n(toGo)} nm` + (eta != null ? ` · ${Math.floor(eta / 60)}:${String(Math.round(eta % 60)).padStart(2, '0')}` : '') : f.landing?.rate != null ? n(f.landing.rate) + ' fpm' : '--',
+      togoLbl: toGo != null ? 'To go' : f.landing?.rate != null ? 'Landing' : 'To go',
+      std: hhmm(f.times?.std), sta: hhmm(f.times?.sta), out: f.times?.out, pax: f.load?.final?.pax ?? f.load?.booked ?? null,
+    };
+  }
+
+  const barHtml = p => `<div class="bar"><i style="width:${(p * 100).toFixed(1)}%"></i><span style="position:absolute;left:${(p * 100).toFixed(1)}%;top:50%">${PLANE.replace('<svg', '<svg style="position:absolute;width:22px;height:22px;transform:translate(-50%,-50%) rotate(90deg)"')}</span></div>`;
+
+  const RENDER = {
+    card: m => `<div class="card">
+      <div class="top"><span class="flt">${esc(m.flt)}</span><span class="sub">${esc([m.type, m.reg].filter(Boolean).join(' · '))}</span><span class="chip">${esc(m.phase)}</span></div>
+      <div class="route"><div class="apt"><b>${esc(m.dep)}</b><small>${esc(m.depName.slice(0, 26))}</small></div>${barHtml(m.progress)}<div class="apt r"><b>${esc(m.arr)}</b><small>${esc(m.arrName.slice(0, 26))}</small></div></div>
+      <div class="nums"><div><span class="lbl">Altitude</span><b class="num">${m.alt}</b></div><div><span class="lbl">Ground speed</span><b class="num">${m.gs} kt</b></div>
+      <div><span class="lbl">Vertical</span><b class="num">${m.vs} fpm</b></div><div><span class="lbl">${m.togoLbl}</span><b class="num">${m.togoText}</b></div></div></div>`,
+
+    strip: m => `<div class="strip">
+      <div class="id"><span class="flt">${esc(m.flt)}</span><small>${esc(m.phase)}</small></div>
+      <div class="rt"><b>${esc(m.dep)}</b><span class="sub">→</span><b>${esc(m.arr)}</b></div>
+      <div class="prog"><span class="lbl">${esc(m.depName || m.dep)} → ${esc(m.arrName || m.arr)}</span>${barHtml(m.progress)}</div>
+      <div><span class="lbl">Altitude</span><b class="num">${m.alt}</b></div>
+      <div><span class="lbl">Speed</span><b class="num">${m.gs} kt</b></div>
+      <div><span class="lbl">Vertical</span><b class="num">${m.vs}</b></div>
+      <div><span class="lbl">${m.togoLbl}</span><b class="num">${m.togoText}</b></div></div>`,
+
+    pass: m => `<div class="pass"><div class="main">
+      <div class="hd"><span>Boarding pass · NAVDECK</span><span>${esc(m.flt)}</span></div>
+      <div class="route"><div class="apt"><b>${esc(m.dep)}</b><small>${esc(m.depName.slice(0, 24))}</small></div>${barHtml(m.progress)}<div class="apt r"><b>${esc(m.arr)}</b><small>${esc(m.arrName.slice(0, 24))}</small></div></div>
+      <div class="row"><div><span class="lbl">Departs</span><b class="num">${m.std}</b></div><div><span class="lbl">Arrives</span><b class="num">${m.sta}</b></div>
+      <div><span class="lbl">Aircraft</span><b class="num">${esc(m.type || '--')}</b></div><div><span class="lbl">${m.togoLbl}</span><b class="num">${m.togoText}</b></div></div></div>
+      <div class="stub"><div><span class="lbl">Altitude</span><b class="num">${m.alt}</b></div><div><span class="lbl">Speed</span><b class="num">${m.gs} kt</b></div>
+      <span class="stamp">${esc(m.phase)}</span><div class="barcode"></div></div></div>`,
+
+    instruments: m => `<div class="inst">
+      <div class="tile wide"><span class="flt">${esc(m.flt)}</span><span class="sub">${esc(m.dep)} → ${esc(m.arr)}</span><span class="chip">${esc(m.phase)}</span></div>
+      <div class="tile"><span class="lbl">${m.ias != null ? 'Airspeed' : 'Ground speed'}</span><b class="num">${m.ias ?? m.gs}</b><small>kt</small></div>
+      <div class="tile"><span class="lbl">Altitude</span><b class="num">${m.altRaw != null ? n(m.altRaw) : '--'}</b><small>ft</small></div>
+      <div class="tile"><span class="lbl">Vertical</span><b class="num"><span class="vsarrow" style="transform:rotate(${Math.max(-60, Math.min(60, -m.vsRaw / 40))}deg)">➜</span> ${m.vs}</b></div>
+      <div class="tile"><svg class="rose" viewBox="-25 -25 50 50"><circle r="21"/><g transform="rotate(${m.hdgRaw})"><path d="M0-19 5-4 0-8-5-4z"/></g></svg><span class="lbl">Heading</span><b class="num">${m.hdg}°</b></div>
+      <div class="tile"><span class="lbl">Ground speed</span><b class="num">${m.gs}</b><small>kt</small></div>
+      <div class="tile"><span class="lbl">${m.togoLbl}</span><b class="num" style="font-size:17px">${m.togoText}</b></div></div>`,
+
+    minimal: m => `<div class="mini"><span class="dot" style="${m.live ? '' : 'background:var(--muted);box-shadow:none'}"></span><b>${esc(m.flt)}</b><span>${esc(m.dep)} → ${esc(m.arr)}</span><span class="sep"></span>
+      <span class="sub">${esc(m.phase)}</span><span class="sep"></span><span class="num">${m.alt}</span><span class="num">${m.gs} kt</span><span class="sep"></span><span class="num">${m.togoText}</span></div>`,
+
+    landing: () => '',
+  };
+
+  const TOAST = '<div class="toast" id="toast"><div class="rate" id="t-rate"></div><div class="txt"><b id="t-title"></b><span id="t-sub"></span><div class="stars" id="t-stars"></div></div></div>';
+  const BIG = '<div class="big" id="big"><div class="word" id="b-word"></div><div class="rate" id="b-rate"></div><div class="stars" id="b-stars"></div><div class="where" id="b-where"></div></div>';
 
   function draw() {
-    const f = flight;
-    $('card').classList.toggle('hidden', !f || !f.dep);
-    if (!f || !f.dep) return;
-    const arr = f.diversion ? f.diversion.to : f.arr;
-    $('flt').textContent = f.flightNo || f.callsign || '----';
-    $('type').textContent = [f.type, f.reg].filter(Boolean).join(' · ');
-    $('dep').textContent = f.dep || '----'; $('arr').textContent = arr || '----';
-    $('depn').textContent = (f.depName || '').slice(0, 26); $('arrn').textContent = (f.diversion ? 'Diverting' : f.arrName || '').slice(0, 26);
-    const st = sim?.connected ? sim.stage ?? 0 : null;
-    $('phase').textContent = f.closed ? 'Flight complete' : st != null ? PHASES[st] || '' : f.times?.in ? 'Arrived' : 'Simulator offline';
-    let p = f.times?.in ? 1 : 0, rem = null;
-    const e = ends(f);
-    if (e && sim?.hasPosition && !f.times?.in) {
-      const total = nm(e[0].lat, e[0].lon, e[1].lat, e[1].lon), left = nm(sim.lat, sim.lon, e[1].lat, e[1].lon);
-      p = total > 1 ? Math.max(0, Math.min(1, 1 - left / total)) : 0; rem = left;
-    }
-    $('prog').style.width = (p * 100).toFixed(1) + '%';
-    $('plane').style.left = (p * 100).toFixed(1) + '%';
-    const n = v => Math.round(v).toLocaleString('en-GB');
-    $('alt').textContent = sim?.connected ? (sim.altFt > 18000 ? 'FL' + String(Math.round(sim.altFt / 100)).padStart(3, '0') : n(sim.altFt) + ' ft') : '--';
-    $('gs').textContent = sim?.connected ? n(sim.gsKt) + ' kt' : '--';
-    $('vs').textContent = sim?.connected ? (sim.vsFpm > 0 ? '+' : '') + n(sim.vsFpm) + ' fpm' : '--';
-    if (rem != null && sim.gsKt > 80) { const m = rem / sim.gsKt * 60; $('rem-l').textContent = 'To go'; $('rem').textContent = `${n(rem)} nm · ${Math.floor(m / 60)}:${String(Math.round(m % 60)).padStart(2, '0')}`; }
-    else if (rem != null) { $('rem-l').textContent = 'To go'; $('rem').textContent = n(rem) + ' nm'; }
-    else { $('rem-l').textContent = 'Landing'; $('rem').textContent = f.landing?.rate != null ? n(f.landing.rate) + ' fpm' : '--'; }
+    const m = model();
+    if (!document.getElementById('toast') && !document.getElementById('big')) wrap.insertAdjacentHTML('afterbegin', style === 'landing' ? '' : TOAST);
+    if (style === 'landing' && !document.getElementById('big')) document.body.insertAdjacentHTML('beforeend', BIG);
+    let body = document.getElementById('ov');
+    if (!body) { body = document.createElement('div'); body.id = 'ov'; wrap.append(body); }
+    body.innerHTML = m ? RENDER[style](m) : '';
     // landing pop-up, once per landing
-    const l = f.landing;
-    const key = l?.rate != null ? `${f.id}|${f.times?.on}` : null;
+    const f = flight, key = f?.landing?.rate != null ? `${f.id}|${f.times?.on}` : null;
     if (key && lastLanding !== null && key !== lastLanding) showLanding(f);
     if (lastLanding === null || key) lastLanding = key || '';
   }
 
   function showLanding(f) {
-    const r = f.landing.rate;
-    $('toast').style.borderLeftColor = r < 250 ? 'var(--good)' : r < 600 ? 'var(--warn)' : 'var(--bad)';
-    $('t-rate').textContent = Math.round(r);
-    $('t-title').textContent = `${rating(r)} landing · ${Math.round(r)} fpm`;
-    $('t-sub').textContent = `${f.flightNo || f.callsign || ''} at ${f.landing.runway ? (f.landing.airport || '') + ' ' + f.landing.runway : f.arr}`;
-    $('t-stars').textContent = f.scores?.paxStars ? stars(f.scores.paxStars) : '';
-    $('toast').classList.add('show');
+    const r = Math.round(f.landing.rate), col = r < 250 ? 'var(--good)' : r < 600 ? 'var(--warn)' : 'var(--bad)';
+    const where = `${f.flightNo || f.callsign || ''} at ${f.landing.runway ? (f.landing.airport || '') + ' ' + f.landing.runway : f.diversion?.to || f.arr}`;
+    const stars = f.scores?.paxStars ? starText(f.scores.paxStars) : '';
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => $('toast').classList.remove('show'), 15000);
+    if (style === 'landing') {
+      const big = document.getElementById('big');
+      document.getElementById('b-word').textContent = rating(r);
+      document.getElementById('b-word').style.color = col;
+      document.getElementById('b-rate').textContent = `${r} fpm`;
+      document.getElementById('b-stars').textContent = stars;
+      document.getElementById('b-where').textContent = where;
+      big.classList.add('show');
+      toastTimer = setTimeout(() => big.classList.remove('show'), 12000);
+      return;
+    }
+    const t = document.getElementById('toast');
+    t.style.borderLeftColor = col;
+    document.getElementById('t-rate').textContent = r;
+    document.getElementById('t-title').textContent = `${rating(r)} landing · ${r} fpm`;
+    document.getElementById('t-sub').textContent = where;
+    document.getElementById('t-stars').textContent = stars;
+    t.classList.add('show');
+    toastTimer = setTimeout(() => t.classList.remove('show'), 15000);
   }
 
   async function start() {
@@ -133,17 +252,19 @@
     const es = new EventSource('/api/events');
     es.onmessage = ev => {
       try {
-        const m = JSON.parse(ev.data);
-        if (m.t === 'sim') { sim = m.d; draw(); } else if (m.t === 'doc' && m.doc === 'flight') { flight = m.d; draw(); }
+        const msg = JSON.parse(ev.data);
+        if (msg.t === 'sim') { sim = msg.d; draw(); } else if (msg.t === 'doc' && msg.doc === 'flight') { flight = msg.d; draw(); }
       } catch { /* ignore */ }
     };
     es.onerror = () => { es.close(); setTimeout(start, 5000); };
   }
-  if (q.get('demo') === '1') {   // preview with sample data (Settings → Twitch → Preview)
-    flight = { id: 'demo', flightNo: 'BAW428', type: 'A20N', reg: 'G-TTNA', dep: 'EGLL', arr: 'EHAM', depName: 'London Heathrow', arrName: 'Amsterdam Schiphol', times: {}, navlog: [{ lat: 51.47, lon: -0.46 }, { lat: 52.31, lon: 4.76 }] };
-    sim = { connected: true, hasPosition: true, stage: 2, lat: 51.9, lon: 2.4, altFt: 25000, gsKt: 438, vsFpm: 0 };
+
+  if (q.get('demo') === '1') {   // sample flight, for the previews in Settings
+    flight = { id: 'demo', flightNo: 'BAW428', type: 'A20N', reg: 'G-TTNA', dep: 'EGLL', arr: 'EHAM', depName: 'London Heathrow', arrName: 'Amsterdam Schiphol',
+      times: { std: '2026-12-08T18:40:00Z', sta: '2026-12-08T20:00:00Z' }, navlog: [{ lat: 51.47, lon: -0.46 }, { lat: 52.31, lon: 4.76 }] };
+    sim = { connected: true, hasPosition: true, stage: 2, lat: 51.9, lon: 2.4, altFt: 25000, gsKt: 438, iasKt: 286, hdg: 74, vsFpm: -1200, fobKg: 5400 };
     draw();
-    setTimeout(() => { flight = { ...flight, landing: { rate: 142, runway: '18R', airport: 'EHAM' }, times: { on: 'x' }, scores: { paxStars: 4.5 } }; showLanding(flight); }, 1500);
+    if (q.get('land') !== '0') setTimeout(() => { flight = { ...flight, landing: { rate: 142, runway: '18R', airport: 'EHAM' }, times: { ...flight.times, on: 'x' }, scores: { paxStars: 4.5 } }; showLanding(flight); }, 1200);
   } else start();
 })();
 </script>

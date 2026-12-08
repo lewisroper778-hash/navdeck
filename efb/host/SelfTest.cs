@@ -249,14 +249,6 @@ internal static class SelfTest
                 Check(!impOutbox.EnqueueStats(impH0!), "imported flights are not sent to the leaderboard");
             }
 
-            // Twitch chat messages for each flight event
-            {
-                var twInfo = new JsonObject { ["flightNo"] = "BAW428", ["dep"] = "EGLL", ["arr"] = "EHAM", ["type"] = "A20N", ["pax"] = "158", ["rate"] = 138.0, ["rating"] = "Smooth", ["runway"] = "EHAM 18R", ["flightTime"] = "0:54", ["blockTime"] = "1:12" };
-                var twLanding = TwitchClient.Message("landing", twInfo) ?? "";
-                Check(twLanding.Contains("BAW428") && twLanding.Contains("EHAM 18R") && twLanding.Contains("138 fpm") && (TwitchClient.Message("pushback", twInfo) ?? "").Contains("158 passengers") && TwitchClient.Message("other", twInfo) is null,
-                    "Twitch chat messages: " + twLanding);
-            }
-
             // ACARS (Hoppie) replies are read correctly
             {
                 var acarsMsgs = HoppieClient.Parse("ok {EGLL cpdlc {/data2/2/1/NE/LOGON ACCEPTED}} {SERVER info {EGLL ATIS INFO B 1920Z 24014KT}}");

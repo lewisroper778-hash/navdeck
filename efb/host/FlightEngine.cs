@@ -288,6 +288,8 @@ internal sealed class FlightEngine
                     ["lon"] = Math.Round(s.Lon, 5),
                     ["altFt"] = Math.Round(s.AltFt),
                     ["gsKt"] = Math.Round(s.GroundSpeedKt),
+                    ["hdg"] = Math.Round(s.HeadingDeg),
+                    ["iasKt"] = double.IsFinite(s.IasKt) ? Math.Round(s.IasKt) : null,
                     ["vsFpm"] = double.IsFinite(s.VerticalSpeedFpm) ? Math.Round(s.VerticalSpeedFpm) : 0,
                     ["fobKg"] = fobKg ?? 0,
                     ["onGround"] = s.OnGround,

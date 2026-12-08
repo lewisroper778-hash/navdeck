@@ -790,3 +790,13 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size
 .seg.small button { padding: 5px 10px; font-size: 12px; }
 .logbook-tbl td { white-space: nowrap; }
 .stars-sm { letter-spacing: 1px; color: #ffc94d; }
+.setting.wide { flex-direction: column; align-items: stretch; }
+.setting.wide .control { max-width: none; }
+.ov-opts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.ov-item { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: color-mix(in srgb, var(--text) 3%, transparent); display: flex; flex-direction: column; }
+.ov-thumb { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: linear-gradient(160deg, #3d5a80 0%, #98c1d9 55%, #e0fbfc 56%, #8a9a5b 57%, #5c6b3a 100%); }
+.ov-thumb iframe { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform: scale(var(--ovs, .17)); transform-origin: 0 0; pointer-events: none; }
+.ov-meta { padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.ov-meta small { color: var(--muted); flex: 1; }
+@media (max-width: 700px) { .ov-opts { grid-template-columns: 1fr 1fr; } }

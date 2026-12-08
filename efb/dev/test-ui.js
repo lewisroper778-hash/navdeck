@@ -567,29 +567,35 @@ async function sign(page) {
     await page.waitForFunction(() => /WILCO/.test(document.querySelector('#acars-card .acars-list')?.innerText || '') && !document.querySelector('#acars-card .acars-answers'));
     check(true, 'ACARS: a CPDLC instruction is answered with WILCO');
     await page.locator('#sec-acars').screenshot({ path: path.join(OUT, '08c-acars.png') });
-    // Twitch: stream overlay and chat bot
-    const ov = await ctx.newPage();
+    // stream overlays for OBS: every style follows the live flight on a transparent page
+    const ov = await ctx.newPage({ viewport: { width: 1920, height: 1080 } });
     ov.on('pageerror', e => errors.push('overlay pageerror: ' + e.message));
-    await ov.goto(BASE + '/overlay.html?pos=br');
-    await ov.waitForTimeout(800);
-    const ovText = await ov.locator('#card').innerText();
-    check(/EGLL/.test(ovText) && /EHAM/.test(ovText) && await ov.evaluate(() => getComputedStyle(document.body).backgroundColor) === 'rgba(0, 0, 0, 0)', 'stream overlay shows the flight on a transparent background');
-    await ov.goto(BASE + '/overlay.html?demo=1');
-    await ov.waitForSelector('#toast.show');
-    check(/142 fpm/.test(await ov.locator('#toast').innerText()), 'stream overlay pops up the landing rate');
-    await ov.screenshot({ path: path.join(OUT, '24-overlay.png') });
+    for (const st of ['card', 'strip', 'pass', 'instruments', 'minimal']) {
+      await ov.goto(BASE + '/overlay.html?style=' + st);
+      await ov.waitForTimeout(600);
+      const t = await ov.locator('#ov').innerText();
+      check(/EGLL/.test(t) && /EHAM/.test(t) && await ov.evaluate(() => getComputedStyle(document.body).backgroundColor) === 'rgba(0, 0, 0, 0)', `stream overlay "${st}" shows the flight on a transparent background`);
+    }
+    for (const st of ['card', 'strip', 'pass', 'instruments', 'minimal']) {
+      await ov.goto(BASE + '/overlay.html?demo=1&style=' + st);
+      await ov.waitForSelector('#toast.show');
+      await ov.waitForTimeout(500);
+      await ov.screenshot({ path: path.join(OUT, `24-overlay-${st}.png`) });
+    }
+    await ov.goto(BASE + '/overlay.html?demo=1&style=landing&accent=ff6b9d');
+    await ov.waitForSelector('#big.show');
+    check(/BUTTER|SMOOTH/i.test(await ov.locator('#big').innerText()) && /142 fpm/.test(await ov.locator('#big').innerText()), 'landing-only overlay shows a big landing rate at touchdown');
+    await ov.waitForTimeout(500);
+    await ov.screenshot({ path: path.join(OUT, '24-overlay-landing.png') });
     await ov.close();
     await page.evaluate(() => { location.hash = 'settings'; });
     await page.waitForSelector('.settings nav');
-    await page.click('.settings nav button:has-text("Twitch")');
-    await page.waitForSelector('button:has-text("Connect Twitch")');
-    check(/overlay\.html/.test(await page.locator('#view').innerText()), 'Settings shows the overlay address for OBS');
-    await page.click('button:has-text("Connect Twitch")');
-    await page.waitForSelector('.modal :text("WDJB-MJHT")');
-    await page.click('.modal-foot button:has-text("Close")');
-    await page.waitForSelector('text=navdeck_bot → #navdeck_bot', { timeout: 12000 });
-    check(true, 'Twitch chat bot connects with the device code');
-    await shot('25-twitch-settings');
+    await page.click('.settings nav button:has-text("Stream overlay")');
+    await page.waitForSelector('.ov-item');
+    check(await page.locator('.ov-item').count() === 6 && await page.locator('.ov-item iframe').count() === 6, 'Settings shows the six overlay styles with live previews');
+    check(!/twitch/i.test(await page.locator('.settings nav').innerText()), 'no Twitch section in Settings');
+    await page.waitForTimeout(1500);
+    await shot('25-overlay-settings');
     await tab('pilot');
     await page.waitForSelector('.crew-id');
     const pilotText = await page.locator('#view').innerText();

@@ -117,54 +117,54 @@ function devicesControl() {
       : h('span', { class: 'muted' }, 'Shown when the Windows app is running.'));
 }
 
-// Twitch: the OBS overlay address, and the chat bot that posts flight updates in the streamer's chat.
+// Stream overlays for OBS / Streamlabs: a page on this PC with a transparent background that follows the flight live.
+const OVERLAYS = [
+  ['card', 'Flight card', 'Flight, route with progress, altitude, speed, vertical speed and time to go. Bottom left.'],
+  ['strip', 'Broadcast strip', 'A full-width lower third, like a TV sports bar. Bottom of the screen.'],
+  ['pass', 'Boarding pass', 'A boarding pass ticket with times, aircraft and a phase stamp. Bottom left.'],
+  ['instruments', 'Instruments', 'Glass-cockpit tiles: airspeed, altitude, vertical speed with arrow, heading rose. Bottom right.'],
+  ['minimal', 'Minimal', 'One slim line at the top: flight, route, phase, altitude, speed, time to go.'],
+  ['landing', 'Landing only', 'Nothing until touchdown, then a big landing rate with the rating and passenger stars. Combine with any other.'],
+];
+let ovOpts = { pos: '', scale: '1', theme: 'dark', accent: '' };
 function overlayControl() {
   const port = (() => { try { return new URL((S.info.urls || [])[0]).port || '8080'; } catch { return '8080'; } })();
-  const url = `http://localhost:${port}/overlay.html`;
-  return h('div', { class: 'stack', style: { minWidth: '280px', gap: '6px' } },
-    h('div', { class: 'row' }, h('b', { class: 'mono', style: { flex: '1' } }, url),
-      h('button', { class: 'btn small', onclick: () => navigator.clipboard?.writeText(url).then(() => toast('Overlay address copied. In OBS add a Browser source with this address, 1920 × 1080.', 'good')) }, 'Copy')),
-    h('div', { class: 'row' }, h('a', { class: 'btn small', href: 'overlay.html?demo=1', target: '_blank', rel: 'noopener' }, 'Preview'),
-      h('small', { class: 'muted' }, 'Add ?pos=br for the bottom right, &scale=1.3 to make it bigger, &theme=light, &compact=1.')));
-}
-
-let twitchInfo = null;
-function twitchControl() {
-  const box = h('div', { class: 'stack', style: { minWidth: '280px', gap: '8px' } }, h('span', { class: 'muted' }, 'Checking…'));
-  const draw = t => {
-    twitchInfo = t;
-    if (!t || t.available === false && !t.connected) {
-      box.replaceChildren(h('span', { class: 'muted' }, t ? 'Enter the Twitch client ID below to turn on the chat bot.' : 'Available in the Windows app.'));
-      return;
-    }
-    const st = t.status === 'online' ? ['good', 'In chat'] : t.connected ? ['warn', t.status === 'paused' ? 'Paused' : 'Connecting'] : ['', 'Not connected'];
-    box.replaceChildren(
-      h('div', { class: 'row' }, h('span', { class: 'tag ' + st[0] }, st[1]), t.connected && h('b', null, `${t.login} → #${t.channel}`)),
-      h('div', { class: 'row' },
-        !t.connected && h('button', { class: 'btn small primary', onclick: connect }, 'Connect Twitch'),
-        t.connected && h('button', { class: 'btn small', onclick: async () => { try { await api('/api/twitch/test', { method: 'POST', body: {} }); toast('Test message sent to your chat.', 'good'); } catch (e) { toast(e.message, 'bad'); } } }, 'Send test message'),
-        t.connected && h('button', { class: 'btn small danger', onclick: async () => { await api('/api/twitch/disconnect', { method: 'POST', body: {} }); load(); } }, 'Disconnect')));
+  const address = id => {
+    const p = new URLSearchParams({ style: id });
+    if (ovOpts.pos) p.set('pos', ovOpts.pos);
+    if (ovOpts.scale !== '1') p.set('scale', ovOpts.scale);
+    if (ovOpts.theme !== 'dark') p.set('theme', ovOpts.theme);
+    if (ovOpts.accent) p.set('accent', ovOpts.accent.replace('#', ''));
+    return `http://localhost:${port}/overlay.html?${p}`;
   };
-  const load = () => api('/api/twitch').then(draw).catch(() => draw(null));
-  const connect = async () => {
-    let res;
-    try { res = await api('/api/twitch/connect', { method: 'POST', body: {} }); } catch (e) { toast(e.message, 'bad', 'Twitch'); return; }
-    modal({
-      title: 'Connect Twitch',
-      body: h('div', { class: 'stack' },
-        h('p', null, 'On any phone, tablet or computer, open the Twitch activation page, sign in with the account that should post in chat (your own or a bot account), and enter this code:'),
-        h('div', { class: 'big mono', style: { textAlign: 'center', letterSpacing: '.2em' } }, res.code),
-        h('a', { class: 'btn primary', href: res.url, target: '_blank', rel: 'noopener' }, 'Open ' + res.url.replace(/^https?:\/\//, '')),
-        h('p', { class: 'muted' }, 'NAVDECK can only read and send chat messages. The sign-in stays on your PC. This window can be closed; the connection finishes by itself.')),
-      buttons: [{ label: 'Close', value: null }],
-    });
-    const until = Date.now() + 10 * 60000;
-    const poll = async () => { const t = await api('/api/twitch').catch(() => null); if (t?.connected) { draw(t); return; } if (Date.now() < until) setTimeout(poll, 4000); };
-    setTimeout(poll, 5000);
+  const grid = h('div', { class: 'ov-grid' });
+  const drawGrid = () => { grid.replaceChildren(...OVERLAYS.map(([id, name, about]) => {
+    const prev = new URLSearchParams({ style: id, demo: '1', land: id === 'landing' ? '1' : '0' });
+    if (ovOpts.theme !== 'dark') prev.set('theme', ovOpts.theme);
+    if (ovOpts.accent) prev.set('accent', ovOpts.accent.replace('#', ''));
+    if (ovOpts.pos) prev.set('pos', ovOpts.pos);
+    return h('div', { class: 'ov-item', 'data-style': id },
+      h('div', { class: 'ov-thumb' }, h('iframe', { src: 'overlay.html?' + prev, title: name + ' preview', loading: 'lazy', tabindex: '-1' })),
+      h('div', { class: 'ov-meta' }, h('b', null, name), h('small', null, about),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn small primary', onclick: () => navigator.clipboard?.writeText(address(id)).then(() => toast(`In OBS: Sources → + → Browser, paste the address, width 1920, height 1080.`, 'good', name + ' address copied')).catch(() => toast(address(id))) }, 'Copy address'),
+          h('a', { class: 'btn small', href: 'overlay.html?' + new URLSearchParams({ style: id, demo: '1' }), target: '_blank', rel: 'noopener' }, 'Open'))));
+  }));
+    requestAnimationFrame(() => grid.querySelectorAll('.ov-thumb').forEach(t => t.clientWidth && t.style.setProperty('--ovs', String(t.clientWidth / 1920))));
   };
-  if (twitchInfo) draw(twitchInfo);
-  load();
-  return box;
+  const sel = (key, opts) => h('select', { class: 'input', onchange: e => { ovOpts[key] = e.target.value; drawGrid(); } }, opts.map(([v, l]) => h('option', { value: v, selected: ovOpts[key] === v }, l)));
+  const accent = h('input', { class: 'input', type: 'color', value: ovOpts.accent || '#4fc3f7', onchange: e => { ovOpts.accent = e.target.value; drawGrid(); } });
+  drawGrid();
+  // the previews are full 1920 × 1080 pages shrunk to fit their tile
+  try { new ResizeObserver(() => grid.querySelectorAll('.ov-thumb').forEach(t => t.style.setProperty('--ovs', String(t.clientWidth / 1920)))).observe(grid); } catch { /* older browsers: default size */ }
+  return h('div', { class: 'stack' },
+    h('div', { class: 'ov-opts' },
+      h('label', { class: 'field' }, h('span', null, 'Position'), sel('pos', [['', 'Style default'], ['bl', 'Bottom left'], ['bc', 'Bottom centre'], ['br', 'Bottom right'], ['tl', 'Top left'], ['tc', 'Top centre'], ['tr', 'Top right']])),
+      h('label', { class: 'field' }, h('span', null, 'Size'), sel('scale', [['0.8', 'Small'], ['1', 'Normal'], ['1.25', 'Large'], ['1.5', 'Extra large']])),
+      h('label', { class: 'field' }, h('span', null, 'Theme'), sel('theme', [['dark', 'Dark'], ['light', 'Light']])),
+      h('label', { class: 'field' }, h('span', null, 'Accent colour'), accent)),
+    grid,
+    h('p', { class: 'muted' }, 'The address uses localhost, so OBS must run on the same PC as NAVDECK. Every overlay pops up your landing rate at touchdown. You can add more than one, for example Minimal at the top and Landing only in the middle.'));
 }
 
 function topics() {
@@ -179,15 +179,8 @@ function topics() {
       row('Company name', 'Shown on the journey log.', text(['company'], st.company, 'Airline or virtual airline')),
       row('Company e-mail', 'Used by "Send to company".', text(['companyEmail'], st.companyEmail, 'ops@example.com', 'email')),
     ] },
-    { id: 'twitch', label: 'Twitch', rows: [
-      row('Stream overlay', 'Shows your flight on stream: flight number, route with progress, altitude, speed, time to go, and a pop-up with the landing rate. In OBS or Streamlabs add a Browser source on this PC with this address (1920 × 1080); the background is transparent.', overlayControl()),
-      row('Chat bot', 'Posts in your Twitch chat when you push back, take off, land (with the landing rate) and arrive on blocks.', twitchControl()),
-      row('Post in chat', 'Turn chat posts off without disconnecting.', toggle(['twitchChat'], st.twitchChat !== false, 'Post flight updates in Twitch chat')),
-      row('Channel', 'The chat to post in. Leave empty for the channel of the signed-in account (use this when the bot is a separate account).', text(['twitchChannel'], st.twitchChannel || '', 'your channel name')),
-      ...[['pushback', 'Pushback'], ['takeoff', 'Take-off'], ['landing', 'Landing with landing rate'], ['gatein', 'On blocks']].map(([k, label]) =>
-        row(label, '', toggle(['twitchEvent_' + k], st['twitchEvent_' + k] !== false, 'Post ' + label))),
-      row('Twitch client ID', 'Only needed when this version has no Twitch app built in: create an app at dev.twitch.tv/console (category Application Integration, client type Public, redirect http://localhost) and paste its client ID. A client ID is not a password.',
-        text(['twitchClientId'], st.twitchClientId || '', 'Client ID')),
+    { id: 'overlay', label: 'Stream overlay', rows: [
+      { ...row('Stream overlays for OBS', 'Show your flight on stream. Pick a style, copy its address, and in OBS or Streamlabs add a Browser source with it (1920 × 1080). The background is transparent and it follows the simulator live.', overlayControl()), wide: true },
     ] },
     { id: 'acars', label: 'ACARS', rows: [
       row('Hoppie logon code', 'Your own code for the Hoppie ACARS network (free, from hoppie.nl). Used for ATIS, departure clearance and CPDLC with VATSIM and IVAO controllers on the Ops page. Keep it to yourself.',
@@ -289,7 +282,7 @@ export default {
         : all.filter(t => t.id === topic);
       nav.replaceChildren(...all.map(t => h('button', { class: !query && t.id === topic ? 'on' : '', onclick: () => { topic = t.id; query = ''; search.value = ''; draw(); } }, t.label)));
       body.replaceChildren(...shown.map(t => h('div', { class: 'card' }, h('h3', null, t.label),
-        t.rows.length ? t.rows.map(r => h('div', { class: 'setting' }, h('div', { class: 'info' }, h('b', null, r.title), r.hint && h('small', null, r.hint)), h('div', { class: 'control' }, r.control)))
+        t.rows.length ? t.rows.map(r => h('div', { class: 'setting' + (r.wide ? ' wide' : '') }, h('div', { class: 'info' }, h('b', null, r.title), r.hint && h('small', null, r.hint)), h('div', { class: 'control' }, r.control)))
           : h('div', { class: 'empty' }, 'No setting matches.'))));
     };
     search.addEventListener('input', () => { query = search.value.trim(); draw(); });

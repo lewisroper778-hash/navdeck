@@ -28,7 +28,6 @@ internal sealed class EfbServer : IAsyncDisposable
     public Func<string, Task<byte[]>>? PdfRenderer { get; set; }
     public ReportOutbox? Outbox { get; set; }
     public HoppieClient? Hoppie { get; set; }
-    public TwitchClient? Twitch { get; set; }
     public FlightEngine? Engine { get; set; }
 
     public EfbServer(Store store, FlightEngine engine)
@@ -390,20 +389,6 @@ internal sealed class EfbServer : IAsyncDisposable
 
         // Weather briefing: METAR and TAF from the Aviation Weather Center (aviationweather.gov) plus the runways of
         // each airport for the crosswind. Cached for 10 minutes. ?ids=EGLL,EHAM,EBBR
-        // Twitch: chat bot sign-in and status (the token itself never leaves this PC)
-        app.MapGet("/api/twitch", async ctx => await Json(ctx, Twitch?.Info() ?? new JsonObject { ["available"] = false }));
-        app.MapPost("/api/twitch/connect", async ctx =>
-        {
-            var res = Twitch is null ? new JsonObject { ["error"] = "Twitch is not available." } : await Twitch.StartLoginAsync(ctx.RequestAborted);
-            await Json(ctx, res, res["error"] is null ? 200 : 400);
-        });
-        app.MapPost("/api/twitch/disconnect", async ctx => { Twitch?.Disconnect(); await Json(ctx, new JsonObject { ["ok"] = true }); });
-        app.MapPost("/api/twitch/test", async ctx =>
-        {
-            var error = Twitch is null ? "Twitch is not available." : await Twitch.SendTestAsync();
-            await Json(ctx, error is null ? new JsonObject { ["ok"] = true } : new JsonObject { ["error"] = error }, error is null ? 200 : 400);
-        });
-
         // ACARS (Hoppie): send a message, and the connection status
         app.MapPost("/api/acars/send", async ctx =>
         {
