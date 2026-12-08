@@ -59,6 +59,14 @@
     </AssemblyAttribute>
   </ItemGroup>
 
+  <!-- Optional live flight updates channel (GitHub secret EFB_DISCORD_LIVE_WEBHOOK). -->
+  <ItemGroup Condition="'$(EFB_DISCORD_LIVE_WEBHOOK)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>DiscordLiveWebhook</_Parameter1>
+      <_Parameter2>$(EFB_DISCORD_LIVE_WEBHOOK)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
   <!-- Optional Google Drive upload of journey logs: the private Apps Script web app link (GitHub secret EFB_GDRIVE_URL). -->
   <ItemGroup Condition="'$(EFB_GDRIVE_URL)' != ''">
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">

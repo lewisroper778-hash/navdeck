@@ -15,7 +15,7 @@ internal sealed class ReportOutbox : IDisposable
 
     private readonly Store _store;
     private readonly string _dir, _failedDir;
-    private readonly string? _webhook, _safetyWebhook, _faultsWebhook, _driveUrl;
+    private readonly string? _webhook, _safetyWebhook, _faultsWebhook, _driveUrl, _liveWebhook;
     private readonly CancellationTokenSource _cts = new();
     private readonly SemaphoreSlim _wake = new(0);
     private readonly SemaphoreSlim _sending = new(1, 1);
@@ -24,11 +24,13 @@ internal sealed class ReportOutbox : IDisposable
     public Func<string, Task<byte[]>>? PdfRenderer { get; set; }
 
     public ReportOutbox(Store store, string? webhookUrl = null, bool useBuiltIn = true, string? safetyWebhookUrl = null, string? faultsWebhookUrl = null,
-        string? driveUrl = null)
+        string? driveUrl = null, string? liveWebhookUrl = null)
     {
         _store = store;
         // Google Drive upload: the private link of the Apps Script web app (GitHub secret EFB_GDRIVE_URL), kept secret like a webhook.
         _driveUrl = Valid(driveUrl) ? driveUrl : useBuiltIn && Valid(BuiltInWebhook("DriveUploadUrl")) ? BuiltInWebhook("DriveUploadUrl") : null;
+        // Live flight updates (pushback, airborne, landed, on blocks): only to their own channel (EFB_DISCORD_LIVE_WEBHOOK).
+        _liveWebhook = Valid(liveWebhookUrl) ? liveWebhookUrl : useBuiltIn && Valid(BuiltInWebhook("DiscordLiveWebhook")) ? BuiltInWebhook("DiscordLiveWebhook") : null;
         _webhook = Valid(webhookUrl) ? webhookUrl : useBuiltIn && Valid(BuiltInWebhook()) ? BuiltInWebhook() : null;
         // Safety reports go to their own channel when a second webhook is set, otherwise with the journey logs.
         _safetyWebhook = Valid(safetyWebhookUrl) ? safetyWebhookUrl
@@ -47,6 +49,26 @@ internal sealed class ReportOutbox : IDisposable
     public bool FaultsAvailable => _faultsWebhook is not null;
     public bool FaultsSeparate => _faultsWebhook is not null && _faultsWebhook != _safetyWebhook && _faultsWebhook != _webhook;
     public bool DriveAvailable => _driveUrl is not null;
+    public bool LiveAvailable => _liveWebhook is not null;
+
+    // A live flight update: "pushback", "takeoff", "landing" or "gatein", with a snapshot of the flight.
+    // Not worth posting once it is old (the PC was offline), so it is dropped after 30 minutes.
+    public bool EnqueueLive(string ev, JsonObject info)
+    {
+        if (!LiveAvailable) return false;
+        var item = new JsonObject
+        {
+            ["kind"] = "live",
+            ["event"] = ev,
+            ["info"] = info.DeepClone(),
+            ["queued"] = J.Iso(DateTime.UtcNow),
+            ["tries"] = 0,
+            ["nextTry"] = J.Iso(DateTime.UtcNow),
+        };
+        File.WriteAllText(Path.Combine(_dir, $"live-{DateTime.UtcNow:yyyyMMddHHmmssfff}-{ev}.json"), item.ToJsonString());
+        _wake.Release();
+        return true;
+    }
     public int Pending => Directory.EnumerateFiles(_dir, "*.json").Count();
 
     private static bool Valid(string? url) =>
@@ -229,10 +251,11 @@ internal sealed class ReportOutbox : IDisposable
     // Sends every report whose retry time has come. Returns how many were sent.
     public async Task<int> SendDueAsync(CancellationToken token = default, bool ignoreSchedule = false)
     {
-        if ((!Available && !SafetyAvailable && !FaultsAvailable && !DriveAvailable) || PdfRenderer is null) return 0;
+        if ((!Available && !SafetyAvailable && !FaultsAvailable && !DriveAvailable && !LiveAvailable) || PdfRenderer is null) return 0;
         var discordOn = J.Bool(_store.Settings["sendReports"], true);
         var driveOn = J.Bool(_store.Settings["driveUpload"], true);
-        if (!discordOn && !driveOn) return 0;
+        var liveOn = J.Bool(_store.Settings["liveUpdates"], true);
+        if (!discordOn && !driveOn && !liveOn) return 0;
         await _sending.WaitAsync(token);
         var sent = 0;
         try
@@ -245,13 +268,16 @@ internal sealed class ReportOutbox : IDisposable
                 var safety = J.Str(item["kind"]) == "safety";
                 var fault = J.Str(item["kind"]) == "fault";
                 var drive = J.Str(item["kind"]) == "drive";
-                if (drive ? !driveOn : !discordOn) continue;    // switched off in Settings: keep it until switched on again
-                var (result, waitSeconds) = drive ? await TrySendDriveAsync(item, token) : fault ? await TrySendFaultAsync(item, token) : safety ? await TrySendSafetyAsync(item, token) : await TrySendAsync(item, token);
+                var live = J.Str(item["kind"]) == "live";
+                if (live && (!liveOn || (J.Time(item["queued"]) is { } q && DateTime.UtcNow - q > TimeSpan.FromMinutes(30)))) { File.Delete(file); continue; }
+                if (!live && (drive ? !driveOn : !discordOn)) continue;    // switched off in Settings: keep it until switched on again
+                var (result, waitSeconds) = live ? await TrySendLiveAsync(item, token) : drive ? await TrySendDriveAsync(item, token) : fault ? await TrySendFaultAsync(item, token) : safety ? await TrySendSafetyAsync(item, token) : await TrySendAsync(item, token);
                 if (result == Outcome.Sent)
                 {
                     File.Delete(file);
                     sent++;
-                    if (drive) _store.Notify(J.Str(item["folder"]) == "safety" ? "Safety report saved to Google Drive" : "Journey log saved to Google Drive",
+                    if (live) { }
+                    else if (drive) _store.Notify(J.Str(item["folder"]) == "safety" ? "Safety report saved to Google Drive" : "Journey log saved to Google Drive",
                         $"{J.Str(item["flight"])} {J.Str(item["route"])} is in the {(J.Str(item["folder"]) == "safety" ? "safety reports" : "flight reports")} folder.", "good");
                     else if (fault) _store.MarkFault(J.Str(item["faultId"]), J.Iso(DateTime.UtcNow));
                     else if (safety)
@@ -526,6 +552,53 @@ internal sealed class ReportOutbox : IDisposable
             : J.Str(x["key"]) is "mc" or "mw" ? "The pilot can add the ECAM / EICAS message from the EFB." : "";
         if (description.Length > 0) ((JsonObject)((JsonArray)payload["embeds"]!)[0]!)["description"] = description;
         return await PostAsync(_faultsWebhook!, payload, token);
+    }
+
+    // Live update card: what happened, where, and the figures that go with it.
+    private async Task<(Outcome, double?)> TrySendLiveAsync(JsonObject item, CancellationToken token)
+    {
+        if (item["info"] is not JsonObject x) return (Outcome.Rejected, null);
+        string S(string key) => J.Str(x[key]) is { Length: > 0 } v ? v : "-";
+        var flight = J.Str(x["flightNo"]) is { Length: > 0 } n ? n : S("callsign");
+        var route = $"{S("dep")} → {S("arr")}";
+        var ev = J.Str(item["event"]);
+        var (title, color) = ev switch
+        {
+            "pushback" => ($"{flight} pushed back from {S("dep")}", 0x4FD8FF),
+            "takeoff" => ($"{flight} airborne from {S("dep")}", 0xFF4FD8),
+            "landing" => ($"{flight} landed at {S("arr")}", 0x3EF0A0),
+            "gatein" => ($"{flight} on blocks at {S("arr")}", 0xA0A2AB),
+            "diversion" => ($"{flight} diverting to {S("arr")}", 0xFFB020),
+            _ => ($"{flight} update", 0x4FD8FF),
+        };
+        var fields = new JsonArray
+        {
+            EmbedField("Route", route),
+            EmbedField("Aircraft", string.Join(" ", new[] { J.Str(x["type"]), J.Str(x["reg"]) }.Where(v => v.Length > 0)) is { Length: > 0 } ac ? ac : "-"),
+            EmbedField("Pilot", S("pic")),
+        };
+        void Add(string name, string? value) { if (!string.IsNullOrWhiteSpace(value)) fields.Add(EmbedField(name, value)); }
+        switch (ev)
+        {
+            case "pushback": Add("Off blocks", J.Str(x["time"]) is { Length: > 15 } t1 ? t1[11..16] + "z" : null); Add("Scheduled", J.Str(x["std"]) is { Length: > 15 } std ? std[11..16] + "z" : null); Add("Passengers", J.Str(x["pax"])); break;
+            case "takeoff": Add("Airborne", J.Str(x["time"]) is { Length: > 15 } t2 ? t2[11..16] + "z" : null); Add("Expected arrival", J.Str(x["eta"]) is { Length: > 15 } eta ? eta[11..16] + "z" : null); break;
+            case "landing": Add("Landing rate", J.Num(x["rate"]) is { } r ? $"{r:N0} fpm ({J.Str(x["rating"])})" : null); Add("Runway", J.Str(x["runway"])); Add("Flight time", J.Str(x["flightTime"])); break;
+            case "gatein": Add("Block time", J.Str(x["blockTime"])); Add("Fuel used", J.Str(x["fuelUsed"])); Add("Landing rate", J.Num(x["rate"]) is { } r2 ? $"{r2:N0} fpm" : null); break;
+        }
+        var payload = new JsonObject
+        {
+            ["username"] = "NAVDECK Live",
+            ["allowed_mentions"] = new JsonObject { ["parse"] = new JsonArray() },
+            ["embeds"] = new JsonArray(new JsonObject
+            {
+                ["title"] = Clip(title, 250),
+                ["color"] = color,
+                ["fields"] = fields,
+                ["footer"] = new JsonObject { ["text"] = $"NAVDECK EFB {EfbServer.Version} | Live" },
+                ["timestamp"] = J.Str(x["time"]) is { Length: > 0 } ts ? ts : J.Iso(DateTime.UtcNow),
+            }),
+        };
+        return await PostAsync(_liveWebhook!, payload, token);
     }
 
     private static async Task<(Outcome, double?)> PostAsync(string webhook, JsonObject payload, CancellationToken token)

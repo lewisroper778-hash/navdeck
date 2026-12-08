@@ -38,6 +38,8 @@ internal static class SelfTest
             using var store = new Store(dataDir);
             TrackLog.Init(dataDir);
             var engine = new FlightEngine(store, Task.FromResult(db));
+            var liveEvents = new List<string>();
+            engine.LiveSink = (ev, _) => { lock (liveEvents) liveEvents.Add(ev); };
 
             // bundled QRH and FCOM manuals are added to Documents once, and a deleted one is not re-added
             var docsDir = Path.Combine(store.LibraryDir, "docs");
@@ -356,6 +358,8 @@ internal static class SelfTest
                         ctx.Response.Close();
                     }
                 });
+                Check(string.Join(",", liveEvents.Where(e => e is "pushback" or "takeoff" or "landing" or "gatein").Distinct()) == "pushback,takeoff,landing,gatein",
+                    "live flight updates at pushback, take-off, landing and on blocks (" + string.Join(",", liveEvents) + ")");
                 using var noWebhook = new ReportOutbox(store, "not a link", useBuiltIn: false);
                 JsonObject probe;
                 lock (store.Gate) probe = (JsonObject)store.Flight.DeepClone();
@@ -429,6 +433,15 @@ internal static class SelfTest
                     Check(up2 == 1 && J.Str(safetySaved?["folder"]) == "safety" && J.Str(safetySaved?["path"]) == "2026/SR-2026-0007 Bird strike BAW123 EGKK-EGLL.pdf",
                         "safety report uploaded to the safety reports folder (" + J.Str(safetySaved?["path"]) + ")");
                     drive.Stop();
+                }
+                {
+                    using var liveBox = new ReportOutbox(store, useBuiltIn: false, liveWebhookUrl: $"http://localhost:{port}/api/webhooks/321/live") { PdfRenderer = _ => Task.FromResult(Array.Empty<byte>()) };
+                    Check(liveBox.LiveAvailable && liveBox.EnqueueLive("landing", new JsonObject { ["flightNo"] = "BAW123", ["dep"] = "EGKK", ["arr"] = "EGLL", ["rate"] = 180, ["rating"] = "Smooth", ["runway"] = "EGLL 27R", ["time"] = "2026-12-08T10:00:00Z" }),
+                        "live update queued for the live channel");
+                    liveBox.SendDueAsync(ignoreSchedule: true).GetAwaiter().GetResult();
+                    string lastLive;
+                    lock (bodies) lastLive = bodies.LastOrDefault(b => b.Contains("/321/live")) ?? "";
+                    Check(lastLive.Contains("BAW123 landed at EGLL") && lastLive.Contains("180 fpm (Smooth)") && lastLive.Contains("NAVDECK Live"), "live update posted to Discord: landed, rate and runway");
                 }
 
                 // safety reports: opened, completed, closed (locked), then posted to Discord

@@ -33,6 +33,44 @@ internal sealed class FlightEngine
     private bool _connectedLogged;
     private (double Lat, double Lon, DateTime At)? _lastPos;
 
+    // Live flight updates (Discord): called with "pushback", "takeoff", "landing" or "gatein" and a short summary.
+    public Action<string, JsonObject>? LiveSink { get; set; }
+
+    private void Live(string ev, JsonObject f, DateTime now)
+    {
+        if (LiveSink is null) return;
+        try
+        {
+            var t = f["times"] as JsonObject;
+            var fu = f["fuel"] as JsonObject;
+            var l = f["landing"] as JsonObject;
+            string Dur(DateTime? a, DateTime? b) => a is { } x && b is { } y && y > x ? $"{(int)(y - x).TotalHours}:{(y - x).Minutes:00}" : "";
+            var rate = J.Num(l?["rate"]);
+            var info = new JsonObject
+            {
+                ["flightNo"] = J.Str(f["flightNo"]), ["callsign"] = J.Str(f["callsign"]),
+                ["dep"] = J.Str(f["dep"]), ["arr"] = f["diversion"] is JsonObject dv ? J.Str(dv["to"]) : J.Str(f["arr"]),
+                ["type"] = J.Str(f["type"]), ["reg"] = J.Str(f["reg"]),
+                ["pic"] = (f["crew"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(c => J.Str(c["role"]) == "PIC") is { } pic ? J.Str(pic["name"]) : J.Str(_store.Settings["picName"]),
+                ["time"] = J.Iso(now),
+                ["std"] = J.Str(t?["std"]),
+                ["pax"] = J.Num(f["load"]?["final"]?["pax"]) is { } px ? px.ToString("0") : "",
+                ["eta"] = J.Num(t?["planAirMin"]) is { } air ? J.Iso(now.AddMinutes(air)) : "",
+                ["rate"] = rate,
+                ["rating"] = rate is null ? "" : rate < 120 ? "Butter" : rate < 250 ? "Smooth" : rate < 400 ? "Normal" : rate < 600 ? "Firm" : "Hard",
+                ["runway"] = J.Str(l?["runway"]) is { Length: > 0 } rw ? $"{J.Str(l?["airport"])} {rw}".Trim() : "",
+                ["flightTime"] = Dur(J.Time(t?["off"]), J.Time(t?["on"])),
+                ["blockTime"] = Dur(J.Time(t?["out"]), J.Time(t?["in"])),
+                ["fuelUsed"] = J.Num(fu?["out"]) is { } o && J.Num(fu?["in"]) is { } i ? $"{o - i:N0} kg" : "",
+            };
+            LiveSink(ev, info);
+        }
+        catch (Exception ex)
+        {
+            LogError("live update", ex);
+        }
+    }
+
     // The runway database once it has loaded (it loads in the background at start-up).
     public RunwayDb? Runways => _db.IsCompletedSuccessfully ? _db.Result : null;
 
@@ -176,12 +214,14 @@ internal sealed class FlightEngine
                         Safe("load sheet at pushback", () => Paperwork.SignAtPushback(_store, f, now));
                         if (J.Str(f["flaps"]?["takeoff"]).Length == 0)
                             _store.Notify("Takeoff flaps", "Choose the takeoff flap setting on the Flight page.", "warn");
+                        Live("pushback", f, now);
                         changed = true;
                         break;
                     case "takeoff":
                         SetIfEmpty(times, "off", J.Iso(now));
                         SetIfEmpty(fuel, "off", fobKg);
                         _store.Notify("Airborne", $"Take-off {now:HH:mm}z recorded automatically.", "good");
+                        Live("takeoff", f, now);
                         changed = true;
                         break;
                     case "landing":
@@ -190,6 +230,7 @@ internal sealed class FlightEngine
                         Safe("landing details", () => Landing(f, times, fuel, s, _tracker.TouchdownTime ?? now, fobKg));
                         if (J.Str(f["flaps"]?["landing"]).Length == 0)
                             _store.Notify("Landing flaps", "Choose the landing flap setting on the Flight page.", "warn");
+                        Live("landing", f, _tracker.TouchdownTime ?? now);
                         changed = true;
                         break;
                     case "touchandgo":
@@ -212,6 +253,7 @@ internal sealed class FlightEngine
                         }
                         _store.Notify("On blocks", $"{now:HH:mm}z. The flight is ready to sign and close.", "good");
                         if (J.Bool(_store.Settings["autoCharges"], true)) Safe("airport charges", () => AddAirportCharges(_store, f, now));
+                        Live("gatein", f, now);
                         changed = true;
                         break;
                 }

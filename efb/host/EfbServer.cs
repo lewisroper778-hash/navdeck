@@ -133,6 +133,7 @@ internal sealed class EfbServer : IAsyncDisposable
                         ["outbox"] = Outbox?.Pending ?? 0,
                         ["reportsAvailable"] = Outbox?.Available ?? false,
                         ["driveAvailable"] = Outbox?.DriveAvailable ?? false,
+                        ["liveAvailable"] = Outbox?.LiveAvailable ?? false,
                         ["urls"] = new JsonArray(LanUrls().Select(u => (JsonNode?)JsonValue.Create(u)).ToArray()),
                     },
                 };
