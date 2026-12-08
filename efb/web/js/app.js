@@ -11,13 +11,14 @@ import { toast, modal } from './widgets.js';
 import flight from './tabs/flight.js';
 import navlog from './tabs/navlog.js';
 import ops from './tabs/ops.js';
+import pilot from './tabs/pilot.js';
 import { docs } from './tabs/library.js';
 import safety from './tabs/safety.js';
 import live from './tabs/live.js';
 import report from './tabs/report.js';
 import settings from './tabs/settings.js';
 
-const TABS = { flight, navlog, live, ops, safety, docs, report, settings };
+const TABS = { flight, navlog, live, ops, safety, docs, report, pilot, settings };
 const view = document.getElementById('view');
 const rail = document.getElementById('rail');
 const topbar = document.getElementById('topbar');

@@ -479,7 +479,7 @@ async function sign(page) {
     const railOk = await shortPage.evaluate(() => {
       const r = document.getElementById('rail');
       const labels = [...r.querySelectorAll('a .lbl')];
-      return labels.length === 7 && labels.every(l => l.offsetWidth > 0) && r.scrollHeight <= r.clientHeight + 1;
+      return labels.length === 8 && labels.every(l => l.offsetWidth > 0) && r.scrollHeight <= r.clientHeight + 1;
     });
     check(railOk, 'sidebar shows every section name and fits a short screen without scrolling');
     await shortPage.screenshot({ path: path.join(OUT, '22-sidebar-short.png') });
@@ -504,6 +504,12 @@ async function sign(page) {
     check(/British Airways \(BA \/ BAW\)/.test(text), 'journey log names the airline from the flight');
     check(/SR-\d{4}-0001/.test(text), 'journey log lists the flight\'s safety reports');
     check(/Flaps\s+T\/O 1\+F\s+·\s+LDG FULL/i.test(text), 'journey log shows the flap settings');
+    await tab('pilot');
+    await page.waitForSelector('.crew-id');
+    const pilotText = await page.locator('#view').innerText();
+    check(/Cadet|Second Officer|First Officer|Captain/i.test(pilotText) && /Badges/i.test(pilotText) && /First flight/i.test(pilotText) && /Earned/i.test(pilotText) && /Block hours/i.test(pilotText),
+      'Pilot page shows rank, career totals and earned badges from the logbook: ' + pilotText.replace(/\s+/g, ' ').slice(0, 200));
+    await tab('report');
     const pages = await report.$$eval('.sheet', els => els.map(e => ({ title: e.dataset.title, w: e.offsetWidth, h: e.offsetHeight, over: e.querySelector('.body').scrollHeight > e.querySelector('.body').clientHeight + 2, tables: e.querySelectorAll('table').length })));
     const titles = pages.map(p => p.title);
     check(pages.every(p => p.w > p.h), 'journey log pages are landscape: ' + titles.join(' | '));

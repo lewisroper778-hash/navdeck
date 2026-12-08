@@ -313,6 +313,18 @@ internal sealed class Store : IDisposable
             ["blockMs"] = block,
             ["rate"] = J.Num((f["landing"] as JsonObject)?["rate"]),
             ["burnKg"] = burn,
+            // career stats (Pilot page)
+            ["airMs"] = J.Time(t?["off"]) is { } off && J.Time(t?["on"]) is { } on ? (on - off).TotalMilliseconds : null,
+            ["distanceNm"] = J.Num(f["distanceNm"]),
+            ["arrFuelDiffKg"] = J.Num(fu?["in"]) is { } fin && J.Num(fu?["planLanding"]) is { } pl ? fin - pl : null,
+            ["planTripKg"] = J.Num(fu?["planTrip"]),
+            ["goArounds"] = (f["goArounds"] as JsonArray)?.Count ?? 0,
+            ["diverted"] = f["diversion"] is JsonObject,
+            ["airline"] = J.Str(f["airline"]),
+            ["reg"] = J.Str(f["reg"]),
+            ["pic"] = J.Str((f["closed"] as JsonObject)?["name"]),
+            ["runway"] = J.Str((f["landing"] as JsonObject)?["runway"]),
+            ["safety"] = (f["safety"] as JsonArray)?.Count ?? 0,
         };
     }
 

@@ -65,7 +65,23 @@ const pushDoc = doc => send({ t: 'doc', doc, d: state[doc] });
 const notify = (title, text, kind = 'info') => send({ t: 'notify', d: { title, text, kind } });
 const summary = f => ({ id: f.id, date: f.times.out || f.created, flightNo: f.flightNo, dep: f.dep, arr: f.arr, type: f.type,
   blockMs: f.times.out && f.times.in ? Date.parse(f.times.in) - Date.parse(f.times.out) : null, rate: f.landing ? f.landing.rate : null,
-  burnKg: f.fuel.out != null && f.fuel.in != null ? f.fuel.out - f.fuel.in : null });
+  burnKg: f.fuel.out != null && f.fuel.in != null ? f.fuel.out - f.fuel.in : null,
+  airMs: f.times.off && f.times.on ? Date.parse(f.times.on) - Date.parse(f.times.off) : null, distanceNm: f.distanceNm ?? null,
+  arrFuelDiffKg: f.fuel.in != null && f.fuel.planLanding != null ? f.fuel.in - f.fuel.planLanding : null, goArounds: (f.goArounds || []).length,
+  diverted: !!f.diversion, airline: f.airline || '', reg: f.reg || '', pic: f.closed?.name || '' });
+
+// MOCK_HISTORY=1: a career's worth of flights, for screenshots of the Pilot page
+if (process.env.MOCK_HISTORY) {
+  const legs = [['EGLL', 'EHAM', 'A20N', 55, 200], ['EHAM', 'EGLL', 'A20N', 60, 200], ['EGLL', 'LEMD', 'A321', 135, 670], ['LEMD', 'EGLL', 'A321', 140, 670], ['EGLL', 'KJFK', 'B77W', 470, 3000],
+    ['KJFK', 'EGLL', 'B77W', 420, 3000], ['EGLL', 'EDDF', 'A20N', 80, 350], ['EGKK', 'LPPT', 'B738', 165, 860], ['EGLL', 'VHHH', 'A35K', 760, 5200], ['EGCC', 'EGLL', 'AT76', 70, 150]];
+  const start = Date.parse('2026-03-01T06:00:00Z');
+  for (let i = 0; i < 46; i++) {
+    const [dep, arr, type, mins, nm] = legs[i % legs.length];
+    const out = new Date(start + i * 4.3 * 86400000 + (i % 7) * 3600000);
+    state.history.unshift({ id: 'h' + i, date: out.toISOString(), flightNo: 'BAW' + (100 + i), dep, arr, type, blockMs: (mins + 18) * 60000, airMs: mins * 60000, distanceNm: nm,
+      rate: [48, 95, 140, 180, 220, 260, 310, 150, 110, 420, 205, 75, 640, 170][i % 14], arrFuelDiffKg: [-40, 80, 210, -120, 30, 60, -15][i % 7], goArounds: i === 17 ? 1 : 0, diverted: i === 29, airline: 'BAW', reg: 'G-EUYA', pic: 'Lewis Roper' });
+  }
+}
 
 // ---------------------------------------------------------------- sample SimBrief plan
 function sampleOfp() {
