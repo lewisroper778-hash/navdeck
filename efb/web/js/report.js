@@ -162,6 +162,24 @@ function build() {
     })) : h('div', { class: 'none' }, 'No route was loaded for this flight.'),
     n === navPages.length - 1 && f.route ? h('p', { class: 'note mono', style: { marginTop: '3mm' } }, 'Route: ' + f.route) : null)));
 
+  // ------------------------------------------------------------------ route flown: map of planned against flown, and the height profile
+  const track = (f.track || []).filter(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+  const planned = f.navlog.filter(x => Number.isFinite(x.lat) && Number.isFinite(x.lon));
+  if (track.length >= 2 || planned.length >= 2) {
+    const flownNm = track.reduce((a, p, i) => (i ? a + gcNm(track[i - 1], p) : 0), 0);
+    const plannedNm = planned.reduce((a, x, i) => (i ? a + gcNm([planned[i - 1].lat, planned[i - 1].lon], [x.lat, x.lon]) : 0), 0);
+    const top = track.reduce((a, p) => Math.max(a, p[2] || 0), 0);
+    sheet('Route flown', `${f.dep}-${arr}  ·  planned route and the track flown`,
+      h('div', { class: 'routemap', html: routeSvg(planned, track, f.dep, arr) }),
+      h('div', { class: 'cols c64' },
+        block('Height profile', track.length >= 2 ? h('div', { class: 'profile', html: profileSvg(track) }) : h('div', { class: 'none' }, 'No track was recorded for this flight.')),
+        block('Track', h('div', { class: 'form f2' },
+          cell('Planned distance', plannedNm ? num(Math.round(plannedNm)) + ' nm' : '--'),
+          cell('Flown distance', flownNm ? num(Math.round(flownNm)) + ' nm' : '--', flownNm && plannedNm ? `${flownNm >= plannedNm ? '+' : '−'}${num(Math.abs(Math.round(flownNm - plannedNm)))} nm against plan` : null),
+          cell('Highest altitude', top ? fmtAlt(top) : '--'),
+          cell('Planned cruise', f.cruiseFl || '--')))));
+  }
+
   // ------------------------------------------------------------------ landing
   const l = f.landing;
   const plot = h('canvas', { class: 'plot' });
@@ -302,6 +320,71 @@ function buildSafety(id) {
   document.getElementById('page').replaceChildren(sheet);
   document.title = `NAVDECK ${r.number || 'safety report'}`;
   fit();
+}
+
+// ------------------------------------------------------------------ map and profile drawing (plain SVG, no map tiles)
+function gcNm(a, b) {
+  const r = Math.PI / 180;
+  const x = Math.sin((b[0] - a[0]) * r / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin((b[1] - a[1]) * r / 2) ** 2;
+  return 2 * 3440.065 * Math.asin(Math.sqrt(x));
+}
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function routeSvg(planned, track, dep, arr) {
+  const W = 1000, H = 360, pad = 34;
+  const pts = [...planned.map(x => [x.lat, x.lon]), ...track.map(p => [p[0], p[1]])];
+  // keep longitudes continuous across the date line
+  const ref = pts[0][1];
+  const lon = l => { let v = l; while (v - ref > 180) v -= 360; while (v - ref < -180) v += 360; return v; };
+  const lats = pts.map(p => p[0]), lons = pts.map(p => lon(p[1]));
+  let [minLa, maxLa, minLo, maxLo] = [Math.min(...lats), Math.max(...lats), Math.min(...lons), Math.max(...lons)];
+  const k = Math.cos(((minLa + maxLa) / 2) * Math.PI / 180) || 1;
+  let spanX = Math.max((maxLo - minLo) * k, 0.5), spanY = Math.max(maxLa - minLa, 0.5);
+  const scale = Math.min((W - 2 * pad) / spanX, (H - 2 * pad) / spanY);
+  const cx = (minLo + maxLo) / 2, cy = (minLa + maxLa) / 2;
+  const P = (la, lo) => [W / 2 + (lon(lo) - cx) * k * scale, H / 2 - (la - cy) * scale];
+  const path = list => list.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+  // graticule every 1, 2, 5 or 10 degrees
+  const step = [1, 2, 5, 10, 20].find(s => (maxLa - minLa + maxLo - minLo) / s < 14) || 30;
+  let grid = '';
+  for (let la = Math.ceil((cy - H / 2 / scale) / step) * step; la <= cy + H / 2 / scale; la += step) {
+    const y = P(la, cx)[1]; grid += `<line x1="0" x2="${W}" y1="${y}" y2="${y}"/><text x="6" y="${y - 4}">${Math.abs(la)}°${la >= 0 ? 'N' : 'S'}</text>`;
+  }
+  for (let lo = Math.ceil((cx - W / 2 / scale / k) / step) * step; lo <= cx + W / 2 / scale / k; lo += step) {
+    const x = W / 2 + (lo - cx) * k * scale; const l = ((lo + 540) % 360) - 180;
+    grid += `<line y1="0" y2="${H}" x1="${x}" x2="${x}"/><text x="${x + 4}" y="${H - 6}">${Math.abs(l)}°${l >= 0 ? 'E' : 'W'}</text>`;
+  }
+  const plan = planned.map(x => P(x.lat, x.lon));
+  const flown = track.map(p => P(p[0], p[1]));
+  // label a few waypoints so the map does not get crowded
+  const every = Math.max(1, Math.ceil(planned.length / 12));
+  const labels = planned.map((x, i) => ({ x, p: plan[i], i })).filter(o => o.i % every === 0 && o.i && o.i < planned.length - 1)
+    .map(o => `<circle class="wpt" cx="${o.p[0]}" cy="${o.p[1]}" r="2.6"/><text class="wpt-l" x="${o.p[0] + 5}" y="${o.p[1] - 5}">${esc(o.x.ident)}</text>`).join('');
+  const apt = (p, name) => p ? `<circle class="apt" cx="${p[0]}" cy="${p[1]}" r="6"/><text class="apt-l" x="${p[0] + 9}" y="${p[1] + 4}">${esc(name)}</text>` : '';
+  const a = plan[0] || flown[0], b = plan[plan.length - 1] || flown[flown.length - 1];
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
+    <rect class="sea" width="${W}" height="${H}"/>
+    <g class="grat">${grid}</g>
+    ${plan.length > 1 ? `<path class="plan" d="${path(plan)}"/>` : ''}
+    ${flown.length > 1 ? `<path class="flown" d="${path(flown)}"/>` : ''}
+    ${labels}${apt(a, dep)}${apt(b, arr)}
+    <g class="legend" transform="translate(${W - 230} 16)"><rect width="214" height="46" rx="6"/>
+      <line class="plan" x1="12" x2="44" y1="16" y2="16"/><text x="52" y="20">Planned route</text>
+      <line class="flown" x1="12" x2="44" y1="33" y2="33"/><text x="52" y="37">Flown (recorded)</text></g>
+  </svg>`;
+}
+
+function profileSvg(track) {
+  const W = 600, H = 150, pad = 26;
+  const dist = [0];
+  for (let i = 1; i < track.length; i++) dist.push(dist[i - 1] + gcNm(track[i - 1], track[i]));
+  const total = dist[dist.length - 1] || 1, top = Math.max(1000, ...track.map(p => p[2] || 0));
+  const X = d => pad + (d / total) * (W - pad - 8), Y = a => H - 18 - ((a || 0) / top) * (H - 40);
+  const line = track.map((p, i) => `${i ? 'L' : 'M'}${X(dist[i]).toFixed(1)} ${Y(p[2]).toFixed(1)}`).join(' ');
+  const fill = `${line} L${X(total)} ${H - 18} L${X(0)} ${H - 18} Z`;
+  const ticks = [0.5, 1].map(f => `<line x1="${pad}" x2="${W - 8}" y1="${Y(top * f)}" y2="${Y(top * f)}"/><text x="2" y="${Y(top * f) + 3}">${Math.round(top * f / 100) * 100 >= 18000 ? 'FL' + Math.round(top * f / 100) : Math.round(top * f / 100) * 100}</text>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}"><g class="grat">${ticks}</g><path class="pfill" d="${fill}"/><path class="pline" d="${line}"/>
+    <text class="axis" x="${pad}" y="${H - 4}">0 nm</text><text class="axis" x="${W - 8}" y="${H - 4}" text-anchor="end">${Math.round(total)} nm</text></svg>`;
 }
 
 // On screen the pages are scaled down to fit the window; printing always uses the real size.

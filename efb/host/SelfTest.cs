@@ -266,6 +266,7 @@ internal static class SelfTest
             var landing = F()["landing"] as JsonObject;
             Check(J.Time(F()["times"]?["on"]) is { } onTime && onTime < clock.AddSeconds(-20), "landing time is the moment of touchdown, not when it was confirmed");
             Check(J.Num(landing?["rate"]) == 180, $"landing rate {J.Num(landing?["rate"])}");
+            Check((F()["track"] as JsonArray)?.Count is int pts && pts >= 3, $"route flown recorded for the journey log map ({(F()["track"] as JsonArray)?.Count ?? 0} points)");
             Check(J.Str(landing?["runway"]) == "27R" && J.Str(landing?["airport"]) == "EGLL", $"runway {J.Str(landing?["runway"])} {J.Str(landing?["airport"])}");
             Check(J.Num(landing?["distFt"]) is { } dist && Math.Abs(dist - 1299) < 120, $"touchdown {J.Num(landing?["distFt"])} ft from threshold");
             Check(J.Num(landing?["offsetFt"]) is { } off && off > 4 && off < 16, $"touchdown {J.Num(landing?["offsetFt"])} ft right of centreline");

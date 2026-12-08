@@ -481,6 +481,22 @@ internal sealed class FlightEngine
 
     // ---------------------------------------------------------------- airborne: fixes, go-arounds, fuel checks
 
+    // The route actually flown, for the journey log map: a point every minute or every 10 nm, at most about 1,500
+    // points (when full, every other point is dropped, so a long flight keeps its whole shape).
+    private DateTime _lastTrackAt;
+    private bool RecordTrack(JsonObject f, Sample s, DateTime now)
+    {
+        var track = Arr(f, "track");
+        var last = track.Count > 0 ? track[^1] as JsonArray : null;
+        var far = last is null || Nm(J.Num(last[0]) ?? s.Lat, J.Num(last[1]) ?? s.Lon, s.Lat, s.Lon) >= 10;
+        if (!far && (now - _lastTrackAt).TotalSeconds < 60 && _lastTrackAt <= now) return false;
+        _lastTrackAt = now;
+        track.Add(new JsonArray(Math.Round(s.Lat, 4), Math.Round(s.Lon, 4), Math.Round(s.AltFt / 10) * 10));
+        if (track.Count > 1500)
+            for (var i = track.Count - 2; i > 0; i -= 2) track.RemoveAt(i);
+        return true;
+    }
+
     private bool Airborne(JsonObject f, JsonObject fuel, Sample s, DateTime now, double? fobKg)
     {
         var changed = false;
@@ -493,6 +509,7 @@ internal sealed class FlightEngine
         }
 
         changed |= PassFix(f, s, now, fobKg);
+        changed |= RecordTrack(f, s, now);
 
         // automatic fuel check every 30 or 60 minutes
         var settings = _store.Settings;

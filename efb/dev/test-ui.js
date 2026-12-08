@@ -515,6 +515,8 @@ async function sign(page) {
     check(pages.every(p => p.w > p.h), 'journey log pages are landscape: ' + titles.join(' | '));
     check(titles[0] === 'Flight summary' && titles[1] === 'Load and fuel' && titles[2] === 'Navigation log' && titles[titles.length - 1] === "Commander's certification", 'journey log goes page by page: ' + titles.join(' | '));
     check(pages.filter(p => p.title === 'Navigation log').every(p => p.tables === 1), 'the waypoints are on their own page');
+    check(titles.includes('Route flown') && await report.locator('.routemap svg path.flown').count() === 1 && await report.locator('.routemap svg path.plan').count() === 1 && await report.locator('.profile svg path.pline').count() === 1,
+      'journey log has a map of the planned and flown route with a height profile');
     check(pages.every(p => !p.over), 'no page is overfilled: ' + pages.filter(p => p.over).map(p => p.title).join(', '));
     check(/Page 1 of \d/.test(text), 'pages are numbered');
     check(/HYD G RSVR LO LVL/.test(text) && /Master caution/.test(text), 'journey log lists the aircraft faults');

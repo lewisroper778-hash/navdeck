@@ -148,6 +148,11 @@ function simStep(action) {
       x.ata = new Date(off + (x.planT + 60 + i * 20) * 1000).toISOString();
       x.fob = Math.round(x.planFob + (i % 2 ? -140 - i * 12 : 90));
       x.alt = x.planAlt; x.auto = true;
+      // like the host's track recording: a couple of points per fix, slightly off the planned line
+      f.track = f.track || [];
+      const prev = f.navlog[i - 1];
+      if (prev && Number.isFinite(prev.lat)) for (const t of [0.35, 0.7]) f.track.push([prev.lat + (x.lat - prev.lat) * t + 0.06 * Math.sin(i + t * 3), prev.lon + (x.lon - prev.lon) * t + 0.05, Math.round(x.planAlt * (0.9 + 0.1 * t))]);
+      if (Number.isFinite(x.lat)) f.track.push([x.lat + 0.02, x.lon, x.planAlt]);
       tele({ stage: 2, altFt: x.planAlt, gsKt: 430, fobKg: x.fob, onGround: false, lat: x.lat, lon: x.lon, nextDistNm: 24 });
       notify('Waypoint ' + x.ident, 'Time and fuel on board logged');
       pushDoc('flight');
