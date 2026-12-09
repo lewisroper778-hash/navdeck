@@ -34,8 +34,9 @@ internal readonly record struct Sample(
 
 // Reads the aircraft state from FSUIPC7 (the free, unregistered version is enough).
 // Everything here must be called from a single background thread.
-internal sealed class FsuipcLink : IDisposable
+internal sealed class FsuipcLink : ISimLink
 {
+    public string Name => "FSUIPC";
     private const double MpsToFpm = 196.850394;
     private const double MpsToKt = 1.94384449;
     private const string Group = "navdeck";
@@ -70,16 +71,59 @@ internal sealed class FsuipcLink : IDisposable
     private readonly Offset<string> _aircraftPath = new(FaultGroup, 0x3C00, 256);
     private DateTime _lvarsPausedUntil = DateTime.MinValue;
 
-    // GSX service states (FSDT_GSX_*_STATE L:vars), for automatic ground service receipts.
+    // Add-on L:vars (warning lights, GSX states) are read a couple at a time on each pass rather than all at once.
+    // Every L:var read makes FSUIPC7's WASM module run code inside the simulator, and reading twenty or thirty in
+    // one burst caused visible stutters. The values are cached; fault and GSX checks use the cache.
+    private readonly Dictionary<string, double> _lvarCache = new();
+    private readonly Dictionary<string, (int Fails, DateTime Until)> _lvarBad = new();
+    private readonly Queue<string> _lvarQueue = new();
+    private HashSet<string> _lvarWanted = new();
+    private int _lvarFailRun;
+
+    public void WantLVars(IEnumerable<string> names)
+    {
+        var set = names.ToHashSet();
+        if (set.SetEquals(_lvarWanted)) return;
+        _lvarWanted = set;
+        _lvarQueue.Clear();
+        foreach (var k in _lvarCache.Keys.Where(k => !set.Contains(k)).ToList()) _lvarCache.Remove(k);
+    }
+
+    // Reads up to `budget` L:vars from the queue. Returns how many were read.
+    public int PumpLVars(int budget)
+    {
+        var now = DateTime.UtcNow;
+        if (budget <= 0 || _lvarWanted.Count == 0 || now < _lvarsPausedUntil) return 0;
+        if (_lvarQueue.Count == 0) foreach (var n in _lvarWanted) _lvarQueue.Enqueue(n);
+        var read = 0;
+        var guard = _lvarQueue.Count;
+        while (read < budget && _lvarQueue.Count > 0 && guard-- > 0)
+        {
+            var name = _lvarQueue.Dequeue();
+            if (_lvarBad.TryGetValue(name, out var bad) && bad.Until > now) continue;    // missing on this aircraft: skip for a while
+            read++;
+            try
+            {
+                _lvarCache[name] = FSUIPCConnection.ReadLVar("L:" + name);
+                _lvarBad.Remove(name);
+                _lvarFailRun = 0;
+            }
+            catch (Exception)
+            {
+                var fails = (_lvarBad.TryGetValue(name, out var b) ? b.Fails : 0) + 1;
+                _lvarBad[name] = (fails, fails >= 3 ? now.AddMinutes(10) : DateTime.MinValue);
+                if (++_lvarFailRun >= Math.Max(4, _lvarWanted.Count)) { _lvarsPausedUntil = now.AddMinutes(1); _lvarFailRun = 0; }   // no WASM module: try again later
+            }
+        }
+        return read;
+    }
+
+    // GSX service states (FSDT_GSX_*_STATE L:vars), for automatic ground service receipts. From the cache.
     public Dictionary<string, double>? ReadGsxStates()
     {
-        if (DateTime.UtcNow < _lvarsPausedUntil) return null;
         var states = new Dictionary<string, double>();
         foreach (var (lvar, _) in GroundCharges.GsxServices)
-        {
-            try { states[lvar] = FSUIPCConnection.ReadLVar("L:" + lvar); }
-            catch (Exception) { }
-        }
+            if (_lvarCache.TryGetValue(lvar, out var v)) states[lvar] = v;
         return states.Count > 0 ? states : null;
     }
 
@@ -88,30 +132,17 @@ internal sealed class FsuipcLink : IDisposable
 
     // Reads the warning lights of the loaded aircraft. Add-on lights are local variables (L:vars), read through
     // FSUIPC7's WASM module; when that is not installed, only the simulator's own fault indications are used.
-    public FaultReading? ReadFaults()
+    public FaultReading? ReadFaults(bool withLVars, bool withGsx)
     {
         try
         {
             FSUIPCConnection.Process(FaultGroup);
             var profile = FaultProfiles.For(AircraftTitle, (_aircraftPath.Value ?? "").Trim('\0', ' '));
+            var names = withLVars ? profile.Signals.SelectMany(x => x.LVars).Distinct().ToList() : new List<string>();
+            WantLVars(withLVars && withGsx ? names.Concat(GroundCharges.GsxServices.Select(g => g.LVar)) : names);
             var lights = new Dictionary<string, bool>();
-            if (DateTime.UtcNow >= _lvarsPausedUntil)
-            {
-                var failures = 0;
-                var names = profile.Signals.SelectMany(x => x.LVars).Distinct().ToList();
-                foreach (var name in names)
-                {
-                    try
-                    {
-                        lights[name] = Math.Abs(FSUIPCConnection.ReadLVar("L:" + name)) > 0.5;
-                    }
-                    catch (Exception)
-                    {
-                        failures++;
-                    }
-                }
-                if (names.Count > 0 && failures == names.Count) _lvarsPausedUntil = DateTime.UtcNow.AddMinutes(1);   // no WASM module: try again later
-            }
+            foreach (var name in names)
+                if (_lvarCache.TryGetValue(name, out var v)) lights[name] = Math.Abs(v) > 0.5;
             return new FaultReading(profile, lights, _stallWarning.Value != 0, _overspeed.Value != 0, _engineFailed.Value & 0x0F);
         }
         catch (Exception)
