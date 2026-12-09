@@ -11,7 +11,7 @@
     <AssemblyName>NavdeckEFB</AssemblyName>
     <RootNamespace>NavdeckEfb</RootNamespace>
     <ApplicationIcon>navdeck-efb.ico</ApplicationIcon>
-    <Version>2.0.3</Version>
+    <Version>2.0.4</Version>
     <Product>NAVDECK EFB</Product>
     <Company>NAVDECK</Company>
     <Authors>NAVDECK</Authors>

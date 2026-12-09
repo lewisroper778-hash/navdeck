@@ -83,6 +83,8 @@ export default {
             h('div', null, h('span', null, 'Time'), h('b', { class: 'mono' }, fmtT(f.times.on) + (f.times.on ? 'z' : ''))))),
         h('div', { class: 'card c12' }, h('h3', null, 'Touchdown plotter', h('span', { class: 'spacer' }),
           (l || f.times.on) && !f.closed && !f.times.in && h('button', { class: 'btn small danger', onclick: undoLanding }, 'Undo landing')), canvas),
+        f.crash && h('div', { class: 'card c12', style: { borderColor: 'var(--bad)' } }, h('h3', null, 'Aircraft lost', h('span', { class: 'spacer' }), h('span', { class: 'tag bad' }, '−100,000,000')),
+          h('p', null, `${f.crash.reason} at ${fmtT(f.crash.time)}z. The aircraft is written off and 100 million comes off the company balance when the flight is closed.`)),
         approachCard(f),
         paxCard(f), econCard(f),
         h('div', { class: 'card c12' }, h('h3', null, 'Go-arounds and touch-and-goes', h('span', { class: 'spacer' }),

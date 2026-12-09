@@ -133,6 +133,7 @@ internal sealed class FlightEngine
             var closed = f["closed"] is JsonObject;
             var times = Obj(f, "times");
             var fuel = Obj(f, "fuel");
+
             _lastOnGround = s.OnGround;
 
             // Started (or restarted) in the middle of a flight: carry on from where the flight document is.
@@ -658,6 +659,22 @@ internal sealed class FlightEngine
 
     // ---------------------------------------------------------------- landing
 
+    public const double CrashRateFpm = 700;     // a touchdown this hard writes the aircraft off
+
+    private void RecordCrash(JsonObject f, Sample s, DateTime now, string reason)
+    {
+        f["crash"] = new JsonObject
+        {
+            ["time"] = J.Iso(now),
+            ["reason"] = reason,
+            ["lat"] = s.HasPosition ? Math.Round(s.Lat, 5) : null,
+            ["lon"] = s.HasPosition ? Math.Round(s.Lon, 5) : null,
+            ["altFt"] = Math.Round(s.AltFt),
+        };
+        TrackLog.Write($"Crash: {reason}");
+        _store.Notify("Aircraft lost", $"{reason}. The aircraft is written off: 100,000,000 comes off the company balance when the flight is closed.", "bad");
+    }
+
     private void Landing(JsonObject f, JsonObject times, JsonObject fuel, Sample s, DateTime now, double? fobKg)
     {
         SetIfEmpty(times, "on", J.Iso(now));
@@ -680,6 +697,7 @@ internal sealed class FlightEngine
             landing["lengthFt"] = Math.Round(m.LengthFt);
             landing["widthFt"] = Math.Round(m.WidthFt);
         }
+        if (_tracker.LandingRate is { } lr && lr >= CrashRateFpm && f["crash"] is null) RecordCrash(f, s, now, $"Touchdown at {lr:0} fpm destroyed the aircraft");
         f["landing"] = landing;
         if (_tracker.TouchdownLat is { } tla && _tracker.TouchdownLon is { } tlo && _approach.Analyse(tla, tlo) is { } appr)
         {

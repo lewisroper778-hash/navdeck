@@ -67,6 +67,8 @@ internal sealed class SimConnectLink : ISimLink
         ("ZULU TIME", "seconds"),                          // 15
         ("ZULU DAY OF YEAR", "number"),                    // 16
         ("ZULU YEAR", "number"),                           // 17
+        ("CRASH FLAG", "number"),                          // 18: non-zero after a crash
+        ("CRASH SEQUENCE", "number"),                      // 19
     };
 
     private static readonly (string Name, string Unit)[] FaultVars =
@@ -230,7 +232,8 @@ internal sealed class SimConnectLink : ISimLink
                 Engine1On: v[11] > 0.5,
                 GroundElevFt: v[12],
                 GearDown: v[13] > 0.5,
-                IasKt: v[14]);
+                IasKt: v[14],
+                Crashed: v[18] > 0.5 || v[19] > 0.5);
         }
         catch (Exception ex)
         {

@@ -336,6 +336,7 @@ internal sealed class Store : IDisposable
             ["approachScore"] = J.Num(f["approach"]?["score"]),
             ["stable"] = f["approach"] is JsonObject ap ? (JsonNode)J.Bool(ap["stable"], true) : null,
             ["imported"] = J.Bool(f["imported"], false),
+            ["crashed"] = f["crash"] is JsonObject,
             ["source"] = J.Str(f["source"]),
         };
     }
