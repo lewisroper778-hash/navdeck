@@ -257,6 +257,27 @@ internal static class SelfTest
                 Check(!opened && !sc.IsOpen && (sc.LastError is null || !sc.LastError.Contains("SimConnect.dll")), "SimConnect loads and waits for the simulator: " + (sc.LastError ?? "no simulator"));
             }
 
+            // a level approach over a valley (the ground drops away by 700 ft) is not a go-around
+            {
+                var gd = new GoAroundDetector();
+                var gt = new DateTime(2026, 11, 16, 12, 0, 0, DateTimeKind.Utc);
+                var gaFound = 0;
+                double alt = 3500;
+                for (var k = 0; k < 400; k++)          // descend at 800 fpm from 3,500 ft to 2,300 ft over 1,000 ft ground
+                {
+                    gt = gt.AddSeconds(0.25); alt -= 800 / 240.0;
+                    if (alt < 2300) alt = 2300;
+                    if (gd.Update(new Sample(false, 160, 0, false, 10000, 51.4, -0.4, alt, 270, alt - 1000, alt > 2300 ? -800 : 0, true, 1000, true), gt, true) is not null) gaFound++;
+                }
+                for (var k = 0; k < 240; k++)          // level at 2,300 ft while the ground falls from 1,000 ft to 300 ft
+                {
+                    gt = gt.AddSeconds(0.25);
+                    var ground = Math.Max(300, 1000 - k * 6.0);
+                    if (gd.Update(new Sample(false, 160, 0, false, 10000, 51.4, -0.4, 2300, 270, 2300 - ground, 0, true, ground, true), gt, true) is not null) gaFound++;
+                }
+                Check(gaFound == 0, "flying level over falling ground is not a go-around");
+            }
+
             // ACARS (Hoppie) replies are read correctly
             {
                 var acarsMsgs = HoppieClient.Parse("ok {EGLL cpdlc {/data2/2/1/NE/LOGON ACCEPTED}} {SERVER info {EGLL ATIS INFO B 1920Z 24014KT}}");

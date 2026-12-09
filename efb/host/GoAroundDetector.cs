@@ -20,7 +20,7 @@ internal sealed class GoAroundDetector
     private double _lastAlt = double.NaN, _vs = double.NaN;
     private double _descentSeconds;
     private DateTime? _lastDescent, _climbSince;
-    private double _lowestFt = double.PositiveInfinity;
+    private double _lowestFt = double.PositiveInfinity, _lowestAltFt = double.PositiveInfinity;
     private bool _armed, _gearDownOnApproach;
     private DateTime _cooldownUntil;
 
@@ -70,7 +70,10 @@ internal sealed class GoAroundDetector
         if (!_armed) return null;
 
         _lowestFt = Math.Min(_lowestFt, h);
-        var gain = h - _lowestFt;
+        if (double.IsFinite(s.AltFt)) _lowestAltFt = Math.Min(_lowestAltFt, s.AltFt);
+        // The climb is measured on the altimeter (height above sea level), not height above the ground:
+        // flying level over a valley or off a ridge makes the ground drop away, which is not a go-around.
+        var gain = double.IsFinite(s.AltFt) && double.IsFinite(_lowestAltFt) ? s.AltFt - _lowestAltFt : h - _lowestFt;
         var lowEnough = _lowestFt <= 1500 || (_gearDownOnApproach && _lowestFt <= ApproachCeilingFt);
 
         // 2. climb away
@@ -78,7 +81,7 @@ internal sealed class GoAroundDetector
         else if (vs < 150) _climbSince = null;
 
         var sustained = _climbSince is { } c && nowUtc - c >= TimeSpan.FromSeconds(5) && gain >= 200;
-        var big = gain >= 400 && vs > 0;
+        var big = gain >= 400 && vs >= 300;
         if (!lowEnough || !(sustained || big)) return null;
 
         var detected = new DetectedGoAround(Guid.NewGuid().ToString(), nowUtc, Math.Round(_lowestFt), Math.Round(vs));
@@ -99,6 +102,7 @@ internal sealed class GoAroundDetector
         _lastDescent = null;
         _climbSince = null;
         _lowestFt = double.PositiveInfinity;
+        _lowestAltFt = double.PositiveInfinity;
         _armed = false;
         _gearDownOnApproach = false;
     }
