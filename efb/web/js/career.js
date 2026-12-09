@@ -25,6 +25,11 @@ export function rankFor(h) {
 }
 
 // Each badge: how to earn it, and a test on the flights in date order (returns the flight that earned it, or null).
+// helpers for the badge tests: each returns the flight on which the badge was earned, or null
+const sumUntil = (l, v, target) => { let t = 0; for (const f of l) { t += v(f) || 0; if (t >= target) return f; } return null; };
+const runOf = (l, counts, good, n) => { let run = 0; for (const f of l) { if (!counts(f)) continue; run = good(f) ? run + 1 : 0; if (run >= n) return f; } return null; };
+const distinctUntil = (l, key, n) => { const seen = new Set(); for (const f of l) { for (const k of [].concat(key(f))) if (k) seen.add(k); if (seen.size >= n) return f; } return null; };
+
 export const BADGES = [
   { id: 'first', name: 'First flight', icon: '✈', how: 'Close your first flight.', test: l => l[0] },
   { id: 'ten', name: 'Ten sectors', icon: '10', how: 'Close 10 flights.', test: l => l[9] },
@@ -47,6 +52,41 @@ export const BADGES = [
   { id: 'clockwork', name: 'Like clockwork', icon: '◷', how: '10 arrivals in a row within 15 minutes of schedule.', test: l => { let run = 0; for (const f of l) { if (f.arrDelayMin == null) continue; run = f.arrDelayMin <= 15 ? run + 1 : 0; if (run >= 10) return f; } return null; } },
   { id: 'stable', name: 'Stabilised', icon: '⌖', how: '10 stable approaches in a row.', test: l => { let run = 0; for (const f of l) { if (f.stable == null) continue; run = f.stable ? run + 1 : 0; if (run >= 10) return f; } return null; } },
   { id: 'profit', name: 'In the black', icon: '€', how: 'Earn the company 100,000 in profit.', test: l => { let p = 0; for (const f of l) { p += f.profit || 0; if (p >= 100000) return f; } return null; } },
+  // ---- more badges (V2.0.4)
+  { id: 'twofifty', name: 'Quarter thousand', icon: '250', how: 'Close 250 flights.', test: l => l[249] },
+  { id: 'fivehundred', name: 'Five hundred club', icon: '500', how: 'Close 500 flights.', test: l => l[499] },
+  { id: 'hours100', name: 'Hundred hours', icon: 'C', how: 'Log 100 block hours.', test: l => sumUntil(l, f => hours(f.blockMs), 100) },
+  { id: 'hours500', name: 'Five hundred hours', icon: 'D', how: 'Log 500 block hours.', test: l => sumUntil(l, f => hours(f.blockMs), 500) },
+  { id: 'nm10k', name: 'Ten thousand miles', icon: '⟿', how: 'Fly 10,000 nm in total.', test: l => sumUntil(l, f => f.distanceNm || 0, 10000) },
+  { id: 'world', name: 'Round the world', icon: '🌍', how: 'Fly 21,600 nm in total, once round the Earth.', test: l => sumUntil(l, f => f.distanceNm || 0, 21600) },
+  { id: 'moon', name: 'To the Moon', icon: '☽', how: 'Fly 208,000 nm in total, the distance to the Moon.', test: l => sumUntil(l, f => f.distanceNm || 0, 208000) },
+  { id: 'hop', name: 'Puddle jumper', icon: '↷', how: 'A flight under 100 nm.', test: l => l.find(f => f.distanceNm != null && f.distanceNm > 0 && f.distanceNm < 100) },
+  { id: 'atlantic', name: 'Ocean crossing', icon: '≈', how: 'A single flight of 3,000 nm or more.', test: l => l.find(f => (f.distanceNm || 0) >= 3000) },
+  { id: 'butter25', name: 'Butter factory', icon: '🧈', how: '25 landings under 120 fpm.', test: l => l.filter(f => f.rate != null && f.rate < 120)[24] },
+  { id: 'feather', name: 'Feather', icon: '🪶', how: 'Land at under 30 fpm.', test: l => l.find(f => f.rate != null && f.rate > 0 && f.rate < 30) },
+  { id: 'streak10', name: 'Silk', icon: '∿', how: '10 landings in a row under 200 fpm.', test: l => runOf(l, f => f.rate != null, f => f.rate < 200, 10) },
+  { id: 'firm', name: 'Positive landing', icon: '⇊', how: 'Land at 400 fpm or more (on purpose, of course).', test: l => l.find(f => f.rate != null && f.rate >= 400) },
+  { id: 'writeoff', name: 'Write-off', icon: '✖', how: 'Crash an aircraft: a touchdown at 700 fpm or more. The company is not amused.', test: l => l.find(f => f.crashed || (f.rate != null && f.rate >= 700)) },
+  { id: 'perfectapp', name: 'On rails', icon: '⌁', how: 'An approach score of 98 or more.', test: l => l.find(f => (f.approachScore ?? 0) >= 98) },
+  { id: 'stable25', name: 'Stable hands', icon: '⌖', how: '25 stable approaches in a row.', test: l => runOf(l, f => f.stable != null, f => f.stable, 25) },
+  { id: 'fivestar25', name: 'Passenger favourite', icon: '✪', how: '25 flights rated 5 stars by passengers.', test: l => l.filter(f => f.paxStars === 5)[24] },
+  { id: 'early', name: 'Ahead of schedule', icon: '⏪', how: 'Arrive 15 minutes or more before schedule.', test: l => l.find(f => f.arrDelayMin != null && f.arrDelayMin <= -15) },
+  { id: 'otp25', name: 'Punctuality pro', icon: '⏱', how: '25 arrivals in a row within 15 minutes of schedule.', test: l => runOf(l, f => f.arrDelayMin != null, f => f.arrDelayMin <= 15, 25) },
+  { id: 'million', name: 'Millionaire', icon: '💰', how: 'Earn the company 1,000,000 in profit.', test: l => sumUntil(l, f => f.profit || 0, 1000000) },
+  { id: 'bigprofit', name: 'Money maker', icon: '↗', how: 'One flight with 50,000 profit or more.', test: l => l.find(f => (f.profit ?? 0) >= 50000) },
+  { id: 'loss', name: 'Bean counters called', icon: '↘', how: 'One flight that lost money.', test: l => l.find(f => f.profit != null && f.profit < 0) },
+  { id: 'types10', name: 'Fleet commander', icon: '10', how: 'Fly 10 different aircraft types.', test: l => distinctUntil(l, f => String(f.type || '').toUpperCase(), 10) },
+  { id: 'airports50', name: 'Frequent visitor', icon: '◎', how: 'Visit 50 different airports.', test: l => distinctUntil(l, f => [f.dep, f.arr], 50) },
+  { id: 'routes', name: 'Network builder', icon: '⋈', how: 'Fly 25 different routes.', test: l => distinctUntil(l, f => `${f.dep}-${f.arr}`, 25) },
+  { id: 'regular', name: 'Shuttle service', icon: '⇄', how: 'Fly the same route 10 times.', test: l => { const n = new Map(); for (const f of l) { const k = `${f.dep}-${f.arr}`; n.set(k, (n.get(k) || 0) + 1); if (n.get(k) >= 10) return f; } return null; } },
+  { id: 'busy', name: 'Busy day', icon: '☀', how: 'Close 4 flights on the same day.', test: l => { const n = new Map(); for (const f of l) { const d = (f.date || '').slice(0, 10); if (!d) continue; n.set(d, (n.get(d) || 0) + 1); if (n.get(d) >= 4) return f; } return null; } },
+  { id: 'weekend', name: 'Weekend warrior', icon: 'W', how: 'Close 10 flights on Saturdays or Sundays.', test: l => l.filter(f => f.date && [0, 6].includes(new Date(f.date).getUTCDay()))[9] },
+  { id: 'dawn', name: 'Dawn patrol', icon: '☼', how: 'Push back between 05:00 and 07:00 UTC.', test: l => l.find(f => f.date && new Date(f.date).getUTCHours() >= 5 && new Date(f.date).getUTCHours() < 7) },
+  { id: 'xmas', name: 'Christmas flight', icon: '❄', how: 'Fly on 24, 25 or 26 December.', test: l => l.find(f => /-12-2[456]/.test(f.date || '')) },
+  { id: 'newyear', name: 'Happy new year', icon: '✷', how: 'Fly on 31 December or 1 January.', test: l => l.find(f => /-12-31|-01-01/.test(f.date || '')) },
+  { id: 'twoga', name: 'Persistent', icon: '↻', how: 'Two go-arounds on one flight, then land.', test: l => l.find(f => (f.goArounds || 0) >= 2) },
+  { id: 'safety', name: 'Safety first', icon: '⚑', how: 'File a safety report.', test: l => l.find(f => (f.safety || 0) > 0) },
+  { id: 'fuel25', name: 'Fuel master', icon: '⛽', how: 'Arrive within 100 kg of planned fuel on 25 flights.', test: l => l.filter(f => f.arrFuelDiffKg != null && Math.abs(f.arrFuelDiffKg) <= 100)[24] },
   { id: 'thousand', name: '1,000 hours', icon: 'M', how: 'Log 1,000 block hours.', test: l => { let ms = 0; for (const f of l) { ms += f.blockMs || 0; if (hours(ms) >= 1000) return f; } return null; } },
 ];
 
