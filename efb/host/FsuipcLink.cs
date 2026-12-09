@@ -34,8 +34,9 @@ internal readonly record struct Sample(
 
 // Reads the aircraft state from FSUIPC7 (the free, unregistered version is enough).
 // Everything here must be called from a single background thread.
-internal sealed class FsuipcLink : IDisposable
+internal sealed class FsuipcLink : ISimLink
 {
+    public string Name => "FSUIPC";
     private const double MpsToFpm = 196.850394;
     private const double MpsToKt = 1.94384449;
     private const string Group = "navdeck";

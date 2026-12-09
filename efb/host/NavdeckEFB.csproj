@@ -32,6 +32,11 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3537.50" />
   </ItemGroup>
 
+  <!-- Microsoft's SimConnect client library (from the MSFS SDK), loaded directly by SimConnectLink. -->
+  <ItemGroup>
+    <None Include="native\SimConnect.dll" Link="SimConnect.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- The Discord webhook for journey logs comes from the build environment (GitHub secret
        EFB_DISCORD_WEBHOOK), so it never appears in the source code. -->
   <ItemGroup Condition="'$(EFB_DISCORD_WEBHOOK)' != ''">

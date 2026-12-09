@@ -39,7 +39,7 @@ internal static class Program
             return 1;
         }
 
-        using var poller = new SimPoller(engine, () => J.Str(store.Settings["simLoad"]) == "light");
+        using var poller = new SimPoller(engine, () => J.Str(store.Settings["simLoad"]) == "light", () => J.Str(store.Settings["simLink"]));
         poller.Start();
         using var outbox = new ReportOutbox(store);
         server.Outbox = outbox;
@@ -68,15 +68,20 @@ internal sealed class SimPoller : IDisposable
 {
     private readonly FlightEngine _engine;
     private readonly Func<bool> _light;
+    private readonly Func<string> _linkChoice;
     private readonly CancellationTokenSource _cts = new();
     private Thread? _thread;
 
     // light: the pilot chose "Light" simulator load in Settings (no add-on L:vars, slower reading in cruise).
-    public SimPoller(FlightEngine engine, Func<bool>? light = null)
+    // linkChoice: "simconnect", "fsuipc" or "" (automatic: SimConnect first, FSUIPC when SimConnect cannot connect).
+    public SimPoller(FlightEngine engine, Func<bool>? light = null, Func<string>? linkChoice = null)
     {
         _engine = engine;
         _light = light ?? (() => false);
+        _linkChoice = linkChoice ?? (() => "");
     }
+
+    public static string Connection { get; private set; } = "";
 
     public void Start()
     {
@@ -86,7 +91,9 @@ internal sealed class SimPoller : IDisposable
 
     private void Loop()
     {
-        using var link = new FsuipcLink();
+        using var simConnect = new SimConnectLink();
+        using var fsuipc = new FsuipcLink();
+        ISimLink link = simConnect;
         var token = _cts.Token;
         var wasOpen = false;
         var lastFaultRead = DateTime.MinValue;
@@ -94,22 +101,32 @@ internal sealed class SimPoller : IDisposable
         {
             try
             {
+                var choice = _linkChoice();
+                if (link.IsOpen && ((choice == "fsuipc" && link == simConnect) || (choice == "simconnect" && link == fsuipc)))
+                    link.Close();     // the pilot changed the connection in Settings
                 if (!link.IsOpen)
                 {
                     if (wasOpen)
                     {
                         wasOpen = false;
+                        Connection = "";
                         _engine.Disconnected();
                     }
-                    if (!link.TryOpen())
+                    ISimLink? opened = null;
+                    if (choice != "fsuipc" && simConnect.TryOpen()) opened = simConnect;
+                    else if (choice != "simconnect" && fsuipc.TryOpen()) opened = fsuipc;
+                    if (opened is null)
                     {
                         token.WaitHandle.WaitOne(2500);
                         continue;
                     }
+                    link = opened;
                     wasOpen = true;
+                    Connection = link.Name;
+                    TrackLog.Write($"Simulator link: {link.Name}" + (link == fsuipc && simConnect.LastError is { } why ? $" (SimConnect: {why})" : ""));
                 }
 
-                if (link.Read() is not { } sample) continue;
+                if (link.Read() is not { } sample) { token.WaitHandle.WaitOne(250); continue; }
                 _engine.Feed(sample, DateTime.UtcNow, link.SimUtc, link.AircraftTitle);
 
                 var light = _light();

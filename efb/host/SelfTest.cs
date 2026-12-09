@@ -249,6 +249,14 @@ internal static class SelfTest
                 Check(!impOutbox.EnqueueStats(impH0!), "imported flights are not sent to the leaderboard");
             }
 
+            // SimConnect: the native library ships with the app and loads; with no simulator running it just reports "not open"
+            {
+                Check(File.Exists(Path.Combine(AppContext.BaseDirectory, "SimConnect.dll")), "SimConnect.dll is installed next to the app");
+                using var sc = new SimConnectLink();
+                var opened = sc.TryOpen();
+                Check(!opened && !sc.IsOpen && (sc.LastError is null || !sc.LastError.Contains("SimConnect.dll")), "SimConnect loads and waits for the simulator: " + (sc.LastError ?? "no simulator"));
+            }
+
             // ACARS (Hoppie) replies are read correctly
             {
                 var acarsMsgs = HoppieClient.Parse("ok {EGLL cpdlc {/data2/2/1/NE/LOGON ACCEPTED}} {SERVER info {EGLL ATIS INFO B 1920Z 24014KT}}");
