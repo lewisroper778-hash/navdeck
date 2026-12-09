@@ -3,7 +3,8 @@
 // and saved with the flight when it is signed and closed, so the logbook, Pilot page and leaderboard use them.
 
 const minutes = (a, b) => (a && b ? Math.round((Date.parse(b) - Date.parse(a)) / 60000) : null);
-const ON_TIME_MIN = 15;     // the industry standard: within 15 minutes of schedule counts as on time
+const ON_TIME_MIN = 15;
+export const CRASH_COST = 100000000;   // crashing an aircraft costs the company 100 million     // the industry standard: within 15 minutes of schedule counts as on time
 
 // ---------------------------------------------------------------- on-time performance
 export function onTime(f) {
@@ -28,6 +29,7 @@ export function passengerScore(f) {
   const factors = [];
   let s = 5;
   const add = (pts, label, text) => { if (pts) { s += pts; factors.push({ pts, label, text }); } };
+  if (f.crash) return { stars: 1, factors: [{ pts: -4, label: 'Crash', text: f.crash.reason || 'The aircraft crashed' }] };
   const rate = f.landing?.rate;
   if (rate != null) {
     if (rate >= 600) add(-1.5, 'Landing', `Hard landing, ${Math.round(rate)} fpm`);
@@ -88,13 +90,14 @@ export function economics(f, st = {}) {
   const cargo = cargoKg * (0.4 + 0.0006 * nm);
   const { arrDelayMin } = onTime(f);
   const perPax = nm < 810 ? 250 : nm <= 1890 ? 400 : 600;
-  const compensation = arrDelayMin != null && arrDelayMin >= 180 ? pax * perPax : 0;
+  const compensation = !f.crash && arrDelayMin != null && arrDelayMin >= 180 ? pax * perPax : 0;
   const costs = [
     ['Fuel', burn * price],
     ['Ground services and charges', receipts.reduce((a, r) => a + (r.amount || 0), 0)],
     ['Crew', blockH * 620 * size],
     ['Maintenance', blockH * 380 * size + 250 * size],
     ['Delay compensation', compensation],
+    ['Aircraft written off (crash)', f.crash ? CRASH_COST : 0],
   ].filter(([, v]) => v > 0).map(([label, amount]) => ({ label, amount: Math.round(amount) }));
   const revenue = [['Tickets', ticket], ['Cargo', cargo]].filter(([, v]) => v > 0).map(([label, amount]) => ({ label, amount: Math.round(amount) }));
   const rev = revenue.reduce((a, r) => a + r.amount, 0), cost = costs.reduce((a, r) => a + r.amount, 0);
