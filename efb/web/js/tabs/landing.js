@@ -17,6 +17,14 @@ async function editReason(i) {
 }
 
 // In case a go-around was not detected (unusual profile or sim data), the pilot can log it by hand.
+// A go-around detected by mistake (or logged by hand by mistake) can be removed while the flight is open.
+async function deleteGoAround(i) {
+  const g = S.flight.goArounds[i];
+  if (!g || !(await confirmBox('Delete this go-around?', `The go-around at ${fmtT(g.time)}z will be removed from the flight and the journey log. Only do this if there was no go-around.`, 'Delete', true))) return;
+  await setF(['goArounds'], S.flight.goArounds.filter((_, j) => j !== i));
+  toast('Go-around deleted.', 'good');
+}
+
 async function logGoAround() {
   const now = new Date();
   const time = h('input', { class: 'input mono', type: 'time', value: now.toISOString().slice(11, 16) });
@@ -84,7 +92,9 @@ export default {
             h('tbody', null, f.goArounds.map((g, i) => h('tr', null,
               h('td', { class: 'mono' }, fmtT(g.time) + 'z'), h('td', { class: 'mono' }, eventHeight(g), g.manual ? h('small', { class: 'muted' }, ' (logged by hand)') : null),
               h('td', null, g.reason ? g.reason : h('span', { class: 'tag bad' }, 'Reason required')), h('td', null, g.remark || ''),
-              h('td', { style: { width: '90px' } }, !f.closed && h('button', { class: 'btn small', onclick: () => editReason(i) }, g.reason ? 'Edit' : 'Enter'))))))
+              h('td', { style: { width: '170px', whiteSpace: 'nowrap' } }, !f.closed && [
+                h('button', { class: 'btn small', onclick: () => editReason(i) }, g.reason ? 'Edit' : 'Enter'),
+                h('button', { class: 'btn small danger', style: { marginLeft: '6px' }, onclick: () => deleteGoAround(i) }, 'Delete')])))))
             : h('div', { class: 'empty' }, 'No go-arounds or touch-and-goes on this flight.'))));
     requestAnimationFrame(() => drawTouchdown(canvas, l));
   },
