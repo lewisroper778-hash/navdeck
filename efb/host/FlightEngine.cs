@@ -662,7 +662,7 @@ internal sealed class FlightEngine
 
     // ---------------------------------------------------------------- landing
 
-    public const double CrashRateFpm = 2000;     // a touchdown this hard is treated as a crash even with crashes off in the simulator
+    public const double CrashRateFpm = 700;     // a touchdown this hard is treated as a crash even with crashes off in the simulator
 
     private void RecordCrash(JsonObject f, Sample s, DateTime now, string reason)
     {
