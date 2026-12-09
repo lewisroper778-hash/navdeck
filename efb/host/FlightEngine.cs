@@ -134,9 +134,6 @@ internal sealed class FlightEngine
             var times = Obj(f, "times");
             var fuel = Obj(f, "fuel");
 
-            // A crash on an open flight (once it has left the gate): recorded once, and the airline pays for the aircraft.
-            if (s.Crashed && !closed && J.Str(times["out"]).Length > 0 && f["crash"] is null)
-                RecordCrash(f, s, now, "The simulator detected a crash");
             _lastOnGround = s.OnGround;
 
             // Started (or restarted) in the middle of a flight: carry on from where the flight document is.
@@ -662,7 +659,7 @@ internal sealed class FlightEngine
 
     // ---------------------------------------------------------------- landing
 
-    public const double CrashRateFpm = 700;     // a touchdown this hard is treated as a crash even with crashes off in the simulator
+    public const double CrashRateFpm = 700;     // a touchdown this hard writes the aircraft off
 
     private void RecordCrash(JsonObject f, Sample s, DateTime now, string reason)
     {
