@@ -39,7 +39,7 @@ internal static class Program
             return 1;
         }
 
-        using var poller = new SimPoller(engine);
+        using var poller = new SimPoller(engine, () => J.Str(store.Settings["simLoad"]) == "light");
         poller.Start();
         using var outbox = new ReportOutbox(store);
         server.Outbox = outbox;
@@ -67,10 +67,16 @@ internal static class Program
 internal sealed class SimPoller : IDisposable
 {
     private readonly FlightEngine _engine;
+    private readonly Func<bool> _light;
     private readonly CancellationTokenSource _cts = new();
     private Thread? _thread;
 
-    public SimPoller(FlightEngine engine) => _engine = engine;
+    // light: the pilot chose "Light" simulator load in Settings (no add-on L:vars, slower reading in cruise).
+    public SimPoller(FlightEngine engine, Func<bool>? light = null)
+    {
+        _engine = engine;
+        _light = light ?? (() => false);
+    }
 
     public void Start()
     {
@@ -106,17 +112,30 @@ internal sealed class SimPoller : IDisposable
                 if (link.Read() is not { } sample) continue;
                 _engine.Feed(sample, DateTime.UtcNow, link.SimUtc, link.AircraftTitle);
 
-                // Aircraft warning lights every 2 seconds.
+                var light = _light();
+                var agl = double.IsFinite(sample.AglFt) ? sample.AglFt : double.PositiveInfinity;
+                var nearGround = !sample.OnGround && agl < 400;
+
+                // Add-on warning lights and GSX states: two L:vars per pass at most, none in the last 400 ft
+                // (where smooth frames matter most) and none at all in Light mode.
+                if (!light && !nearGround) link.PumpLVars(2);
+
+                // Aircraft warning lights every 2 seconds (from the cache, so this costs the simulator nothing extra).
                 if ((DateTime.UtcNow - lastFaultRead).TotalSeconds >= 2)
                 {
                     lastFaultRead = DateTime.UtcNow;
-                    if (link.ReadFaults() is { } reading) _engine.FaultsUpdate(reading, DateTime.UtcNow, link.SimUtc, link.AircraftTitle);
-                    if (link.ReadGsxStates() is { } gsx) _engine.GsxUpdate(gsx, DateTime.UtcNow, link.SimUtc);
+                    if (link.ReadFaults(withLVars: !light, withGsx: sample.OnGround) is { } reading) _engine.FaultsUpdate(reading, DateTime.UtcNow, link.SimUtc, link.AircraftTitle);
+                    if (sample.OnGround && link.ReadGsxStates() is { } gsx) _engine.GsxUpdate(gsx, DateTime.UtcNow, link.SimUtc);
                 }
 
-                // Faster sampling near the ground so the touchdown point is precise.
-                var nearGround = !sample.OnGround && double.IsFinite(sample.AglFt) && sample.AglFt < 400;
-                token.WaitHandle.WaitOne(nearGround ? 100 : 250);
+                // How often to read: fast near the ground so the touchdown point is precise, slow in the cruise.
+                var wait = nearGround ? 100
+                    : sample.OnGround ? 250
+                    : agl < 3000 ? 250
+                    : agl < 10000 ? 500
+                    : 1000;
+                if (light && !nearGround) wait = Math.Max(wait, sample.OnGround || agl < 3000 ? 500 : 2000);
+                token.WaitHandle.WaitOne(wait);
             }
             catch (Exception ex)
             {
