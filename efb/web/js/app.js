@@ -5,7 +5,7 @@ import { nextStep } from './steps.js';
 import { chatBubble } from './landing-chat.js';
 import { loadLatestSimbrief } from './actions.js';
 import { signAndClose } from './actions.js';
-import { ALL_TABS, OCC_TEMPLATES, PAGE_ALIASES, SUB_PAGES } from './data.js';
+import { ALL_TABS, FOOT_TABS, IFE_ICON, OCC_TEMPLATES, PAGE_ALIASES, SUB_PAGES } from './data.js';
 import { flightProgress } from './progress.js';
 import { toast, modal } from './widgets.js';
 import flight from './tabs/flight.js';
@@ -15,10 +15,11 @@ import pilot from './tabs/pilot.js';
 import { docs } from './tabs/library.js';
 import safety from './tabs/safety.js';
 import live from './tabs/live.js';
+import scores from './tabs/scores.js';
 import report from './tabs/report.js';
 import settings from './tabs/settings.js';
 
-const TABS = { flight, navlog, live, ops, safety, docs, report, pilot, settings };
+const TABS = { flight, navlog, live, scores, ops, safety, docs, report, pilot, settings };
 const view = document.getElementById('view');
 const rail = document.getElementById('rail');
 const topbar = document.getElementById('topbar');
@@ -151,18 +152,25 @@ function renderRail() {
       h('span', { class: 'lbl' }, t.label),
       h('span', { class: 'pass-bar', 'aria-hidden': 'true' })),
     badge[t.id] && h('span', { class: 'dot ' + badge[t.id][1] }, badge[t.id][0]));
-  const main = tabs.filter(t => t.id !== 'settings');
+  const pax = tabs.find(t => t.id === 'scores');
+  const main = tabs.filter(t => !FOOT_TABS.includes(t.id) && t.id !== 'scores'), foot = FOOT_TABS.map(id => tabs.find(t => t.id === id)).filter(Boolean);
+  // the passenger IFE: a space of its own, opens full screen in place of the EFB (with a button back to Pilot)
+  const ife = h('a', { href: 'ife.html?from=efb', class: 'pass ife-pass', title: 'Inflight entertainment: opens the passenger screen' },
+    h('span', { class: 'pass-stub' }, h('span', { class: 'ico', html: `<svg viewBox="0 0 24 24"><path d="${IFE_ICON}"/></svg>` })),
+    h('span', { class: 'pass-body' }, h('span', { class: 'pass-code' }, 'IFE', h('i', null, 'CABIN')), h('span', { class: 'lbl' }, 'Cabin IFE'), h('span', { class: 'pass-bar', 'aria-hidden': 'true' })));
   rail.replaceChildren(
     h('a', { class: 'brand', href: '#pilot', title: profile?.name || airlineOf(S.flight)?.name || 'NAVDECK EFB' },
       airlineLogoImg(S.flight, profile, S.settings, h),
       h('span', { class: 'brand-name' }, (profile?.icao || airlineOf(S.flight)?.icao) || 'NAVDECK')),
     h('div', { class: 'rail-passes' }, main.map(pass)),
-    h('div', { class: 'rail-foot' }, tabs.filter(t => t.id === 'settings').map(t => pass(t, main.length))));
+    h('div', { class: 'rail-ife' }, pax && pass(pax, main.length), ife),
+    h('div', { class: 'rail-foot' }, foot.map((t, i) => pass(t, main.length + (pax ? 1 : 0) + i))));
 }
 
 // Open a page. "page/section" also scrolls to that section; old page names (Times, Landing, OCC...) still work.
 function go(hash) {
   let [id, section] = String(hash || '').split('/');
+  if (id === 'ife') { location.href = 'ife.html?from=efb'; return; }   // old links to the IFE page
   if (PAGE_ALIASES[id]) {
     const [page, sec] = PAGE_ALIASES[id].split('/');
     id = page; section = section || sec;

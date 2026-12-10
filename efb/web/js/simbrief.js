@@ -58,6 +58,7 @@ export function flightFromOfp(ofp) {
 
   f.times.std = unix(t.sched_out);
   f.times.sta = unix(t.sched_in);
+  f.depTz = n(t.orig_timezone); f.arrTz = n(t.dest_timezone);     // hours from UTC at each airport, for the IFE clocks
   f.times.planBlockMin = n(t.sched_block) != null ? Math.round(n(t.sched_block) / 60) : null;
   f.times.planAirMin = n(t.est_time_enroute) != null ? Math.round(n(t.est_time_enroute) / 60) : null;
 

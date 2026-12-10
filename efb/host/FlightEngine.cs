@@ -135,6 +135,7 @@ internal sealed class FlightEngine
             var fuel = Obj(f, "fuel");
 
             _lastOnGround = s.OnGround;
+            if (!closed) Ride(f, s, now);
 
             // Started (or restarted) in the middle of a flight: carry on from where the flight document is.
             if (!_resumeChecked && !closed && _tracker.Stage == Stage.Parked && s.HasPosition)
@@ -292,6 +293,12 @@ internal sealed class FlightEngine
                     ["link"] = SimPoller.Connection,
                     ["hdg"] = Math.Round(s.HeadingDeg),
                     ["iasKt"] = double.IsFinite(s.IasKt) ? Math.Round(s.IasKt) : null,
+                    ["mach"] = double.IsFinite(s.Mach) ? Math.Round(s.Mach, 3) : null,
+                    ["oatC"] = double.IsFinite(s.OatC) ? Math.Round(s.OatC, 1) : null,
+                    ["windDir"] = double.IsFinite(s.WindDirDeg) ? Math.Round(s.WindDirDeg) : null,
+                    ["windKt"] = double.IsFinite(s.WindKt) ? Math.Round(s.WindKt) : null,
+                    ["pitch"] = double.IsFinite(s.PitchDeg) ? Math.Round(s.PitchDeg, 1) : null,
+                    ["bank"] = double.IsFinite(s.BankDeg) ? Math.Round(s.BankDeg, 1) : null,
                     ["vsFpm"] = double.IsFinite(s.VerticalSpeedFpm) ? Math.Round(s.VerticalSpeedFpm) : 0,
                     ["fobKg"] = fobKg ?? 0,
                     ["onGround"] = s.OnGround,
@@ -658,6 +665,39 @@ internal sealed class FlightEngine
     }
 
     // ---------------------------------------------------------------- landing
+
+    // What the passengers feel, recorded for their satisfaction score: the take-off, taxi speed, turns,
+    // bumps (G force) and steep climbs or descents. Kept as the worst value of each in f.ride.
+    private DateTime? _airborneSince, _fastTaxiSince;
+    private double _fastTaxiMax;
+    private void Ride(JsonObject f, Sample s, DateTime now)
+    {
+        var stage = _tracker.Stage;
+        if (stage == Stage.Parked || stage == Stage.Arrived) { _airborneSince = null; return; }
+        var r = Obj(f, "ride");
+        void Max(string k, double v) { if (double.IsFinite(v) && (J.Num(r[k]) is not { } old || v > old)) r[k] = Math.Round(v, 2); }
+        void Min(string k, double v) { if (double.IsFinite(v) && (J.Num(r[k]) is not { } old || v < old)) r[k] = Math.Round(v, 2); }
+        if (s.OnGround)
+        {
+            _airborneSince = null;
+            // fast taxiing: 30 to 60 kt for 20 seconds or more (a take-off or landing roll passes through that range quickly)
+            if (s.GroundSpeedKt is > 30 and < 60)
+            {
+                _fastTaxiSince ??= now;
+                _fastTaxiMax = Math.Max(_fastTaxiMax, s.GroundSpeedKt);
+                if ((now - _fastTaxiSince.Value).TotalSeconds >= 20) Max("taxiKt", _fastTaxiMax);
+            }
+            else { _fastTaxiSince = null; _fastTaxiMax = 0; }
+            return;
+        }
+        _airborneSince ??= now;
+        var agl = s.AglFt;
+        var sinceOff = (now - _airborneSince.Value).TotalSeconds;
+        if (sinceOff < 120 && agl < 3000) { Max("takeoffPitch", s.PitchDeg); Max("takeoffBank", Math.Abs(s.BankDeg)); }
+        if (agl > 400) Max("bank", Math.Abs(s.BankDeg));
+        if (agl > 400) { Max("gMax", s.GForce); Min("gMin", s.GForce); }
+        if (agl > 1000) Max("descentFpm", -s.VerticalSpeedFpm);
+    }
 
     public const double CrashRateFpm = 700;     // a touchdown this hard writes the aircraft off
 

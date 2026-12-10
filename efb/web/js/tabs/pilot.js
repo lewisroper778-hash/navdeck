@@ -59,7 +59,7 @@ function recordsCard(c) {
       row('Favourite route', c.favouriteRoute ? c.favouriteRoute[0] : '--', c.favouriteRoute ? `${c.favouriteRoute[1]} times` : null)));
 }
 
-function airlineCard(c) {
+export function airlineCard(c) {
   const e = c.economics, cur = e.currency;
   const max = Math.max(1, ...e.recent.map(r => Math.abs(r.profit)));
   return h('div', { class: 'card c7 airline-card' },

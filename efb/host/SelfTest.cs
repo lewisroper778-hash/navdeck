@@ -528,6 +528,10 @@ internal static class SelfTest
                     string lastLive;
                     lock (bodies) lastLive = bodies.LastOrDefault(b => b.Contains("/321/live")) ?? "";
                     Check(lastLive.Contains("BAW123 landed at EGLL") && lastLive.Contains("180 fpm (Smooth)") && lastLive.Contains("NAVDECK Live"), "live update posted to Discord: landed, rate and runway");
+                    liveBox.EnqueueLive("order", new JsonObject { ["flightNo"] = "BAW123", ["dep"] = "EGKK", ["arr"] = "EGLL", ["orderKind"] = "dutyfree", ["seat"] = "12A", ["items"] = "1 × Pilot chronograph", ["total"] = "£249", ["time"] = "2026-12-08T10:05:00Z" });
+                    liveBox.SendDueAsync(ignoreSchedule: true).GetAwaiter().GetResult();
+                    lock (bodies) lastLive = bodies.LastOrDefault(b => b.Contains("/321/live")) ?? "";
+                    Check(lastLive.Contains("duty-free order from seat 12A") && lastLive.Contains("Pilot chronograph") && lastLive.Contains("249"), "IFE order posted to the live channel: seat, items and total");
                 }
 
                 // safety reports: opened, completed, closed (locked), then posted to Discord

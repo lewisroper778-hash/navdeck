@@ -106,14 +106,19 @@ export const SAFETY_CATEGORIES = ['Bird strike', 'Turbulence', 'TCAS RA', 'Techn
 
 export const CREW_ROLES = ['PIC', 'FO', 'Relief', 'Purser', 'Cabin crew', 'Observer'];
 
+// Safety and Settings sit together at the foot of the sidebar; the IFE has a space of its own above them
+// (it opens the full-screen passenger IFE, see app.js).
+export const FOOT_TABS = ['safety', 'settings'];
+export const IFE_ICON = 'M3 5h18v12H3zM8 21h8M12 17v4M10 9l5 2-5 2z';
 export const ALL_TABS = [
   { id: 'pilot', code: 'PLT', label: 'Pilot', icon: 'M12 3a4 4 0 100 8 4 4 0 000-8zM4 21c0-4.4 3.6-7 8-7s8 2.6 8 7M9 17l3 2 3-2' },
   { id: 'flight', code: 'FLT', label: 'Flight', icon: 'M3 12l18-8-6 16-3-7-9-1z' },
   { id: 'navlog', code: 'RTE', label: 'Route', icon: 'M5 19c3 0 3-5 7-5s4-8 7-8M5 19a2 2 0 100-.1M19 6a2 2 0 100-.1' },
   { id: 'ops', code: 'OPS', label: 'Ops', icon: 'M4 5h16v11H8l-4 4V5zM8 9h8M8 12h5' },
-  { id: 'safety', code: 'SAF', label: 'Safety', icon: 'M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6zM9 12l2 2 4-4' },
+  { id: 'scores', code: 'PAX', label: 'Pax & profit', icon: 'M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.4 6.8 19.2l1-5.9L3.5 9.2l5.9-.8z' },
   { id: 'report', code: 'LOG', label: 'Journey log', icon: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h3' },
   { id: 'docs', code: 'DOC', label: 'Documents', icon: 'M6 3h9l4 4v14H6zM15 3v4h4' },
+  { id: 'safety', code: 'SAF', label: 'Safety', icon: 'M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6zM9 12l2 2 4-4' },
   { id: 'settings', code: 'SYS', label: 'Settings', icon: 'M12 9a3 3 0 100 6 3 3 0 000-6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4' },
 ];
 

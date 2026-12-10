@@ -30,6 +30,33 @@ export function passengerScore(f) {
   let s = 5;
   const add = (pts, label, text) => { if (pts) { s += pts; factors.push({ pts, label, text }); } };
   if (f.crash) return { stars: 1, factors: [{ pts: -4, label: 'Crash', text: f.crash.reason || 'The aircraft crashed' }] };
+  // what the passengers felt in the air and on the ground (recorded by the Windows app from version 2.0.5)
+  const r = f.ride;
+  if (r) {
+    if (r.taxiKt != null) add(r.taxiKt > 40 ? -0.5 : -0.25, 'Taxi', `Fast taxiing, ${Math.round(r.taxiKt)} kt`);
+    if (r.takeoffPitch != null || r.takeoffBank != null) {
+      const tp = r.takeoffPitch ?? 0, tb = r.takeoffBank ?? 0;
+      if (tp > 20) add(-0.5, 'Take-off', `Very steep climb-out, ${Math.round(tp)}° nose up`);
+      else if (tb > 30) add(-0.25, 'Take-off', `Sharp turn straight after take-off, ${Math.round(tb)}° bank`);
+      else factors.push({ pts: 0, label: 'Take-off', text: 'Smooth take-off', good: true });
+    }
+    if (r.gMax != null || r.gMin != null) {
+      const up = r.gMax ?? 1, down = r.gMin ?? 1;
+      const worst = Math.max(up - 1, 1 - down);
+      if (worst > 0.6) add(-0.5, 'Ride', `Bumpy ride, ${(worst > up - 1 ? down : up).toFixed(1)} G felt in the cabin`);
+      else if (worst > 0.4) add(-0.25, 'Ride', `A few bumps, ${(worst > up - 1 ? down : up).toFixed(1)} G`);
+      else factors.push({ pts: 0, label: 'Ride', text: 'Comfortable ride', good: true });
+    }
+    if (r.bank != null) {
+      if (r.bank > 35) add(-0.5, 'Turns', `Steep turns, ${Math.round(r.bank)}° bank`);
+      else if (r.bank > 30) add(-0.25, 'Turns', `Some steep turns, ${Math.round(r.bank)}° bank`);
+      else factors.push({ pts: 0, label: 'Turns', text: 'Gentle turns', good: true });
+    }
+    if (r.descentFpm != null) {
+      if (r.descentFpm > 5000) add(-0.5, 'Descent', `Rapid descent, ${Math.round(r.descentFpm)} fpm: ears popping`);
+      else if (r.descentFpm > 4000) add(-0.25, 'Descent', `Fast descent, ${Math.round(r.descentFpm)} fpm`);
+    }
+  }
   const rate = f.landing?.rate;
   if (rate != null) {
     if (rate >= 600) add(-1.5, 'Landing', `Hard landing, ${Math.round(rate)} fpm`);

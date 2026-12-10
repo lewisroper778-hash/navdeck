@@ -103,7 +103,7 @@ function sampleOfp() {
     atc: { callsign: 'BAW428' }, aircraft: { icaocode: 'A20N', reg: 'G-TTNA', max_passengers: '180' },
     origin: { icao_code: 'EGLL', name: 'London Heathrow', plan_rwy: '27R' }, destination: { icao_code: 'EHAM', name: 'Amsterdam Schiphol', plan_rwy: '18R' },
     alternate: { icao_code: 'EHRD', name: 'Rotterdam' },
-    times: { sched_out: String(now + 600), sched_in: String(now + 600 + 4800), sched_block: '4800', est_time_enroute: '3300' },
+    times: { sched_out: String(now + 600), sched_in: String(now + 600 + 4800), sched_block: '4800', est_time_enroute: '3300', orig_timezone: '0', dest_timezone: '1' },
     fuel: { plan_ramp: '7600', plan_takeoff: '7400', plan_landing: '5200', taxi: '200', enroute_burn: '2200', alternate_burn: '900', reserve: '1100' },
     weights: { pax_count: '168', bag_count: '142', cargo: '1200', oew: '44300', est_zfw: '60100', est_tow: '67500', est_ldw: '65300', max_zfw: '64300', max_tow: '79000', max_ldw: '67400', pax_weight: '84', bag_weight: '15' },
     crew: { cpt: 'L ROPER', fo: 'A PATEL', pu: 'S MORGAN', fa: ['J DAVIES', 'K OBI'] },
@@ -159,7 +159,9 @@ function simStep(action) {
       const prev = f.navlog[i - 1];
       if (prev && Number.isFinite(prev.lat)) for (const t of [0.35, 0.7]) f.track.push([prev.lat + (x.lat - prev.lat) * t + 0.06 * Math.sin(i + t * 3), prev.lon + (x.lon - prev.lon) * t + 0.05, Math.round(x.planAlt * (0.9 + 0.1 * t))]);
       if (Number.isFinite(x.lat)) f.track.push([x.lat + 0.02, x.lon, x.planAlt]);
-      tele({ stage: 2, altFt: x.planAlt, gsKt: 430, fobKg: x.fob, onGround: false, lat: x.lat, lon: x.lon, nextDistNm: 24 });
+      const prevFix = sim.lat != null ? [sim.lat, sim.lon] : [x.lat, x.lon];
+      const hdg = Math.round((Math.atan2((x.lon - prevFix[1]) * Math.cos(x.lat * Math.PI / 180), x.lat - prevFix[0]) * 180 / Math.PI + 360) % 360);
+      tele({ stage: 2, altFt: x.planAlt, gsKt: 430, iasKt: 270, mach: 0.78, oatC: -15 - x.planAlt / 600, windDir: 250, windKt: 42, hdg, pitch: 2.5, bank: 0, fobKg: x.fob, onGround: false, lat: x.lat, lon: x.lon, nextDistNm: 24 });
       notify('Waypoint ' + x.ident, 'Time and fuel on board logged');
       pushDoc('flight');
     }
@@ -204,6 +206,12 @@ http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
       res.write(': ok\n\n'); clients.add(res); req.on('close', () => clients.delete(res)); return;
     }
+    if (p === '/api/ife/order' && req.method === 'POST') {       // IFE orders go to the live Discord channel in the real app
+      const body = JSON.parse(await readBody(req) || '{}');
+      (globalThis.ifeOrders ||= []).push(body);
+      return json(res, 200, { ok: true, posted: false });
+    }
+    if (p === '/dev/ife-orders') return json(res, 200, globalThis.ifeOrders || []);
     if (p === '/api/patch' && req.method === 'POST') {
       const body = JSON.parse(await readBody(req));
       body.ops.forEach(op => {

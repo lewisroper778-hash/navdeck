@@ -19,7 +19,14 @@ internal readonly record struct Sample(
     double GroundElevFt = double.NaN,
     bool? GearDown = null,
     double IasKt = double.NaN,
-    bool Crashed = false)
+    bool Crashed = false,
+    double PitchDeg = double.NaN,      // nose up positive
+    double BankDeg = double.NaN,       // absolute value is what passengers feel
+    double GForce = double.NaN,
+    double Mach = double.NaN,
+    double OatC = double.NaN,
+    double WindDirDeg = double.NaN,
+    double WindKt = double.NaN)
 {
     // Height above the ground: the radio altimeter, or altitude minus ground elevation when the
     // aircraft's radio altimeter reads nothing (some MSFS aircraft, or above its range).
@@ -56,6 +63,13 @@ internal sealed class FsuipcLink : ISimLink
     private readonly Offset<int> _verticalSpeed = new(Group, 0x02C8);    // m/s * 256
     private readonly Offset<int> _groundElev = new(Group, 0x0020);       // metres * 256
     private readonly Offset<short> _crashed = new(Group, 0x0840);       // 1 when the simulator detects a crash
+    private readonly Offset<int> _pitch = new(Group, 0x0578);           // pitch, 360/2^32 degrees, negative = nose up
+    private readonly Offset<int> _bank = new(Group, 0x057C);            // bank, 360/2^32 degrees
+    private readonly Offset<short> _gforce = new(Group, 0x11BA);        // G force * 625
+    private readonly Offset<short> _mach = new(Group, 0x11C6);          // Mach * 20480
+    private readonly Offset<short> _oat = new(Group, 0x0E8C);           // outside air temperature, °C * 256
+    private readonly Offset<short> _windKt = new(Group, 0x0E90);        // wind at the aircraft, knots
+    private readonly Offset<ushort> _windDir = new(Group, 0x0E92);      // wind direction, 360/65536 degrees
     private readonly Offset<int> _ias = new(Group, 0x02BC);              // indicated airspeed, knots * 128
     private readonly Offset<int> _gearHandle = new(Group, 0x0BE8);       // 0 up, 16383 down
     private readonly Offset<short> _engine1 = new(Group, 0x0894);        // combustion flag
@@ -198,6 +212,13 @@ internal sealed class FsuipcLink : ISimLink
                 GroundElevFt: _groundElev.Value / 256.0 * 3.28084,
                 GearDown: _gearHandle.Value > 8000,
                 IasKt: _ias.Value / 128.0,
+                PitchDeg: -_pitch.Value * 360.0 / 4294967296.0,
+                BankDeg: _bank.Value * 360.0 / 4294967296.0,
+                GForce: _gforce.Value / 625.0,
+                Mach: _mach.Value / 20480.0,
+                OatC: _oat.Value / 256.0,
+                WindDirDeg: _windDir.Value * 360.0 / 65536.0,
+                WindKt: _windKt.Value,
                 Crashed: _crashed.Value != 0);
         }
         catch (Exception)

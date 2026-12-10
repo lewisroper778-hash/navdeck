@@ -4,7 +4,6 @@ import { S, h, api, fmtT, fmtAlt, num, setF } from '../core.js';
 import { drawTouchdown, lateralText, rateRating, rateClass, modal, confirmBox, toast } from '../widgets.js';
 import { GO_AROUND_REASONS } from '../data.js';
 import { approachCard } from '../approach.js';
-import { paxCard, econCard } from '../scorecards.js';
 
 async function editReason(i) {
   const g = S.flight.goArounds[i];
@@ -86,7 +85,7 @@ export default {
         f.crash && h('div', { class: 'card c12', style: { borderColor: 'var(--bad)' } }, h('h3', null, 'Aircraft lost', h('span', { class: 'spacer' }), h('span', { class: 'tag bad' }, '−100,000,000')),
           h('p', null, `${f.crash.reason} at ${fmtT(f.crash.time)}z. The aircraft is written off and 100 million comes off the company balance when the flight is closed.`)),
         approachCard(f),
-        paxCard(f), econCard(f),
+        h('a', { class: 'card c12 link-card', href: '#scores' }, h('b', null, 'Passengers and profit'), h('span', { class: 'muted' }, 'How the passengers rated this flight, and what it earned, are on the Pax & profit page.'), h('span', { class: 'go' }, 'Open ›')),
         h('div', { class: 'card c12' }, h('h3', null, 'Go-arounds and touch-and-goes', h('span', { class: 'spacer' }),
           !f.closed && f.times.off && h('button', { class: 'btn small', onclick: logGoAround }, 'Log a go-around')),
           f.goArounds.length ? h('table', { class: 'tbl' },

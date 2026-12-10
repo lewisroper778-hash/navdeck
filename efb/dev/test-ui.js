@@ -252,8 +252,13 @@ async function sign(page) {
     const arrText = await page.locator('#view').innerText();
     check(/Approach analysis/i.test(arrText) && /Unstable approach/i.test(arrText) && /high, 120 ft above the glidepath/i.test(arrText) && await page.locator('.appr-chart svg path').count() >= 3,
       'Arrival shows the approach analysis with the 1,000 ft and 500 ft gates and the glidepath picture');
-    check(/Passenger satisfaction/i.test(arrText) && /★/.test(arrText) && /Flight economics/i.test(arrText) && /Tickets/i.test(arrText) && /Fuel/i.test(arrText),
-      'Arrival shows passenger satisfaction and the flight economics');
+    check(/Pax & profit page/i.test(arrText), 'Arrival points to the Pax & profit page');
+    await page.goto(BASE + '/#scores'); await page.waitForTimeout(500);
+    const paxText = await page.locator('#view').innerText();
+    check(/Passenger satisfaction/i.test(paxText) && /★/.test(paxText) && /Flight economics/i.test(paxText) && /Tickets/i.test(paxText) && /Fuel/i.test(paxText) && /Punctuality/i.test(paxText),
+      'Pax & profit shows passenger satisfaction, the flight economics and punctuality');
+    await shot('06c-pax-profit');
+    await page.goto(BASE + '/#flight/arrival'); await page.waitForTimeout(500);
     await page.evaluate(() => document.querySelector('.appr-chart')?.scrollIntoView());
     await shot('06b-approach');
     // a go-around the EFB missed can be logged by hand
@@ -526,7 +531,7 @@ async function sign(page) {
     const railOk = await shortPage.evaluate(() => {
       const r = document.getElementById('rail');
       const labels = [...r.querySelectorAll('a .lbl')];
-      return labels.length === 8 && labels.every(l => l.offsetWidth > 0) && r.scrollHeight <= r.clientHeight + 1;
+      return labels.length === 10 && labels.every(l => l.offsetWidth > 0) && r.scrollHeight <= r.clientHeight + 1;
     });
     check(railOk, 'sidebar shows every section name and fits a short screen without scrolling');
     await shortPage.screenshot({ path: path.join(OUT, '22-sidebar-short.png') });
@@ -640,6 +645,26 @@ async function sign(page) {
     await sp.goto(BASE + '/#navlog');
     await sp.waitForSelector('.tbl');
     await sp.screenshot({ path: path.join(OUT, '18-ipad-portrait.png') });
+    // IFE: orders from the passenger screen go to the live updates channel (meal, drinks, duty free)
+    {
+      const ife = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      ife.on('pageerror', e => errors.push('IFE: ' + e.message));
+      await ife.goto(BASE + '/ife.html'); await ife.waitForTimeout(1200);
+      await ife.evaluate(() => document.getElementById('ov-welcome')?.click());
+      const go = g => ife.evaluate(x => { const b = document.createElement('button'); b.dataset.go = x; document.body.append(b); b.click(); b.remove(); }, g);
+      await go('dining/menu'); await ife.waitForTimeout(500);
+      await ife.locator('[data-dish]').first().click(); await ife.waitForTimeout(300);
+      await ife.click('[data-order]'); await ife.waitForTimeout(300);
+      await go('dining/drinks'); await ife.waitForTimeout(400);
+      await ife.click('[data-drink="Coffee"]'); await ife.waitForTimeout(200); await ife.click('[data-orderdrinks]'); await ife.waitForTimeout(300);
+      await go('duty/shop'); await ife.waitForTimeout(400);
+      await ife.click('[data-buy="Pilot chronograph"]'); await ife.waitForTimeout(200);
+      await go('duty/basket'); await ife.waitForTimeout(400); await ife.click('[data-sendbasket]'); await ife.waitForTimeout(400);
+      const orders = await (await fetch(BASE + '/dev/ife-orders')).json();
+      check(orders.some(o => o.kind === 'meal' && o.items.length) && orders.some(o => o.kind === 'drinks' && o.items.includes('Coffee')) && orders.some(o => o.kind === 'dutyfree' && /Pilot chronograph/.test(o.items[0]) && /249/.test(o.total)),
+        'IFE meal, drinks and duty-free orders are sent for the live updates channel: ' + JSON.stringify(orders));
+      await ife.close();
+    }
     check(errors.length === 0, 'no script errors' + (errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''));
   } catch (e) {
     check(false, 'test run aborted: ' + e.message.split('\n').slice(0, 3).join(' | '));
