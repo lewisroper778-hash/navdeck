@@ -37,7 +37,7 @@ export function passengerScore(f) {
     if (r.takeoffPitch != null || r.takeoffBank != null) {
       const tp = r.takeoffPitch ?? 0, tb = r.takeoffBank ?? 0;
       if (tp > 20) add(-0.5, 'Take-off', `Very steep climb-out, ${Math.round(tp)}° nose up`);
-      else if (tb > 25) add(-0.25, 'Take-off', `Sharp turn straight after take-off, ${Math.round(tb)}° bank`);
+      else if (tb > 30) add(-0.25, 'Take-off', `Sharp turn straight after take-off, ${Math.round(tb)}° bank`);
       else factors.push({ pts: 0, label: 'Take-off', text: 'Smooth take-off', good: true });
     }
     if (r.gMax != null || r.gMin != null) {
