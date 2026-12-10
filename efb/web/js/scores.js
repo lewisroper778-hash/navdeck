@@ -53,8 +53,8 @@ export function passengerScore(f) {
       else factors.push({ pts: 0, label: 'Turns', text: 'Gentle turns', good: true });
     }
     if (r.descentFpm != null) {
-      if (r.descentFpm > 4000) add(-0.5, 'Descent', `Rapid descent, ${Math.round(r.descentFpm)} fpm: ears popping`);
-      else if (r.descentFpm > 3000) add(-0.25, 'Descent', `Fast descent, ${Math.round(r.descentFpm)} fpm`);
+      if (r.descentFpm > 5000) add(-0.5, 'Descent', `Rapid descent, ${Math.round(r.descentFpm)} fpm: ears popping`);
+      else if (r.descentFpm > 4000) add(-0.25, 'Descent', `Fast descent, ${Math.round(r.descentFpm)} fpm`);
     }
   }
   const rate = f.landing?.rate;
