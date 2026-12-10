@@ -98,7 +98,20 @@ function model() {
   return { f, sim, t, live, total, toGo, p, remainMin, etaMs, stage, phase, belt, pts, a, b, depTz, arrTz, arr, depCity, arrCity, planBlock, flightNo: f.flightNo || f.callsign || '' };
 }
 const fkey = () => { const f = S.flight || {}; return (f.ofpId || '') + (f.flightNo || '') + (f.dep || '') + (f.arr || ''); };
-const iata = icao => String(icao || '').toUpperCase();
+// Passengers know airports by their three-letter (IATA) code: LHR, not EGLL. From the flight plan, else a list of
+// the big airports, else the four-letter code.
+const IATA = { EGLL: 'LHR', EGKK: 'LGW', EGSS: 'STN', EGGW: 'LTN', EGLC: 'LCY', EGCC: 'MAN', EGBB: 'BHX', EGPH: 'EDI', EGPF: 'GLA', EGGD: 'BRS', EGNT: 'NCL', EGAA: 'BFS', EGNX: 'EMA', EGGP: 'LPL', EGPD: 'ABZ', EIDW: 'DUB',
+  EHAM: 'AMS', EBBR: 'BRU', LFPG: 'CDG', LFPO: 'ORY', LFMN: 'NCE', LFLL: 'LYS', EDDF: 'FRA', EDDM: 'MUC', EDDB: 'BER', EDDH: 'HAM', EDDL: 'DUS', LSZH: 'ZRH', LSGG: 'GVA', LOWW: 'VIE', EKCH: 'CPH', ENGM: 'OSL', ESSA: 'ARN', EFHK: 'HEL',
+  LEMD: 'MAD', LEBL: 'BCN', LEPA: 'PMI', LEMG: 'AGP', LPPT: 'LIS', LPPR: 'OPO', LPFR: 'FAO', GCLP: 'LPA', GCTS: 'TFS', LIRF: 'FCO', LIMC: 'MXP', LIPZ: 'VCE', LGAV: 'ATH', LTFM: 'IST', LTAI: 'AYT', LCLK: 'LCA', LMML: 'MLA', EPWA: 'WAW', LKPR: 'PRG', LHBP: 'BUD',
+  OMDB: 'DXB', OMAA: 'AUH', OTHH: 'DOH', OERK: 'RUH', OEJN: 'JED', HECA: 'CAI', LLBG: 'TLV', VIDP: 'DEL', VABB: 'BOM', WSSS: 'SIN', VHHH: 'HKG', RJTT: 'HND', RJAA: 'NRT', RKSI: 'ICN', ZBAA: 'PEK', ZSPD: 'PVG', VTBS: 'BKK', WMKK: 'KUL',
+  YSSY: 'SYD', YMML: 'MEL', NZAA: 'AKL', KJFK: 'JFK', KEWR: 'EWR', KBOS: 'BOS', KIAD: 'IAD', KORD: 'ORD', KATL: 'ATL', KMIA: 'MIA', KMCO: 'MCO', KDFW: 'DFW', KDEN: 'DEN', KLAX: 'LAX', KSFO: 'SFO', KSEA: 'SEA', KLAS: 'LAS', CYYZ: 'YYZ', CYVR: 'YVR', CYUL: 'YUL',
+  MMMX: 'MEX', MMUN: 'CUN', SBGR: 'GRU', SAEZ: 'EZE', FAOR: 'JNB', FACT: 'CPT', HKJK: 'NBO', GMMN: 'CMN', GMMX: 'RAK' };
+const iata = icao => {
+  const c = String(icao || '').toUpperCase(), f = S.flight || {};
+  if (c && c === String(f.dep || '').toUpperCase() && f.depIata) return f.depIata;
+  if (c && c === String(f.arr || '').toUpperCase() && f.arrIata && !f.diversion) return f.arrIata;
+  return IATA[c] || c;
+};
 
 function applyTheme() {
   const f = S.flight || {};
