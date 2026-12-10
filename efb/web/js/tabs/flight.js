@@ -332,7 +332,7 @@ export default {
       section('weather', 'Weather', 'Departure, arrival and alternate, with the wind on your runway', h('div', { class: 'grid' }, weatherCard())),
       section('loads', 'Loads', 'Load sheet and LID, signed automatically at pushback', ...embed(loads)),
       section('times', 'Takeoff and times', 'Block times, slots and movement messages', ...embed(times)),
-      section('arrival', 'Arrival', 'Landing rate, approach analysis, passengers and economics', ...embed(landing)),
+      section('arrival', 'Arrival', 'Landing rate, approach analysis and go-arounds', ...embed(landing)),
       section('crew', 'Crew & aircraft', 'Crew, safety reports and aircraft faults', h('div', { class: 'grid' }, crewCard(), safetyCard(), faultsCard())),
       section('logbook', 'Logbook', 'Your closed flights', h('div', { class: 'grid' }, historyCard())));
     times.tick?.();

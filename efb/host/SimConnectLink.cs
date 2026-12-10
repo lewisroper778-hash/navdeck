@@ -72,6 +72,10 @@ internal sealed class SimConnectLink : ISimLink
         ("PLANE PITCH DEGREES", "degrees"),                // 20: negative = nose up
         ("PLANE BANK DEGREES", "degrees"),                 // 21
         ("G FORCE", "GForce"),                             // 22
+        ("AIRSPEED MACH", "mach"),                         // 23
+        ("AMBIENT TEMPERATURE", "celsius"),                // 24
+        ("AMBIENT WIND DIRECTION", "degrees"),             // 25
+        ("AMBIENT WIND VELOCITY", "knots"),                // 26
     };
 
     private static readonly (string Name, string Unit)[] FaultVars =
@@ -239,6 +243,10 @@ internal sealed class SimConnectLink : ISimLink
                 PitchDeg: -v[20],
                 BankDeg: v[21],
                 GForce: v[22],
+                Mach: v[23],
+                OatC: v[24],
+                WindDirDeg: v[25],
+                WindKt: v[26],
                 Crashed: v[18] > 0.5 || v[19] > 0.5);
         }
         catch (Exception ex)

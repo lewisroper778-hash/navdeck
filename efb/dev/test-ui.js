@@ -252,8 +252,13 @@ async function sign(page) {
     const arrText = await page.locator('#view').innerText();
     check(/Approach analysis/i.test(arrText) && /Unstable approach/i.test(arrText) && /high, 120 ft above the glidepath/i.test(arrText) && await page.locator('.appr-chart svg path').count() >= 3,
       'Arrival shows the approach analysis with the 1,000 ft and 500 ft gates and the glidepath picture');
-    check(/Passenger satisfaction/i.test(arrText) && /★/.test(arrText) && /Flight economics/i.test(arrText) && /Tickets/i.test(arrText) && /Fuel/i.test(arrText),
-      'Arrival shows passenger satisfaction and the flight economics');
+    check(/Pax & profit page/i.test(arrText), 'Arrival points to the Pax & profit page');
+    await page.goto(BASE + '/#scores'); await page.waitForTimeout(500);
+    const paxText = await page.locator('#view').innerText();
+    check(/Passenger satisfaction/i.test(paxText) && /★/.test(paxText) && /Flight economics/i.test(paxText) && /Tickets/i.test(paxText) && /Fuel/i.test(paxText) && /Punctuality/i.test(paxText),
+      'Pax & profit shows passenger satisfaction, the flight economics and punctuality');
+    await shot('06c-pax-profit');
+    await page.goto(BASE + '/#flight/arrival'); await page.waitForTimeout(500);
     await page.evaluate(() => document.querySelector('.appr-chart')?.scrollIntoView());
     await shot('06b-approach');
     // a go-around the EFB missed can be logged by hand
@@ -526,7 +531,7 @@ async function sign(page) {
     const railOk = await shortPage.evaluate(() => {
       const r = document.getElementById('rail');
       const labels = [...r.querySelectorAll('a .lbl')];
-      return labels.length === 8 && labels.every(l => l.offsetWidth > 0) && r.scrollHeight <= r.clientHeight + 1;
+      return labels.length === 10 && labels.every(l => l.offsetWidth > 0) && r.scrollHeight <= r.clientHeight + 1;
     });
     check(railOk, 'sidebar shows every section name and fits a short screen without scrolling');
     await shortPage.screenshot({ path: path.join(OUT, '22-sidebar-short.png') });
