@@ -50,6 +50,7 @@ export function flightFromOfp(ofp) {
   f.type = s(a.icaocode) || s(a.icao_code);
   f.dep = s(o.icao_code); f.depName = s(o.name); f.depRwy = s(o.plan_rwy);
   f.arr = s(d.icao_code); f.arrName = s(d.name); f.arrRwy = s(d.plan_rwy);
+  f.depIata = s(o.iata_code); f.arrIata = s(d.iata_code);     // three-letter codes, for the passenger IFE
   f.altn = s(alt?.icao_code); f.altnName = s(alt?.name);
   f.route = s(g.route);
   f.distanceNm = n(g.route_distance) ?? n(g.air_distance);
