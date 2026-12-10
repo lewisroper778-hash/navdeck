@@ -152,7 +152,8 @@ function renderRail() {
       h('span', { class: 'lbl' }, t.label),
       h('span', { class: 'pass-bar', 'aria-hidden': 'true' })),
     badge[t.id] && h('span', { class: 'dot ' + badge[t.id][1] }, badge[t.id][0]));
-  const main = tabs.filter(t => !FOOT_TABS.includes(t.id)), foot = FOOT_TABS.map(id => tabs.find(t => t.id === id)).filter(Boolean);
+  const pax = tabs.find(t => t.id === 'scores');
+  const main = tabs.filter(t => !FOOT_TABS.includes(t.id) && t.id !== 'scores'), foot = FOOT_TABS.map(id => tabs.find(t => t.id === id)).filter(Boolean);
   // the passenger IFE: a space of its own, opens full screen in place of the EFB (with a button back to Pilot)
   const ife = h('a', { href: 'ife.html?from=efb', class: 'pass ife-pass', title: 'Inflight entertainment: opens the passenger screen' },
     h('span', { class: 'pass-stub' }, h('span', { class: 'ico', html: `<svg viewBox="0 0 24 24"><path d="${IFE_ICON}"/></svg>` })),
@@ -162,8 +163,8 @@ function renderRail() {
       airlineLogoImg(S.flight, profile, S.settings, h),
       h('span', { class: 'brand-name' }, (profile?.icao || airlineOf(S.flight)?.icao) || 'NAVDECK')),
     h('div', { class: 'rail-passes' }, main.map(pass)),
-    h('div', { class: 'rail-ife' }, ife),
-    h('div', { class: 'rail-foot' }, foot.map((t, i) => pass(t, main.length + i))));
+    h('div', { class: 'rail-ife' }, pax && pass(pax, main.length), ife),
+    h('div', { class: 'rail-foot' }, foot.map((t, i) => pass(t, main.length + (pax ? 1 : 0) + i))));
 }
 
 // Open a page. "page/section" also scrolls to that section; old page names (Times, Landing, OCC...) still work.
