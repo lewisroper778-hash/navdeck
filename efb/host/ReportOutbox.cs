@@ -51,7 +51,7 @@ internal sealed class ReportOutbox : IDisposable
     public bool DriveAvailable => _driveUrl is not null;
     public bool LiveAvailable => _liveWebhook is not null;
 
-    // A live flight update: "pushback", "takeoff", "landing" or "gatein", with a snapshot of the flight.
+    // A live flight update: "pushback", "takeoff", "landing", "gatein" or an IFE "order", with a snapshot of the flight.
     // Not worth posting once it is old (the PC was offline), so it is dropped after 30 minutes.
     public bool EnqueueLive(string ev, JsonObject info)
     {
@@ -670,6 +670,7 @@ internal sealed class ReportOutbox : IDisposable
             "landing" => ($"{flight} landed at {S("arr")}", 0x3EF0A0),
             "gatein" => ($"{flight} on blocks at {S("arr")}", 0xA0A2AB),
             "diversion" => ($"{flight} diverting to {S("arr")}", 0xFFB020),
+            "order" => ($"{flight}: {(J.Str(x["orderKind"]) switch { "meal" => "meal order", "drinks" => "drinks order", _ => "duty-free order" })} from seat {S("seat")}", 0xFFC857),
             _ => ($"{flight} update", 0x4FD8FF),
         };
         var fields = new JsonArray
@@ -684,6 +685,7 @@ internal sealed class ReportOutbox : IDisposable
             case "pushback": Add("Off blocks", J.Str(x["time"]) is { Length: > 15 } t1 ? t1[11..16] + "z" : null); Add("Scheduled", J.Str(x["std"]) is { Length: > 15 } std ? std[11..16] + "z" : null); Add("Passengers", J.Str(x["pax"])); break;
             case "takeoff": Add("Airborne", J.Str(x["time"]) is { Length: > 15 } t2 ? t2[11..16] + "z" : null); Add("Expected arrival", J.Str(x["eta"]) is { Length: > 15 } eta ? eta[11..16] + "z" : null); break;
             case "landing": Add("Landing rate", J.Num(x["rate"]) is { } r ? $"{r:N0} fpm ({J.Str(x["rating"])})" : null); Add("Runway", J.Str(x["runway"])); Add("Flight time", J.Str(x["flightTime"])); break;
+            case "order": Add(J.Str(x["orderKind"]) switch { "meal" => "Meal", "drinks" => "Drinks", _ => "Duty free" }, Clip(J.Str(x["items"]), 1000)); Add("Total", J.Str(x["total"])); Add("Ordered", J.Str(x["time"]) is { Length: > 15 } t3 ? t3[11..16] + "z" : null); break;
             case "gatein": Add("Block time", J.Str(x["blockTime"])); Add("Fuel used", J.Str(x["fuelUsed"])); Add("Landing rate", J.Num(x["rate"]) is { } r2 ? $"{r2:N0} fpm" : null); break;
         }
         var payload = new JsonObject

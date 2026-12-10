@@ -645,6 +645,26 @@ async function sign(page) {
     await sp.goto(BASE + '/#navlog');
     await sp.waitForSelector('.tbl');
     await sp.screenshot({ path: path.join(OUT, '18-ipad-portrait.png') });
+    // IFE: orders from the passenger screen go to the live updates channel (meal, drinks, duty free)
+    {
+      const ife = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      ife.on('pageerror', e => errors.push('IFE: ' + e.message));
+      await ife.goto(BASE + '/ife.html'); await ife.waitForTimeout(1200);
+      await ife.evaluate(() => document.getElementById('ov-welcome')?.click());
+      const go = g => ife.evaluate(x => { const b = document.createElement('button'); b.dataset.go = x; document.body.append(b); b.click(); b.remove(); }, g);
+      await go('dining/menu'); await ife.waitForTimeout(500);
+      await ife.locator('[data-dish]').first().click(); await ife.waitForTimeout(300);
+      await ife.click('[data-order]'); await ife.waitForTimeout(300);
+      await go('dining/drinks'); await ife.waitForTimeout(400);
+      await ife.click('[data-drink="Coffee"]'); await ife.waitForTimeout(200); await ife.click('[data-orderdrinks]'); await ife.waitForTimeout(300);
+      await go('duty/shop'); await ife.waitForTimeout(400);
+      await ife.click('[data-buy="Pilot chronograph"]'); await ife.waitForTimeout(200);
+      await go('duty/basket'); await ife.waitForTimeout(400); await ife.click('[data-sendbasket]'); await ife.waitForTimeout(400);
+      const orders = await (await fetch(BASE + '/dev/ife-orders')).json();
+      check(orders.some(o => o.kind === 'meal' && o.items.length) && orders.some(o => o.kind === 'drinks' && o.items.includes('Coffee')) && orders.some(o => o.kind === 'dutyfree' && /Pilot chronograph/.test(o.items[0]) && /249/.test(o.total)),
+        'IFE meal, drinks and duty-free orders are sent for the live updates channel: ' + JSON.stringify(orders));
+      await ife.close();
+    }
     check(errors.length === 0, 'no script errors' + (errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''));
   } catch (e) {
     check(false, 'test run aborted: ' + e.message.split('\n').slice(0, 3).join(' | '));

@@ -206,6 +206,12 @@ http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
       res.write(': ok\n\n'); clients.add(res); req.on('close', () => clients.delete(res)); return;
     }
+    if (p === '/api/ife/order' && req.method === 'POST') {       // IFE orders go to the live Discord channel in the real app
+      const body = JSON.parse(await readBody(req) || '{}');
+      (globalThis.ifeOrders ||= []).push(body);
+      return json(res, 200, { ok: true, posted: false });
+    }
+    if (p === '/dev/ife-orders') return json(res, 200, globalThis.ifeOrders || []);
     if (p === '/api/patch' && req.method === 'POST') {
       const body = JSON.parse(await readBody(req));
       body.ops.forEach(op => {

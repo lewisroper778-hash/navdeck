@@ -27,6 +27,7 @@ internal sealed class EfbServer : IAsyncDisposable
     public int Port { get; private set; }
     public Func<string, Task<byte[]>>? PdfRenderer { get; set; }
     public ReportOutbox? Outbox { get; set; }
+    private readonly Dictionary<string, DateTime> _ifeOrders = new();
     public HoppieClient? Hoppie { get; set; }
     public FlightEngine? Engine { get; set; }
 
@@ -178,6 +179,46 @@ internal sealed class EfbServer : IAsyncDisposable
             }
             _store.ApplyOps(doc, ops);
             await Json(ctx, new JsonObject { ["ok"] = true });
+        });
+
+        // IFE orders (meal, drinks, duty free) from the passenger screen: posted to the live updates channel on Discord.
+        // At most one post per seat and kind of order every 20 seconds, so a passenger tapping around does not flood it.
+        app.MapPost("/api/ife/order", async ctx =>
+        {
+            var body = await Body(ctx) ?? new JsonObject();
+            var kind = J.Str(body["kind"]);
+            var seat = new string(J.Str(body["seat"]).Where(char.IsLetterOrDigit).Take(4).ToArray());
+            var items = (body["items"] as JsonArray)?.Select(i => J.Str(i).Trim()).Where(i => i.Length > 0).Select(i => i.Length > 60 ? i[..60] : i).Take(12).ToList() ?? new();
+            if (kind is not ("meal" or "drinks" or "dutyfree") || items.Count == 0)
+            {
+                await Json(ctx, new JsonObject { ["error"] = "Bad request" }, 400);
+                return;
+            }
+            var key = kind + "|" + seat;
+            var now = DateTime.UtcNow;
+            bool tooSoon;
+            lock (_ifeOrders) { tooSoon = _ifeOrders.TryGetValue(key, out var last) && (now - last).TotalSeconds < 20; if (!tooSoon) _ifeOrders[key] = now; }
+            bool posted = false;
+            if (!tooSoon && Outbox is not null && J.Bool(_store.Settings["liveUpdates"], true))
+            {
+                JsonObject info;
+                lock (_store.Gate)
+                {
+                    var f = _store.Flight;
+                    info = new JsonObject
+                    {
+                        ["flightNo"] = J.Str(f["flightNo"]), ["callsign"] = J.Str(f["callsign"]),
+                        ["dep"] = J.Str(f["dep"]), ["arr"] = f["diversion"] is JsonObject dv ? J.Str(dv["to"]) : J.Str(f["arr"]),
+                        ["type"] = J.Str(f["type"]), ["reg"] = J.Str(f["reg"]),
+                        ["pic"] = (f["crew"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(c => J.Str(c["role"]) == "PIC") is { } pic ? J.Str(pic["name"]) : J.Str(_store.Settings["picName"]),
+                        ["time"] = J.Iso(now),
+                        ["orderKind"] = kind, ["seat"] = seat, ["items"] = string.Join("\n", items),
+                        ["total"] = J.Str(body["total"]) is { Length: > 0 and <= 20 } tot ? tot : "",
+                    };
+                }
+                posted = Outbox.EnqueueLive("order", info);
+            }
+            await Json(ctx, new JsonObject { ["ok"] = true, ["posted"] = posted });
         });
 
         app.MapPost("/api/flight/new", async ctx =>

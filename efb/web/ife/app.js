@@ -391,7 +391,7 @@ function menuPage(m) {
 function drinksPage(m) {
   const key = 'drinks.' + fkey(), have = store.get(key, []);
   return `<div class="drinks">${DRINKS.map(([cat, items]) => `<section><h3>${cat}</h3><div class="dgrid">${items.map(d => `<button class="drink ${have.includes(d) ? 'on' : ''}" data-drink="${esc(d)}">${have.includes(d) ? ico('check') : ico('plus')}<span>${esc(d)}</span></button>`).join('')}</div></section>`).join('')}
-    <div class="dact"><span class="pill">${ico('bell')}${have.length ? 'The crew will bring ' + esc(have.join(', ')) : 'Tap a drink to order it'}</span><span class="pill">${serviceStatus(m)}</span></div></div>`;
+    <div class="dact"><button class="btn" data-orderdrinks ${have.length && !store.get(key + '.sent', false) ? '' : 'disabled'}>${ico('check')}<span>${store.get(key + '.sent', false) ? 'The crew will bring ' + esc(have.join(', ')) : have.length ? 'Order ' + have.length + ' drink' + (have.length > 1 ? 's' : '') + ' to my seat' : 'Tap the drinks you would like'}</span></button><span class="pill">${serviceStatus(m)}</span></div></div>`;
 }
 function shopPage(m) {
   const cur = currencyFor(m.f.dep), basket = store.get('basket.' + fkey(), {});
@@ -628,6 +628,8 @@ function go(where) {
   store.set('route', route);
   draw(true);
 }
+// every order also goes to the live updates channel on Discord (when live updates are on in the EFB)
+const order = (kind, items, total = '') => fetch('/api/ife/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, seat, items, total }) }).catch(() => {});
 const post = (path, value) => fetch('/api/patch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ doc: 'flight', ops: [{ op: 'set', path, value }] }) }).catch(() => {});
 
 async function addFiles(files, kind) {
@@ -669,13 +671,18 @@ document.addEventListener('click', async e => {
   else if ('order' in d) {
     const m = model(), menu = menuData(m), o = store.get('order.' + fkey(), {});
     const items = Object.entries(o).map(([si, di]) => menu.services[si]?.dishes[di]?.name).filter(Boolean);
-    store.set('order.' + fkey() + '.sent', true); post(['ife', 'orders', seat], { items, at: new Date().toISOString() });
+    store.set('order.' + fkey() + '.sent', true); post(['ife', 'orders', seat], { items, at: new Date().toISOString() }); order('meal', items);
     say('Cabin crew', `Thank you. We will bring your ${items.join(' and ')} to seat ${seat}.`); draw(true);
   }
-  else if (d.drink) { const key = 'drinks.' + fkey(), have = store.get(key, []); const next = have.includes(d.drink) ? have.filter(x => x !== d.drink) : [...have, d.drink]; store.set(key, next); post(['ife', 'drinks', seat], next); draw(true); }
+  else if (d.drink) { const key = 'drinks.' + fkey(), have = store.get(key, []); const next = have.includes(d.drink) ? have.filter(x => x !== d.drink) : [...have, d.drink]; store.set(key, next); store.set(key + '.sent', false); draw(true); }
+  else if ('orderdrinks' in d) { const key = 'drinks.' + fkey(), have = store.get(key, []); if (!have.length) return; store.set(key + '.sent', true); post(['ife', 'drinks', seat], { items: have, at: new Date().toISOString() }); order('drinks', have); say('Cabin crew', `Thank you. We will bring your ${have.join(', ')} to seat ${seat}.`); draw(true); }
   else if (d.buy) { const key = 'basket.' + fkey(), bk = store.get(key, {}); bk[d.buy] = (bk[d.buy] || 0) + 1; store.set(key, bk); store.set(key + '.sent', false); draw(true); }
   else if (d.qty) { const [n, dq] = d.qty.split(':'); const key = 'basket.' + fkey(), bk = store.get(key, {}); bk[n] = Math.max(0, (bk[n] || 0) + Number(dq)); if (!bk[n]) delete bk[n]; store.set(key, bk); store.set(key + '.sent', false); draw(true); }
-  else if ('sendbasket' in d) { const bk = store.get('basket.' + fkey(), {}); store.set('basket.' + fkey() + '.sent', true); post(['ife', 'dutyFree', seat], { items: bk, at: new Date().toISOString() }); say('Cabin crew', 'Thank you. The crew will bring your duty-free order to your seat.'); draw(true); }
+  else if ('sendbasket' in d) {
+    const bk = store.get('basket.' + fkey(), {}), cur = currencyFor(model().f.dep), lines = Object.entries(bk).filter(([, q]) => q > 0);
+    const total = lines.reduce((t, [n, q]) => t + q * (DUTY_FREE.find(x => x[1] === n)?.[2] || 0), 0);
+    store.set('basket.' + fkey() + '.sent', true); post(['ife', 'dutyFree', seat], { items: bk, at: new Date().toISOString() });
+    order('dutyfree', lines.map(([n, q]) => `${q} × ${n}`), cur + total); say('Cabin crew', 'Thank you. The crew will bring your duty-free order to your seat.'); draw(true); }
   else if ('bri' in d) { bright = Math.max(0.35, Math.min(1, bright + Number(d.bri))); store.set('bright', bright); document.documentElement.style.setProperty('--bri', bright);
 $('seat-no').textContent = seat; }
   else if ('off' in d) overlay('ov-off', '<div class="off"><small>Touch to wake the screen</small></div>', 'blackout').addEventListener('click', () => $('ov-off')?.remove());
