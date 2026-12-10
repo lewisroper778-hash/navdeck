@@ -227,7 +227,7 @@ function build() {
         : null,
       h('div', { class: 'cols c3' },
         block('Passenger satisfaction', h('div', { class: 'stars-print' }, starsText(pax.stars), h('b', null, ` ${pax.stars} / 5`)),
-          pax.factors.length ? tbl(['Item', 'Detail'], pax.factors.slice(0, 7).map(x => h('tr', null, td(h('b', null, x.label)), td(x.text, x.pts < 0 ? 'bad' : '')))) : h('div', { class: 'none' }, 'Nothing to report.')),
+          pax.factors.length ? tbl(['Item', 'Detail'], pax.factors.slice(0, 9).map(x => h('tr', null, td(h('b', null, x.label)), td(x.text, x.pts < 0 ? 'bad' : '')))) : h('div', { class: 'none' }, 'Nothing to report.')),
         block('Punctuality', h('div', { class: 'form f2' },
           cell('Departure', delayText(ot.depDelayMin), t.std ? 'against STD ' + z(t.std) : 'no STD', ot.depDelayMin > 15 ? 'bad' : ''),
           cell('Arrival', delayText(ot.arrDelayMin), t.sta ? 'against STA ' + z(t.sta) : 'no STA', ot.arrDelayMin > 15 ? 'bad' : ''),

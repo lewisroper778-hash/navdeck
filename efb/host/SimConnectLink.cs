@@ -69,6 +69,9 @@ internal sealed class SimConnectLink : ISimLink
         ("ZULU YEAR", "number"),                           // 17
         ("CRASH FLAG", "number"),                          // 18: non-zero after a crash
         ("CRASH SEQUENCE", "number"),                      // 19
+        ("PLANE PITCH DEGREES", "degrees"),                // 20: negative = nose up
+        ("PLANE BANK DEGREES", "degrees"),                 // 21
+        ("G FORCE", "GForce"),                             // 22
     };
 
     private static readonly (string Name, string Unit)[] FaultVars =
@@ -233,6 +236,9 @@ internal sealed class SimConnectLink : ISimLink
                 GroundElevFt: v[12],
                 GearDown: v[13] > 0.5,
                 IasKt: v[14],
+                PitchDeg: -v[20],
+                BankDeg: v[21],
+                GForce: v[22],
                 Crashed: v[18] > 0.5 || v[19] > 0.5);
         }
         catch (Exception ex)
