@@ -10,6 +10,19 @@ const phaseOf = f => {
   if (t.out) return 'Taxi out';
   return '';
 };
+// The touchdown zone drawn by the touchdown plotter: the first 3,000 ft of the runway (or all of it, if shorter),
+// across the full width. Returns why a touchdown fell outside it, or null. Same rule as Store.TouchdownZoneMiss.
+export function touchdownZoneMiss(f) {
+  const l = f?.landing;
+  if (!l || l.distFt == null || !l.runway) return null;
+  const zone = Math.min(3000, Math.max(1000, l.lengthFt || 3000)), half = Math.max(60, l.widthFt || 150) / 2;
+  const ft = v => Math.round(Math.abs(v)).toLocaleString('en-GB') + ' ft';
+  if (l.distFt < 0) return `touched down ${ft(l.distFt)} short of the threshold`;
+  if (l.distFt > zone) return `touched down ${ft(l.distFt)} from the threshold, ${ft(l.distFt - zone)} beyond the touchdown zone`;
+  if (l.offsetFt != null && Math.abs(l.offsetFt) > half) return `touched down ${ft(l.offsetFt)} ${l.offsetFt > 0 ? 'right' : 'left'} of the centreline, off the runway edge`;
+  return null;
+}
+
 const lastGa = f => (f.goArounds || []).filter(g => g.kind !== 'touch-and-go').pop();
 
 export const SEVERITIES = [
@@ -87,6 +100,19 @@ export const SAFETY_TYPES = [
     ],
   },
   {
+    id: 'tdz', name: 'Touchdown outside the zone', short: 'TDZ', icon: 'M3 19h18M3 15h6M15 15h6M9 11l3-6 3 6',
+    hint: 'A touchdown short of the threshold, beyond the touchdown zone, or off the side of the runway.',
+    fields: [
+      { k: 'runway', label: 'Runway', kind: 'text', auto: f => f.landing?.runway ? `${f.landing.airport || f.arr} ${f.landing.runway}` : '' },
+      { k: 'where', label: 'Where the aircraft touched down', kind: 'text', req: true, auto: f => touchdownZoneMiss(f) || '' },
+      { k: 'distFt', label: 'Distance from threshold (ft)', kind: 'num', auto: f => f.landing?.distFt ?? '' },
+      { k: 'offsetFt', label: 'Distance from centreline (ft, + is right)', kind: 'num', auto: f => f.landing?.offsetFt ?? '' },
+      { k: 'cause', label: 'Main reason', kind: 'select', req: true, options: ['Long flare / floated', 'High or fast on the approach', 'Low on the approach', 'Wind, gusts or wind shear', 'Crosswind or drift', 'Visual illusion (slope, width, lighting)', 'Poor visibility', 'Autoland or automation', 'Deliberate (ATC, runway exit or performance)', 'Other'] },
+      { k: 'stable', label: 'Approach stable at the gate', kind: 'yesno', req: true },
+      { k: 'wind', label: 'Wind at touchdown', kind: 'text', placeholder: '270/18G28' },
+    ],
+  },
+  {
     id: 'technical', name: 'Technical defect', short: 'TECH', icon: 'M14 6a4 4 0 00-5 5l-6 6 2 2 6-6a4 4 0 005-5l-2 2-2-2z',
     hint: 'A failure or defect that affected the flight.',
     fields: [
@@ -129,7 +155,7 @@ export function lowFuelLimit(f, st) {
 const landedLow = (f, st) => { const l = lowFuelLimit(f, st); return f?.fuel?.on != null && l && f.fuel.on < l.kg ? l : null; };
 
 // Safety reports this flight must have, filed and closed, before it can be signed and closed:
-// any go-around or touch-and-go, a hard landing, or landing below the minimum fuel.
+// any go-around or touch-and-go, a hard landing, a touchdown outside the touchdown zone, or landing below the minimum fuel.
 // Same rules as Store.RequiredSafety on the Windows host, which enforces them.
 export function requiredReports(f, reports, st) {
   if (!f || f.id === 'none') return [];
@@ -143,6 +169,8 @@ export function requiredReports(f, reports, st) {
   const ga = f.goArounds?.length || 0;
   if (ga) add('unstable', ga === 1 ? 'go-around detected' : `${ga} go-arounds detected`);
   if (f.landing?.rate >= hardLandingFpm(st)) add('hardlanding', `landing rate ${Math.round(f.landing.rate)} fpm`);
+  const tdz = touchdownZoneMiss(f);
+  if (tdz) add('tdz', tdz);
   const low = landedLow(f, st);
   if (low) add('fuel', `landed with ${Math.round(f.fuel.on).toLocaleString('en-GB')} kg, below ${low.text}`);
   return out;
