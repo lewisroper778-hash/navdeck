@@ -396,6 +396,20 @@ internal sealed class Store : IDisposable
     // Safety reports a flight must have (filed and closed) before it can be signed and closed:
     // any go-around or touch-and-go, a hard landing, or landing with less than the minimum fuel.
     // Same rules as requiredReports() in web/js/safety-types.js. Call inside lock (Gate).
+    // The touchdown zone drawn by the touchdown plotter: the first 3,000 ft of the runway (or all of it, if shorter),
+    // across the full width. Why a touchdown fell outside it, or null. Same rule as touchdownZoneMiss() in safety-types.js.
+    public static string? TouchdownZoneMiss(JsonObject f)
+    {
+        if (f["landing"] is not JsonObject l || J.Num(l["distFt"]) is not { } dist || J.Str(l["runway"]).Length == 0) return null;
+        var zone = Math.Min(3000, Math.Max(1000, J.Num(l["lengthFt"]) ?? 3000));
+        var half = Math.Max(60, J.Num(l["widthFt"]) is { } w && w > 0 ? w : 150) / 2;
+        static string Ft(double v) => $"{Math.Abs(Math.Round(v)):N0} ft";
+        if (dist < 0) return $"touched down {Ft(dist)} short of the threshold";
+        if (dist > zone) return $"touched down {Ft(dist)} from the threshold, {Ft(dist - zone)} beyond the touchdown zone";
+        if (J.Num(l["offsetFt"]) is { } off && Math.Abs(off) > half) return $"touched down {Ft(off)} {(off > 0 ? "right" : "left")} of the centreline, off the runway edge";
+        return null;
+    }
+
     public List<RequiredReport> RequiredSafety(JsonObject f)
     {
         var need = new List<(string Type, string Name, string Why)>();
@@ -403,6 +417,8 @@ internal sealed class Store : IDisposable
             need.Add(("unstable", "Unstable approach / go-around", ga.Count == 1 ? "go-around detected" : $"{ga.Count} go-arounds detected"));
         if (J.Num(f["landing"]?["rate"]) is { } rate && rate >= HardLandingFpm)
             need.Add(("hardlanding", "Hard landing / tailstrike", $"landing rate {rate:0} fpm"));
+        if (TouchdownZoneMiss(f) is { } tdz)
+            need.Add(("tdz", "Touchdown outside the zone", tdz));
         if (J.Num(f["fuel"]?["on"]) is { } fob && LowFuelLimit(f) is { } limit && fob < limit.Kg)
             need.Add(("fuel", "Fuel event", $"landed with {fob:N0} kg, below {limit.Text}"));
         var id = J.Str(f["id"]);

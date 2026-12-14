@@ -405,6 +405,11 @@ internal static class SelfTest
                 List<Store.RequiredReport> need;
                 lock (store.Gate) need = store.RequiredSafety(hard);
                 Check(need.Select(n => n.Type).SequenceEqual(new[] { "hardlanding", "fuel" }), "hard landing (600 fpm) and landing below 1,500 kg need a report");
+                JsonObject Td(double dist, double off) => new() { ["id"] = "td", ["goArounds"] = new JsonArray(), ["landing"] = new JsonObject { ["rate"] = 150, ["runway"] = "27L", ["distFt"] = dist, ["offsetFt"] = off, ["lengthFt"] = 12800, ["widthFt"] = 164 } };
+                List<string> TdNeed(JsonObject fl) { lock (store.Gate) return store.RequiredSafety(fl).Select(n => n.Type).ToList(); }
+                Check(TdNeed(Td(1400, 4)).Count == 0, "touchdown inside the zone needs no report");
+                Check(TdNeed(Td(3600, 0)).SequenceEqual(new[] { "tdz" }) && Store.TouchdownZoneMiss(Td(3600, 0))!.Contains("600 ft beyond"), "landing long, past the touchdown zone, needs a report: " + Store.TouchdownZoneMiss(Td(3600, 0)));
+                Check(TdNeed(Td(-120, 0)).SequenceEqual(new[] { "tdz" }) && TdNeed(Td(1500, 95)).SequenceEqual(new[] { "tdz" }), "landing short, or off the side of the runway, needs a report");
                 JsonObject Light(double outKg, double onKg, double? reserve) => new()
                 {
                     ["id"] = "ga", ["goArounds"] = new JsonArray(), ["landing"] = new JsonObject { ["rate"] = 150 },

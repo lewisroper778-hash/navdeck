@@ -253,6 +253,16 @@ async function sign(page) {
     check(/Approach analysis/i.test(arrText) && /Unstable approach/i.test(arrText) && /high, 120 ft above the glidepath/i.test(arrText) && await page.locator('.appr-chart svg path').count() >= 3,
       'Arrival shows the approach analysis with the 1,000 ft and 500 ft gates and the glidepath picture');
     check(/Pax & profit page/i.test(arrText), 'Arrival points to the Pax & profit page');
+    // a touchdown beyond the plotter's touchdown zone needs a safety report before closing
+    {
+      const patchLanding = v => fetch(BASE + '/api/patch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ doc: 'flight', ops: [{ op: 'set', path: ['landing', 'distFt'], value: v }] }) });
+      await patchLanding(3900); await page.goto(BASE + '/#flight/arrival'); await page.waitForTimeout(700);
+      const t = await page.locator('#view').innerText();
+      check(/Outside the touchdown zone/i.test(t) && /900 ft beyond the touchdown zone/i.test(t) && /Report required/i.test(t), 'landing beyond the touchdown zone asks for a safety report: ' + (t.match(/.{0,60}(Outside the touchdown|Touchdown plotter)[\s\S]{0,200}/i)?.[0] || 'none').replace(/\s+/g, ' '));
+      await page.evaluate(() => [...document.querySelectorAll('h3')].find(x => /Outside the touchdown/i.test(x.textContent))?.scrollIntoView({ block: 'center' })); await page.waitForTimeout(300); await shot('06b-tdz');
+      await patchLanding(1420); await page.waitForTimeout(400);
+      check(!/Outside the touchdown zone/i.test(await page.locator('#view').innerText()), 'a touchdown inside the zone shows no report card');
+    }
     await page.goto(BASE + '/#scores'); await page.waitForTimeout(500);
     const paxText = await page.locator('#view').innerText();
     check(/Passenger satisfaction/i.test(paxText) && /★/.test(paxText) && /Flight economics/i.test(paxText) && /Tickets/i.test(paxText) && /Fuel/i.test(paxText) && /Punctuality/i.test(paxText),

@@ -4,6 +4,8 @@ import { S, h, api, fmtT, fmtAlt, num, setF } from '../core.js';
 import { drawTouchdown, lateralText, rateRating, rateClass, modal, confirmBox, toast } from '../widgets.js';
 import { GO_AROUND_REASONS } from '../data.js';
 import { approachCard } from '../approach.js';
+import { touchdownZoneMiss } from '../safety-types.js';
+import { openReport, continueReport } from './safety.js';
 
 async function editReason(i) {
   const g = S.flight.goArounds[i];
@@ -63,9 +65,13 @@ async function undoLanding() {
 export const eventHeight = g => (g.kind === 'touch-and-go' ? 'Touch-and-go' : g.raFt != null ? fmtAlt(Math.round(g.raFt)) + ' AGL' : '--');
 
 export default {
-  deps: ['flight', 'settings'],
+  deps: ['flight', 'settings', 'safety'],
   render(root) {
     const f = S.flight, l = f.landing;
+    // a touchdown outside the plotter's touchdown zone needs a safety report explaining why
+    const tdzMiss = touchdownZoneMiss(f);
+    const tdzList = Object.values(S.safety?.reports || {}).filter(r => r.type === 'tdz' && r.flight?.id === f.id);
+    const tdzReport = tdzList.find(r => r.status === 'closed') || tdzList.find(r => r.status !== 'closed') || null;
     const canvas = h('canvas', { style: { width: '100%', height: '260px', display: 'block', borderRadius: '10px' } });
     root.append(h('div', { class: 'page-head' }, h('h2', null, 'Landing')),
       h('div', { class: 'grid' },
@@ -80,6 +86,10 @@ export default {
             h('div', null, h('span', null, 'Centreline'), h('b', null, l?.offsetFt != null ? lateralText(l.offsetFt) : '--')),
             h('div', null, h('span', null, 'Ground speed'), h('b', { class: 'mono' }, l?.gsKt != null ? num(l.gsKt) + ' kt' : '--')),
             h('div', null, h('span', null, 'Time'), h('b', { class: 'mono' }, fmtT(f.times.on) + (f.times.on ? 'z' : ''))))),
+        tdzMiss && h('div', { class: 'card c12', style: { borderColor: 'var(--warn)' } }, h('h3', null, 'Outside the touchdown zone', h('span', { class: 'spacer' }),
+            h('span', { class: tdzReport?.status === 'closed' ? 'tag good' : 'tag warn' }, tdzReport?.status === 'closed' ? `Report ${tdzReport.number} closed` : 'Report required')),
+          h('p', null, `You ${tdzMiss}. Explain why in a "Touchdown outside the zone" safety report before the flight can be signed and closed.`),
+          !f.closed && tdzReport?.status !== 'closed' && h('button', { class: 'btn small primary', onclick: () => (tdzReport ? continueReport(tdzReport.id) : openReport('tdz')) }, tdzReport ? 'Continue the report' : 'Write the report')),
         h('div', { class: 'card c12' }, h('h3', null, 'Touchdown plotter', h('span', { class: 'spacer' }),
           (l || f.times.on) && !f.closed && !f.times.in && h('button', { class: 'btn small danger', onclick: undoLanding }, 'Undo landing')), canvas),
         f.crash && h('div', { class: 'card c12', style: { borderColor: 'var(--bad)' } }, h('h3', null, 'Aircraft lost', h('span', { class: 'spacer' }), h('span', { class: 'tag bad' }, '−100,000,000')),
