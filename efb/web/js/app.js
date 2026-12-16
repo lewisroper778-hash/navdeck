@@ -18,8 +18,9 @@ import live from './tabs/live.js';
 import scores from './tabs/scores.js';
 import report from './tabs/report.js';
 import settings from './tabs/settings.js';
+import debrief, { DEBRIEF_TAB, debriefVisible } from './tabs/debrief.js';
 
-const TABS = { flight, navlog, live, scores, ops, safety, docs, report, pilot, settings };
+const TABS = { flight, navlog, live, scores, ops, safety, docs, report, pilot, settings, debrief };
 const view = document.getElementById('view');
 const rail = document.getElementById('rail');
 const topbar = document.getElementById('topbar');
@@ -153,7 +154,9 @@ function renderRail() {
       h('span', { class: 'pass-bar', 'aria-hidden': 'true' })),
     badge[t.id] && h('span', { class: 'dot ' + badge[t.id][1] }, badge[t.id][0]));
   const pax = tabs.find(t => t.id === 'scores');
-  const main = tabs.filter(t => !FOOT_TABS.includes(t.id) && t.id !== 'scores'), foot = FOOT_TABS.map(id => tabs.find(t => t.id === id)).filter(Boolean);
+  // the landing debrief appears only at the end of a flight (until you go back to the start page), at the top of the main pages
+  const debriefPass = debriefVisible(S.flight) ? [{ ...DEBRIEF_TAB, on: true }] : [];
+  const main = [...debriefPass, ...tabs.filter(t => !FOOT_TABS.includes(t.id) && t.id !== 'scores')], foot = FOOT_TABS.map(id => tabs.find(t => t.id === id)).filter(Boolean);
   // the passenger IFE: a space of its own, opens full screen in place of the EFB (with a button back to Pilot)
   const ife = h('a', { href: 'ife.html?from=efb', class: 'pass ife-pass', title: 'Inflight entertainment: opens the passenger screen' },
     h('span', { class: 'pass-stub' }, h('span', { class: 'ico', html: `<svg viewBox="0 0 24 24"><path d="${IFE_ICON}"/></svg>` })),
@@ -177,7 +180,7 @@ function go(hash) {
     history.replaceState(null, '', '#' + id + (section ? '/' + section : ''));
   }
   const tabs = activeTabs().filter(t => t.on);
-  const allowed = x => tabs.some(t => t.id === x) || (SUB_PAGES[x] && tabs.some(t => t.id === SUB_PAGES[x]));
+  const allowed = x => (x === 'debrief' ? debriefVisible(S.flight) :tabs.some(t => t.id === x) || (SUB_PAGES[x] && tabs.some(t => t.id === SUB_PAGES[x])));
   if (!TABS[id] || !allowed(id)) id = tabs[0].id;
   if (id === currentId && current) { scrollToSection(section); renderRail(); return; }
   if (current?.unmount) current.unmount();
@@ -381,6 +384,7 @@ async function start() {
   on('doc', doc => {
     if (doc === 'settings' || doc === 'flight') { applyTheme(); renderRail(); renderTopbar(); }
     else if (doc === 'safety') { renderRail(); renderTopbar(); }
+    if (doc === 'flight' && currentId === 'debrief' && !debriefVisible(S.flight)) location.hash = '#pilot';   // back to the start page, or a new flight: the debrief goes
     if (doc === 'flight') { followFlight(); promptWhenParked(); landingChatPop(); }
     if (doc === 'flight') { autoMessages(); announceMessages(); }
     if (doc === 'settings' && !activeTabs().some(t => t.on && t.id === (SUB_PAGES[currentId] || currentId))) { const id = currentId; currentId = ''; go(id); }

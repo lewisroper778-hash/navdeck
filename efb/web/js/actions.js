@@ -197,15 +197,8 @@ export async function signAndClose() {
     return;
   }
   addNotice({ title: 'Flight closed', text: `${f.flightNo || f.callsign} signed by ${sig.name}.`, kind: 'good' });
-  const next = await modal({
-    title: 'Flight signed and closed',
-    body: h('div', { class: 'stack' },
-      h('p', { class: 'muted' }, 'The journey log is saved in the logbook. You can export it as a PDF now or later from the Report tab.'),
-      closing?.sending && h('p', null, 'It is also being posted to the NAVDECK Discord. If this PC is offline, it is sent automatically later.')),
-    buttons: [{ label: 'Done', value: null }, { label: 'Open report', value: 'report' }, { label: 'Export PDF', value: 'pdf', primary: true }],
-  });
-  if (next === 'pdf') exportPdf(f.id);
-  if (next === 'report') location.hash = '#report';
+  if (closing?.sending) toast('The journey log is also being posted to the NAVDECK Discord. If this PC is offline, it is sent automatically later.', 'good', 'Flight closed');
+  location.hash = '#debrief';   // the landing debrief opens: the flight is closed and the page is in the sidebar
 }
 
 export async function exportPdf(id) {

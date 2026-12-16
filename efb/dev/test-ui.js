@@ -402,15 +402,26 @@ async function sign(page) {
     check(lockedTry.startsWith('Sink rate'), 'server refuses edits to a closed report');
     await tab('flight');
     check(await page.locator('.tag.bad:has-text("Required")').count() === 0, 'requirement cleared once the report is closed');
+    check(await page.locator('#rail a[href="#debrief"]').count() === 0, 'landing debrief is hidden until the flight is closed');
     await page.click('button:has-text("Sign and close flight")');
     await page.waitForSelector('.sig-canvas');
     await sign(page);
     await page.click('.modal-foot .btn.primary');
-    await page.waitForSelector('text=Flight signed and closed');
-    check(true, 'flight signed and closed after the reason was entered');
+    await page.waitForSelector('.page-head h2:has-text("Landing debrief")');
+    check(true, 'flight signed and closed: the landing debrief page opens');
+    await page.waitForTimeout(400);
+    check(await page.locator('#rail a[href="#debrief"]').count() === 1, 'landing debrief is in the sidebar once closed');
+    check(await page.locator('.debrief-actions button:has-text("Export PDF")').count() === 1, 'PDF export offered on the debrief');
+    check(await page.locator('.page-head h2:has-text("Landing debrief")').count() === 1 && await page.locator('.card:has-text("Safety reports for this flight")').count() === 1, 'debrief shows the safety reports for the flight');
     await shot('10-closed');
-    check(await page.locator('.modal-foot button:has-text("Export PDF")').count() === 1, 'PDF export offered once closed');
-    await page.click('.modal-foot button:has-text("Done")');
+    await page.click('.debrief-actions button:has-text("Back to start page")');
+    await page.waitForFunction(() => location.hash === '#pilot');
+    check(await page.locator('#rail a[href="#debrief"]').count() === 0, 'the debrief is hidden again after going back to the start page');
+    await page.evaluate(() => { location.hash = '#debrief'; });
+    await page.waitForFunction(() => location.hash === '#pilot' || location.hash === '#debrief');
+    await page.waitForTimeout(300);
+    check(await page.locator('.page-head h2:has-text("Landing debrief")').count() === 0, 'the debrief cannot be reopened from the address once hidden');
+    await tab('flight');
     await page.waitForTimeout(300);
     check(await page.locator('.tbl tbody tr:has-text("EHAM")').count() >= 1, 'closed flight appears in the logbook');
     const closedSummary = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.history[0]));
@@ -538,11 +549,13 @@ async function sign(page) {
     const shortPage = await browser.newPage({ viewport: { width: 1180, height: 700 } });
     await shortPage.goto(BASE + '/#flight');
     await shortPage.waitForSelector('#rail .lbl');
-    const railOk = await shortPage.evaluate(() => {
+    // 10 sections, plus the landing debrief while it is shown (closed and not yet taken back to the start page)
+    const closedNow = await shortPage.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => !!s.flight.closed && !s.flight.debriefDone));
+    const railOk = await shortPage.evaluate(closed => {
       const r = document.getElementById('rail');
       const labels = [...r.querySelectorAll('a .lbl')];
-      return labels.length === 10 && labels.every(l => l.offsetWidth > 0) && r.scrollHeight <= r.clientHeight + 1;
-    });
+      return labels.length === (closed ? 11 : 10) && labels.every(l => l.offsetWidth > 0) && r.scrollHeight <= r.clientHeight + 1;
+    }, closedNow);
     check(railOk, 'sidebar shows every section name and fits a short screen without scrolling');
     await shortPage.screenshot({ path: path.join(OUT, '22-sidebar-short.png') });
     await shortPage.goto(BASE + '/#times');
