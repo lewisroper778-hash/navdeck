@@ -8,7 +8,7 @@ import { paxCard, econCard, otpCard } from '../scorecards.js';
 import { safetyType } from '../safety-types.js';
 import { exportPdf } from '../actions.js';
 
-export const DEBRIEF_TAB = { id: 'debrief', code: 'DBR', label: 'Landing debrief', icon: 'M5 12l5 5L20 7' };
+export const DEBRIEF_TAB = { id: 'debrief', code: 'DBR', label: 'Debrief', icon: 'M5 12l5 5L20 7' };
 
 // Minutes between two ISO times, or null when either is missing.
 const minutesBetween = (a, b) => (a && b ? Math.round((Date.parse(b) - Date.parse(a)) / 60000) : null);
