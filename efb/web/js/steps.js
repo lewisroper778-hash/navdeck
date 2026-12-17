@@ -24,10 +24,11 @@ export function flightSteps(f = S.flight) {
       : 'Issued and signed automatically at pushback. You can also do it yourself in Loads.',
       state: signed ? 'done' : 'auto', action: !signed && { label: 'Open Loads', run: go('loads') } });
   }
-  steps.push({ id: 'toflaps', title: 'Takeoff flaps', detail: f.flaps?.takeoff ? `Flaps ${f.flaps.takeoff}` : `Choose the takeoff flap setting (${flapFamily(f.type).name}).`,
+  steps.push({ id: 'toflaps', title: 'Takeoff flaps', detail: f.flaps?.takeoff ? (f.flaps.takeoffAuto ? `Flaps ${f.flaps.takeoff}, the usual setting. Change it if it differs.` : `Flaps ${f.flaps.takeoff}`) : `Choose the takeoff flap setting (${flapFamily(f.type).name}).`,
     state: f.flaps?.takeoff ? 'done' : 'todo', action: { label: f.flaps?.takeoff ? 'Change' : 'Choose flaps', run: () => chooseFlaps('takeoff') } });
+  steps.push({ id: 'board', title: 'Boarding', detail: t.boardClose ? 'Doors closed. Recorded automatically at the first movement.' : t.boardOpen ? 'Boarding open. It closes by itself at the first movement.' : 'Recorded automatically when the aircraft is at the gate.', state: t.boardClose ? 'done' : 'auto' });
   steps.push({ id: 'out', title: 'Off blocks and takeoff', detail: t.off ? 'Recorded automatically.' : 'Recorded automatically from the simulator.', state: t.off ? 'done' : 'auto' });
-  steps.push({ id: 'ldgflaps', title: 'Landing flaps', detail: f.flaps?.landing ? `Flaps ${f.flaps.landing}` : 'Choose the landing flap setting before or after landing.',
+  steps.push({ id: 'ldgflaps', title: 'Landing flaps', detail: f.flaps?.landing ? (f.flaps.landingAuto ? `Flaps ${f.flaps.landing}, the usual setting. Change it if it differs.` : `Flaps ${f.flaps.landing}`) : 'Choose the landing flap setting before or after landing.',
     state: f.flaps?.landing ? 'done' : t.off ? 'todo' : 'later', action: { label: f.flaps?.landing ? 'Change' : 'Choose flaps', run: () => chooseFlaps('landing') } });
   steps.push({ id: 'landing', title: 'Landing and on blocks', detail: t.in ? 'Recorded automatically.' : t.on ? 'Landed. On blocks is recorded at the gate.' : 'Recorded automatically from the simulator.', state: t.in ? 'done' : 'auto' });
   const ga = f.goArounds || [];

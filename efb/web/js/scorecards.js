@@ -10,7 +10,7 @@ export function paxCard(f = S.flight) {
     h('h3', null, 'Passenger satisfaction', h('span', { class: 'spacer' }), !done && h('span', { class: 'tag' }, 'So far')),
     h('div', { class: 'row' }, h('div', { class: 'stars', 'aria-label': `${p.stars} out of 5 stars` }, starsText(p.stars)), h('b', { class: 'big mono' }, p.stars.toFixed(1))),
     p.factors.length ? h('ul', { class: 'factors' }, p.factors.map(x => h('li', { class: x.pts < 0 ? 'bad' : 'good' }, h('span', null, x.label), h('em', null, x.text), x.pts ? h('b', { class: 'mono' }, x.pts.toFixed(2).replace(/\.?0+$/, '')) : h('b', null, '✓'))))
-      : h('p', { class: 'muted' }, 'Passengers rate the landing, approach, punctuality, catering and any go-arounds or diversion.'));
+      : h('p', { class: 'muted' }, 'Passengers rate the landing, approach, punctuality and any go-arounds or diversion.'));
 }
 
 export function econCard(f = S.flight) {

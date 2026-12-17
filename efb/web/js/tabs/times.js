@@ -32,6 +32,7 @@ function blockCard() {
   return h('div', { class: 'card c12' },
     h('h3', null, 'Block and flight times', h('span', { class: 'spacer' }), h('span', { class: 'tag accent' }, 'Filled in automatically. Tap to correct.')),
     h('div', { class: 'kv' },
+      cell('Boarding open', 'boardOpen', 'Recorded at the gate'), cell('Doors closed', 'boardClose', 'First movement'),
       cell('STD', 'std', 'Scheduled departure'), cell('Off blocks', 'out', late(depDelay)), cell('Take-off', 'off', ''),
       cell('Landing', 'on', ''), cell('On blocks', 'in', late(arrDelay)), cell('STA', 'sta', 'Scheduled arrival')),
     h('div', { class: 'kv', style: { marginTop: '14px' } },

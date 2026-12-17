@@ -81,6 +81,13 @@ svg { overflow: visible; }
 #rail .rail-passes { display: flex; flex-direction: column; gap: 7px; }
 #rail .rail-ife { margin-top: auto; padding: 12px 0; display: flex; flex-direction: column; gap: 7px; }
 #rail .rail-foot { display: flex; flex-direction: column; gap: 7px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+#rail .rail-group { display: flex; flex-direction: column; gap: 4px; }
+#rail .rail-sub { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 4px 50px; }
+#rail .rail-sub-link { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 8px; font: 600 12.5px/1.2 var(--font); color: var(--muted); text-decoration: none; }
+#rail .rail-sub-link:hover { color: var(--text); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+#rail .rail-sub-link.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); }
+#rail .rail-sub-count { font: 700 10px/16px var(--mono); min-width: 18px; padding: 0 5px; border-radius: 9px; text-align: center; background: var(--bad); color: #fff; }
+#rail .rail-sub-count.warn { background: var(--warn); color: #1a1200; }
 /* the passenger IFE: a space of its own, in the colours of a cabin screen */
 .pass.ife-pass { color: #fff; }
 .pass.ife-pass::before { border-color: color-mix(in srgb, #b388ff 60%, transparent) !important; background: linear-gradient(135deg, #5b2bb5, #23124a) !important; }
@@ -808,3 +815,56 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size
 @media (max-width: 700px) { .ov-opts { grid-template-columns: 1fr 1fr; } }
 
 /* IFE page: the entertainment system in a frame */
+
+/* ===== Experimental look: minimal and flat. Light by default, plain white cards, one blue accent,
+   no glow. Screens and behaviour are unchanged; this only sets the colours and the corners. ===== */
+:root { --radius: 12px; }
+:root[data-theme="day"], :root[data-theme="day"]:not([data-profile]) {
+  --bg: #f5f6f8; --bg2: #f5f6f8; --panel: #ffffff; --card: #ffffff; --card2: #f7f8fa; --solid: #ffffff; --glass: #ffffff;
+  --line: #e3e6eb; --line-soft: #eef0f3;
+  --text: #1a1d23; --muted: #6b7280; --faint: #9ca3af;
+  --accent: #2563eb; --accent-ink: #ffffff; --accent-dim: rgba(37, 99, 235, .10);
+  --route: #2563eb; --route-dim: rgba(37, 99, 235, .12);
+  --shadow: 0 8px 24px rgba(15, 23, 42, .08); --card-shadow: 0 1px 2px rgba(15, 23, 42, .06);
+}
+#app { background: var(--bg); }
+
+/* ===== Experimental glass look: translucent, blurred panels over a soft gradient. ===== */
+#app { background:
+  radial-gradient(900px 620px at 0% 0%, rgba(120, 170, 255, .45), transparent 60%),
+  radial-gradient(800px 620px at 100% 100%, rgba(255, 170, 230, .35), transparent 60%),
+  linear-gradient(160deg, #e8f0fb, #f6f1fb 55%, #e4f6f1); }
+#rail { background: rgba(255, 255, 255, .34); backdrop-filter: blur(22px) saturate(1.4); -webkit-backdrop-filter: blur(22px) saturate(1.4); border-right: 1px solid rgba(255, 255, 255, .6); }
+.card { background: rgba(255, 255, 255, .5) !important; backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  border: 1px solid rgba(255, 255, 255, .7) !important; box-shadow: 0 14px 40px rgba(40, 60, 120, .10) !important; }
+.pass::before { background: rgba(255, 255, 255, .45) !important; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-color: rgba(255, 255, 255, .7) !important; }
+
+/* ===== Arrival sidebar ===== */
+.ar-side { padding: 18px; }
+.ar { display: flex; flex-direction: column; gap: 14px; }
+.ar-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.ar-label { display: block; font: 600 11px var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.ar-rate { display: block; font: 700 30px/1.1 var(--display); margin-top: 2px; }
+.ar-rate.good { color: var(--good); } .ar-rate.warn { color: var(--warn); } .ar-rate.bad { color: var(--bad); }
+.ar-tag { padding: 4px 10px; border-radius: 999px; background: var(--accent-dim); color: var(--accent); font: 600 12px var(--font); white-space: nowrap; }
+.ar-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+.ar-grid.two { border-top: 1px solid var(--line-soft); padding-top: 12px; }
+.ar-stat b { display: block; font: 650 16px var(--font); margin-top: 2px; }
+.ar-stat i { font-style: normal; font-size: 12px; font-weight: 500; color: var(--muted); }
+.ar-runway-title { margin-top: 2px; }
+.ar-strip-wrap { width: 100%; }
+.ar-strip { width: 100%; height: auto; display: block; }
+.ar-rwy { fill: rgba(40, 60, 120, .10); stroke: rgba(40, 60, 120, .22); }
+.ar-roll { fill: rgba(37, 99, 235, .30); }
+.ar-centre { stroke: rgba(40, 60, 120, .30); stroke-dasharray: 5 5; }
+.ar-touch { fill: var(--accent); stroke: #fff; stroke-width: 2; }
+.ar-tick { stroke: var(--faint); }
+.ar-lbl { font: 11px var(--mono); fill: var(--muted); }
+.ar-used { display: flex; height: 8px; border-radius: 6px; overflow: hidden; background: rgba(40, 60, 120, .10); }
+.ar-used i { display: block; height: 100%; }
+.ar-used .before { background: #94a3b8; } .ar-used .roll { background: var(--accent); }
+.ar-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font: 12px var(--font); color: var(--muted); }
+.ar-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; font-style: normal; }
+.dot.before { background: #94a3b8; } .dot.roll { background: var(--accent); }
+.ar-note { font-size: 13px; }
