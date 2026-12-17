@@ -410,6 +410,8 @@ internal static class SelfTest
                 Check(TdNeed(Td(1400, 4)).Count == 0, "touchdown inside the zone needs no report");
                 Check(TdNeed(Td(3600, 0)).SequenceEqual(new[] { "tdz" }) && Store.TouchdownZoneMiss(Td(3600, 0))!.Contains("600 ft beyond"), "landing long, past the touchdown zone, needs a report: " + Store.TouchdownZoneMiss(Td(3600, 0)));
                 Check(TdNeed(Td(-120, 0)).SequenceEqual(new[] { "tdz" }) && TdNeed(Td(1500, 95)).SequenceEqual(new[] { "tdz" }), "landing short, or off the side of the runway, needs a report");
+                var diverted = Td(1400, 4); diverted["diversion"] = new JsonObject { ["to"] = "EGKK", ["reason"] = "Fog at destination" };
+                Check(TdNeed(diverted).SequenceEqual(new[] { "diversion" }), "a diverted flight needs a diversion report");
                 JsonObject Light(double outKg, double onKg, double? reserve) => new()
                 {
                     ["id"] = "ga", ["goArounds"] = new JsonArray(), ["landing"] = new JsonObject { ["rate"] = 150 },

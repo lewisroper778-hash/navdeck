@@ -134,6 +134,20 @@ export const SAFETY_TYPES = [
       { k: 'cause', label: 'Main cause', kind: 'select', options: ['Holding / delays', 'Weather', 'Routing', 'Higher burn than planned', 'Planning error', 'Technical', 'Other'], req: true },
     ],
   },
+  {
+    id: 'diversion', name: 'Diversion', short: 'DIV', icon: 'M4 12h10l-4-4M14 12l-4 4M20 4v16',
+    hint: 'The flight was diverted to another airport than planned.',
+    fields: [
+      { k: 'to', label: 'Diverted to', kind: 'text', req: true, auto: f => f.diversion?.to || '' },
+      { k: 'from', label: 'Diverted from', kind: 'text', auto: f => f.diversion?.from || f.dep || '' },
+      { k: 'planned', label: 'Planned destination', kind: 'text', auto: f => f.arr || '' },
+      { k: 'time', label: 'Time of the decision (z)', kind: 'text', auto: f => (f.diversion?.time ? String(f.diversion.time).slice(11, 16) + 'z' : '') },
+      { k: 'reason', label: 'Reason for the diversion', kind: 'text', req: true, auto: f => f.diversion?.reason || '' },
+      { k: 'remark', label: 'Remark', kind: 'text', auto: f => f.diversion?.remark || '' },
+      { k: 'fob', label: 'Fuel on board at the decision (kg)', kind: 'num', auto: f => (f.diversion?.fob != null ? Math.round(f.diversion.fob) : '') },
+      { k: 'decided', label: 'Decision made by', kind: 'select', req: true, options: ['Captain', 'Dispatch', 'Air traffic control', 'Joint decision'] },
+    ],
+  },
 ];
 
 export const safetyType = id => SAFETY_TYPES.find(t => t.id === id);
@@ -171,6 +185,7 @@ export function requiredReports(f, reports, st) {
   if (f.landing?.rate >= hardLandingFpm(st)) add('hardlanding', `landing rate ${Math.round(f.landing.rate)} fpm`);
   const tdz = touchdownZoneMiss(f);
   if (tdz) add('tdz', tdz);
+  if (f.diversion) add('diversion', `diverted to ${f.diversion.to || 'another airport'}`);
   const low = landedLow(f, st);
   if (low) add('fuel', `landed with ${Math.round(f.fuel.on).toLocaleString('en-GB')} kg, below ${low.text}`);
   return out;

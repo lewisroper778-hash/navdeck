@@ -419,6 +419,8 @@ internal sealed class Store : IDisposable
             need.Add(("hardlanding", "Hard landing / tailstrike", $"landing rate {rate:0} fpm"));
         if (TouchdownZoneMiss(f) is { } tdz)
             need.Add(("tdz", "Touchdown outside the zone", tdz));
+        if (f["diversion"] is JsonObject dv)
+            need.Add(("diversion", "Diversion", $"diverted to {(J.Str(dv["to"]) is { Length: > 0 } to ? to : "another airport")}"));
         if (J.Num(f["fuel"]?["on"]) is { } fob && LowFuelLimit(f) is { } limit && fob < limit.Kg)
             need.Add(("fuel", "Fuel event", $"landed with {fob:N0} kg, below {limit.Text}"));
         var id = J.Str(f["id"]);
