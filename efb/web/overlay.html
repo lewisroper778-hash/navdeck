@@ -7,7 +7,7 @@
 <!--
   Live stream overlays for OBS / Streamlabs. Add a Browser source on the simulator PC:
     http://localhost:<port>/overlay.html?style=card        width 1920, height 1080 (transparent background)
-  Styles:  card · strip · pass · instruments · minimal · landing
+  Styles:  card · strip · pass · instruments · minimal · landing · ring · arrival · ticker · scorecard
   Options: pos=bl|br|tl|tr|tc|bc   scale=1.25   theme=dark|light   accent=4fc3f7 (hex, no #)   demo=1 (sample flight)
 -->
 <style>
@@ -100,6 +100,59 @@
   .big .rate { font: 800 44px/1.1 var(--mono); color: #fff; text-shadow: 0 4px 18px rgba(0, 0, 0, .6); margin-top: 8px; }
   .big .stars { font-size: 34px; margin-top: 8px; text-shadow: 0 2px 10px rgba(0, 0, 0, .5); }
   .big .where { color: #fff; font-size: 18px; opacity: .85; margin-top: 6px; text-shadow: 0 2px 10px rgba(0, 0, 0, .6); }
+
+  /* ---------- enter animation (first draw only, so live values do not restart it) */
+  #ov.enter > * { animation: rise .7s cubic-bezier(.2, .9, .3, 1.2) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
+
+  /* ---------- ring (progress ring with route and live numbers) */
+  .ring-card { display: flex; align-items: center; gap: 16px; background: var(--bg); border: 1px solid var(--line); border-radius: 24px; padding: 14px 22px 14px 14px; backdrop-filter: blur(10px); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); }
+  .ring-wrap { position: relative; width: 108px; height: 108px; flex: none; }
+  .ring { width: 108px; height: 108px; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 9; stroke-linecap: round; }
+  .ring .rbg { stroke: var(--line); }
+  .ring .rfg { stroke: var(--accent); filter: drop-shadow(0 0 6px var(--accent)); transition: stroke-dashoffset .8s linear; }
+  .ring-mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .ring-mid .num { font-size: 22px; }
+  .ring-mid small { font: 700 9px/1.2 var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-top: 4px; max-width: 80px; }
+  .ring-txt b { display: block; font-size: 22px; font-weight: 800; letter-spacing: .03em; margin-top: 4px; white-space: nowrap; }
+  .ring-nums { display: flex; gap: 16px; margin-top: 8px; font: 700 15px var(--mono); }
+  .ring-nums i { font: 700 10px var(--font); letter-spacing: .12em; color: var(--muted); font-style: normal; margin-right: 5px; }
+
+  /* ---------- arrivals board (destination, time and estimate) */
+  .arr { width: 340px; box-sizing: border-box; background: var(--bg); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; backdrop-filter: blur(10px); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); }
+  .arr-hd { display: flex; justify-content: space-between; padding: 11px 16px; background: color-mix(in srgb, var(--accent) 22%, transparent); font: 800 11px/1 var(--font); letter-spacing: .18em; text-transform: uppercase; }
+  .arr-main { padding: 14px 16px 6px; }
+  .arr-main b { display: block; font-size: 56px; font-weight: 900; letter-spacing: .04em; line-height: 1; }
+  .arr-main small { color: var(--muted); font-size: 13px; }
+  .arr-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; padding: 12px 16px 10px; }
+  .arr-grid .num { font-size: 17px; }
+  .arr-foot { padding: 0 16px 14px; }
+  .arr-foot .chip { margin-left: 0; }
+
+  /* ---------- ticker (full width: flight facts and the latest company message) */
+  .tick { display: flex; align-items: stretch; background: var(--bg); border-top: 1px solid var(--line); backdrop-filter: blur(10px); height: 64px; }
+  .tk-id { display: flex; align-items: center; gap: 10px; padding: 0 22px; background: var(--accent); color: #0b0f14; font: 800 22px var(--font); letter-spacing: .02em; }
+  .live { width: 9px; height: 9px; border-radius: 50%; background: #0b0f14; opacity: .35; }
+  .live.on { opacity: 1; box-shadow: 0 0 0 4px rgba(11, 15, 20, .2); }
+  .tk-facts { display: flex; align-items: center; gap: 22px; padding: 0 22px; border-right: 1px solid var(--line); font: 700 15px var(--mono); white-space: nowrap; }
+  .tk-facts i { font-style: normal; color: var(--accent); }
+  .tk-facts .tk-phase { font: 800 12px var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .tk-msg { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 0 22px; }
+  .tk-time { font: 700 13px var(--mono); color: var(--accent); white-space: nowrap; }
+  .tk-text { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .muted { color: var(--muted); }
+
+  /* ---------- flight score card (passengers, landing, approach and profit) */
+  .score { width: 380px; box-sizing: border-box; background: var(--bg); border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px 14px; backdrop-filter: blur(10px); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); }
+  .sc-hd { display: flex; justify-content: space-between; align-items: baseline; }
+  .sc-hd b { font: 800 20px var(--font); }
+  .sc-stars { color: var(--gold); font-size: 26px; letter-spacing: 3px; margin: 8px 0 12px; }
+  .sc-stars .muted { font-size: 15px; letter-spacing: 0; }
+  .sc-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .sc-row .num { font-size: 17px; }
+  .sc-row .neg { color: var(--bad); }
+  .score .chip { margin: 12px 0 0; display: inline-block; }
 </style>
 </head>
 <body>
@@ -107,17 +160,18 @@
 <script>
 (() => {
   const q = new URLSearchParams(location.search);
-  const STYLES = ['card', 'strip', 'pass', 'instruments', 'minimal', 'landing'];
+  const STYLES = ['card', 'strip', 'pass', 'instruments', 'minimal', 'landing', 'ring', 'arrival', 'ticker', 'scorecard'];
   const style = STYLES.includes(q.get('style')) ? q.get('style') : 'card';
   const wrap = document.getElementById('wrap');
-  const defPos = { card: 'bl', strip: 'bc', pass: 'bl', instruments: 'br', minimal: 'tc', landing: 'bc' }[style];
+  const defPos = { card: 'bl', strip: 'bc', pass: 'bl', instruments: 'br', minimal: 'tc', landing: 'bc', ring: 'bl', arrival: 'tr', ticker: 'bc', scorecard: 'br' }[style];
+  const BAR = style === 'strip' || style === 'ticker';   // full-width bars
   const pos = ['bl', 'br', 'tl', 'tr', 'tc', 'bc'].includes(q.get('pos')) ? q.get('pos') : defPos;
-  wrap.classList.add(style === 'strip' ? (pos.startsWith('t') ? 'tl' : 'bl') : pos);
-  if (style === 'strip') wrap.classList.add('full');
+  wrap.classList.add(BAR ? (pos.startsWith('t') ? 'tl' : 'bl') : pos);
+  if (BAR) wrap.classList.add('full');
   if (q.get('theme') === 'light') document.documentElement.dataset.theme = 'light';
   if (/^[0-9a-f]{6}$/i.test(q.get('accent') || '')) document.documentElement.style.setProperty('--accent', '#' + q.get('accent'));
   const scale = parseFloat(q.get('scale') || '1');
-  if (scale > 0.3 && scale < 4 && style !== 'strip') wrap.style.scale = String(scale);
+  if (scale > 0.3 && scale < 4 && !BAR) wrap.style.scale = String(scale);
 
   const PHASES = ['At the gate', 'Taxiing out', 'In flight', 'Taxiing in', 'Arrived'];
   const PLANE = '<svg viewBox="0 0 24 24"><path class="plane" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>';
@@ -135,6 +189,8 @@
     const f = flight;
     if (!f || !f.dep) return null;
     const live = !!sim?.connected;
+    const msgs = Object.values(f.occ?.messages || {}).sort((a, b) => String(a.time).localeCompare(String(b.time)));
+    const sc = f.scores || {};
     const arr = f.diversion ? f.diversion.to : f.arr;
     const navs = (f.navlog || []).filter(x => x.lat != null && x.lon != null);
     let progress = f.times?.in || f.times?.on ? 1 : 0, toGo = null, eta = null;
@@ -158,6 +214,9 @@
       togoText: toGo != null ? `${n(toGo)} nm` + (eta != null ? ` · ${Math.floor(eta / 60)}:${String(Math.round(eta % 60)).padStart(2, '0')}` : '') : f.landing?.rate != null ? n(f.landing.rate) + ' fpm' : '--',
       togoLbl: toGo != null ? 'To go' : f.landing?.rate != null ? 'Landing' : 'To go',
       std: hhmm(f.times?.std), sta: hhmm(f.times?.sta), out: f.times?.out, pax: f.load?.final?.pax ?? f.load?.booked ?? null,
+      eta: eta != null ? new Date(Date.now() + eta * 60000).toISOString().slice(11, 16) + 'z' : '--',
+      last: msgs.length ? msgs[msgs.length - 1].text : null, lastTime: msgs.length ? hhmm(msgs[msgs.length - 1].time) : '',
+      stars: sc.paxStars ?? null, profit: sc.profit ?? null, approach: sc.approachScore ?? null, landRate: f.landing?.rate ?? null, closed: !!f.closed,
     };
   }
 
@@ -200,6 +259,27 @@
       <span class="sub">${esc(m.phase)}</span><span class="sep"></span><span class="num">${m.alt}</span><span class="num">${m.gs} kt</span><span class="sep"></span><span class="num">${m.togoText}</span></div>`,
 
     landing: () => '',
+
+    ring: m => { const C = 2 * Math.PI * 52, p = Math.max(0, Math.min(1, m.progress));
+      return `<div class="ring-card"><div class="ring-wrap"><svg class="ring" viewBox="0 0 120 120"><circle class="rbg" cx="60" cy="60" r="52"/><circle class="rfg" cx="60" cy="60" r="52" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${(C * (1 - p)).toFixed(2)}"/></svg>
+        <div class="ring-mid"><b class="num">${Math.round(p * 100)}%</b><small>${esc(m.phase)}</small></div></div>
+        <div class="ring-txt"><span class="lbl">${esc(m.flt)}</span><b>${esc(m.dep)} → ${esc(m.arr)}</b><div class="ring-nums"><span><i>ALT</i>${m.alt}</span><span><i>GS</i>${m.gs} kt</span></div></div></div>`; },
+
+    arrival: m => `<div class="arr"><div class="arr-hd"><span>Arrivals</span><span>${esc(m.flt)}</span></div>
+      <div class="arr-main"><b>${esc(m.arr)}</b><small>${esc(m.arrName.slice(0, 30))}</small></div>
+      <div class="arr-grid"><div><span class="lbl">Scheduled</span><b class="num">${m.sta}</b></div><div><span class="lbl">Estimated</span><b class="num">${m.eta}</b></div><div><span class="lbl">${m.togoLbl}</span><b class="num">${m.togoText}</b></div></div>
+      <div class="arr-foot"><span class="chip">${esc(m.phase)}</span></div></div>`,
+
+    ticker: m => `<div class="tick"><div class="tk-id"><span class="live${m.live ? ' on' : ''}"></span>${esc(m.flt)}</div>
+      <div class="tk-facts"><span><i>${esc(m.dep)}</i> → <i>${esc(m.arr)}</i></span><span class="tk-phase">${esc(m.phase)}</span><span>${m.alt}</span><span>${m.gs} kt</span><span>${m.togoLbl} ${m.togoText}</span></div>
+      <div class="tk-msg">${m.last ? `<span class="tk-time">OCC ${m.lastTime}</span><span class="tk-text">${esc(m.last)}</span>` : '<span class="tk-text muted">No company messages yet</span>'}</div></div>`,
+
+    scorecard: m => `<div class="score"><div class="sc-hd"><span class="lbl">Flight score</span><b>${esc(m.flt)}</b></div>
+      <div class="sc-stars">${m.stars != null ? starText(m.stars) : '<span class="muted">Waiting for passengers</span>'}</div>
+      <div class="sc-row"><div><span class="lbl">Landing</span><b class="num">${m.landRate != null ? n(m.landRate) + ' fpm' : '--'}</b></div>
+        <div><span class="lbl">Approach</span><b class="num">${m.approach ?? '--'}</b></div>
+        <div><span class="lbl">Profit</span><b class="num${m.profit < 0 ? ' neg' : ''}">${m.profit != null ? (m.profit < 0 ? '-' : '') + n(Math.abs(m.profit)) : '--'}</b></div></div>
+      <span class="chip">${m.closed ? 'Closed' : esc(m.phase)}</span></div>`,
   };
 
   const TOAST = '<div class="toast" id="toast"><div class="rate" id="t-rate"></div><div class="txt"><b id="t-title"></b><span id="t-sub"></span><div class="stars" id="t-stars"></div></div></div>';
@@ -210,7 +290,7 @@
     if (!document.getElementById('toast') && !document.getElementById('big')) wrap.insertAdjacentHTML('afterbegin', style === 'landing' ? '' : TOAST);
     if (style === 'landing' && !document.getElementById('big')) document.body.insertAdjacentHTML('beforeend', BIG);
     let body = document.getElementById('ov');
-    if (!body) { body = document.createElement('div'); body.id = 'ov'; wrap.append(body); }
+    if (!body) { body = document.createElement('div'); body.id = 'ov'; body.classList.add('enter'); wrap.append(body); setTimeout(() => body.classList.remove('enter'), 1200); }
     body.innerHTML = m ? RENDER[style](m) : '';
     // landing pop-up, once per landing
     const f = flight, key = f?.landing?.rate != null ? `${f.id}|${f.times?.on}` : null;
@@ -261,7 +341,9 @@
 
   if (q.get('demo') === '1') {   // sample flight, for the previews in Settings
     flight = { id: 'demo', flightNo: 'NVD428', type: 'A20N', reg: 'G-TTNA', dep: 'EGLL', arr: 'EHAM', depName: 'London Heathrow', arrName: 'Amsterdam Schiphol',
-      times: { std: '2026-12-08T18:40:00Z', sta: '2026-12-08T20:00:00Z' }, navlog: [{ lat: 51.47, lon: -0.46 }, { lat: 52.31, lon: 4.76 }] };
+      times: { std: '2026-12-08T18:40:00Z', sta: '2026-12-08T20:00:00Z' }, navlog: [{ lat: 51.47, lon: -0.46 }, { lat: 52.31, lon: 4.76 }],
+      occ: { messages: { a: { time: '2026-12-08T18:58:00Z', text: 'Airborne time 18:58z received. Have a good flight.', from: 'OCC' } } },
+      scores: { paxStars: 4.5, profit: 1240, approachScore: 84 } };
     sim = { connected: true, hasPosition: true, stage: 2, lat: 51.9, lon: 2.4, altFt: 25000, gsKt: 438, iasKt: 286, hdg: 74, vsFpm: -1200, fobKg: 5400 };
     draw();
     if (q.get('land') !== '0') setTimeout(() => { flight = { ...flight, landing: { rate: 142, runway: '18R', airport: 'EHAM' }, times: { ...flight.times, on: 'x' }, scores: { paxStars: 4.5 } }; showLanding(flight); }, 1200);

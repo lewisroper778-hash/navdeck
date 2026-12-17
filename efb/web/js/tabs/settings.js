@@ -125,6 +125,10 @@ const OVERLAYS = [
   ['instruments', 'Instruments', 'Glass-cockpit tiles: airspeed, altitude, vertical speed with arrow, heading rose. Bottom right.'],
   ['minimal', 'Minimal', 'One slim line at the top: flight, route, phase, altitude, speed, time to go.'],
   ['landing', 'Landing only', 'Nothing until touchdown, then a big landing rate with the rating and passenger stars. Combine with any other.'],
+  ['ring', 'Progress ring', 'A round progress ring for how far along the flight is, with the route, altitude and ground speed. Bottom left.'],
+  ['arrival', 'Arrivals board', 'An airport arrivals board for the destination: scheduled and estimated time, and time to go. Top right.'],
+  ['ticker', 'Company ticker', 'A full-width bar with the flight facts and the latest company message. Bottom of the screen.'],
+  ['scorecard', 'Flight score', 'Passenger stars, landing rate, approach score and profit on a score card. Bottom right.'],
 ];
 let ovOpts = { pos: '', scale: '1', theme: 'dark', accent: '' };
 function overlayControl() {

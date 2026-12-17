@@ -12,11 +12,21 @@ internal sealed class FlightTracker
     private double? _moveLat, _moveLon;
     private int _contactRate;
     private double? _contactLat, _contactLon, _contactGs, _contactTrack;
+    private double? _contactIas, _contactPitch, _contactBank, _contactWindDeg, _contactWindKt;
+    private static double? Finite(double v) => double.IsFinite(v) ? v : null;
     private double? _prevLat, _prevLon, _lastApproachTrack;
     private double _lastAirborneVs = double.NaN;
 
     public Stage Stage { get; private set; } = Stage.Parked;
     public int? LandingRate { get; private set; }
+    // touchdown details for the arrival sidebar; the rollout ends where the ground speed drops below ConfirmBelowKt
+    public double? TouchdownIasKt { get; private set; }
+    public double? TouchdownPitchDeg { get; private set; }
+    public double? TouchdownBankDeg { get; private set; }
+    public double? TouchdownWindDeg { get; private set; }
+    public double? TouchdownWindKt { get; private set; }
+    public double? RolloutEndLat { get; private set; }
+    public double? RolloutEndLon { get; private set; }
     public double? TouchdownLat { get; private set; }
     public double? TouchdownLon { get; private set; }
     public double? TouchdownGroundSpeedKt { get; private set; }
@@ -130,6 +140,8 @@ internal sealed class FlightTracker
                     _contactLat = s.Lat;
                     _contactLon = s.Lon;
                     _contactGs = s.GroundSpeedKt;
+                    _contactIas = Finite(s.IasKt); _contactPitch = Finite(s.PitchDeg); _contactBank = Finite(s.BankDeg);
+                    _contactWindDeg = Finite(s.WindDirDeg); _contactWindKt = Finite(s.WindKt);
                 }
             }
             var settled = s.GroundSpeedKt < ConfirmBelowKt ||
@@ -142,6 +154,9 @@ internal sealed class FlightTracker
             TouchdownLat = _contactLat;
             TouchdownLon = _contactLon;
             TouchdownGroundSpeedKt = _contactGs;
+            TouchdownIasKt = _contactIas; TouchdownPitchDeg = _contactPitch; TouchdownBankDeg = _contactBank;
+            TouchdownWindDeg = _contactWindDeg; TouchdownWindKt = _contactWindKt;
+            RolloutEndLat = s.HasPosition ? s.Lat : null; RolloutEndLon = s.HasPosition ? s.Lon : null;
             TouchdownTime = _contactClock ?? clock;
             _contactAt = _groundSince = null;
             return new SimEvent("landing");
@@ -172,6 +187,7 @@ internal sealed class FlightTracker
     {
         LandingRate = null;
         TouchdownLat = TouchdownLon = TouchdownGroundSpeedKt = ApproachTrackDeg = null;
+        TouchdownIasKt = TouchdownPitchDeg = TouchdownBankDeg = TouchdownWindDeg = TouchdownWindKt = RolloutEndLat = RolloutEndLon = null;
         TouchdownTime = null;
         _contactAt = _groundSince = null;
     }
@@ -181,6 +197,7 @@ internal sealed class FlightTracker
         Stage = Stage.Parked;
         LandingRate = null;
         TouchdownLat = TouchdownLon = TouchdownGroundSpeedKt = ApproachTrackDeg = null;
+        TouchdownIasKt = TouchdownPitchDeg = TouchdownBankDeg = TouchdownWindDeg = TouchdownWindKt = RolloutEndLat = RolloutEndLon = null;
         _prevLat = _prevLon = _lastApproachTrack = null;
         _lastAirborneVs = double.NaN;
         _stillSince = _movingSince = null;

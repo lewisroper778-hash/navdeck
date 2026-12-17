@@ -81,8 +81,6 @@ export function passengerScore(f) {
   }
   const t = f.times || {};
   const block = minutes(t.out, t.in);
-  if (hasReceipt(f, 'catering')) factors.push({ pts: 0, label: 'Catering', text: 'Catering served', good: true });
-  else if (block != null && block > 90) add(-0.5, 'Catering', 'No catering on a flight over 1 h 30');
   const taxi = minutes(t.out, t.off);
   if (taxi != null && taxi > 30) add(-0.25, 'Taxi', `Long taxi out, ${taxi} min`);
   const stars = Math.max(1, Math.min(5, Math.round(s * 2) / 2));

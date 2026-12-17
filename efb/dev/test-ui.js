@@ -84,8 +84,8 @@ async function sign(page) {
     await page.reload();
     await page.waitForSelector('#rail a');
     await page.waitForTimeout(300);
-    check(await page.locator('#rail a.pass.active').getAttribute('href') === '#pilot' && await page.locator('#rail a.pass').first().getAttribute('href') === '#pilot' && await page.locator('.crew-id').count() === 1,
-      'the app opens on the Pilot page, first in the sidebar');
+    check(await page.locator('#rail a.pass.active').getAttribute('href') === '#stats' && await page.locator('#rail .rail-sub-link.active').getAttribute('href') === '#pilot' && await page.locator('#rail a.pass').first().getAttribute('href') === '#fly' && await page.locator('.crew-id').count() === 1,
+      'the app opens on the Pilot page, inside the Stats group');
     await page.evaluate(() => { location.hash = 'flight'; });
     await page.waitForTimeout(300);
     await shot('01-start');
@@ -149,21 +149,14 @@ async function sign(page) {
     const restored = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.flight.navlog.map(x => x.ident).join(' ')));
     check(restored === 'DET DVR TOC KONAN KOK TOD HELEN SUGOL EHAM', 'direct can be undone: ' + restored);
 
-    // flight checklist: takeoff flaps chosen from the settings the A320neo has; the next step is shown in the top bar
+    // flaps start at the usual setting for the A320neo, so they are not a step for the pilot
     await tab('flight');
-    await page.waitForSelector('.steps-card');
-    check(/Takeoff flaps/.test(await page.locator('.next-step').innerText()), 'the top bar shows the next thing to do');
-    await page.click('.next-step');
-    await page.waitForSelector('.modal h3:has-text("Takeoff flaps")');
-    const flapOpts = await page.locator('.flap-opt').allInnerTexts();
-    check(flapOpts.join(',') === '1+F,2,3', 'takeoff flap choices match the aircraft (A320neo): ' + flapOpts.join(','));
-    await page.click('.modal-foot .btn.primary');
-    check(await page.locator('text=Choose a flap setting.').count() === 1, 'a flap setting must be chosen');
-    await page.click('.flap-opt:has-text("1+F")');
-    await page.click('.modal-foot .btn.primary');
     await page.waitForTimeout(300);
-    check(await page.locator('.step.done:has-text("Flaps 1+F")').count() === 1, 'takeoff flaps ticked off in the flight checklist');
-    await shot('02b-checklist');
+    const nextTxt = await page.locator('.next-step').isVisible() ? await page.locator('.next-step').innerText() : '';   // hidden when nothing is left to do
+    check(!/flaps/i.test(nextTxt), 'flaps are not a next step: the usual settings are already in');
+    const flapsNow = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.flight.flaps));
+    check(flapsNow?.takeoff === '1+F' && flapsNow?.takeoffAuto === true && flapsNow?.landing === '3' && flapsNow?.landingAuto === true,
+      'takeoff and landing flaps default to the usual setting for the A320neo: ' + JSON.stringify(flapsNow));
     await tab('loads');
     await page.click('text=Create booking figures');
     await page.waitForSelector('text=Close boarding and issue final load sheet');
@@ -193,7 +186,7 @@ async function sign(page) {
     await shot('04-occ');
 
     await tab('times');
-    await page.click('#sec-times .kv button.tap >> nth=6');   // TSAT
+    await page.click('#sec-times .kv button.tap >> nth=8');   // TSAT (after the two boarding times)
     for (const k of '1015') await page.click(`.key:text-is("${k}")`);
     await page.click('.keypad .btn.primary');
     await page.waitForTimeout(200);
@@ -268,6 +261,14 @@ async function sign(page) {
     check(/Passenger satisfaction/i.test(paxText) && /★/.test(paxText) && /Flight economics/i.test(paxText) && /Tickets/i.test(paxText) && /Fuel/i.test(paxText) && /Punctuality/i.test(paxText),
       'Pax & profit shows passenger satisfaction, the flight economics and punctuality');
     await shot('06c-pax-profit');
+    // arrival sidebar: touchdown figures as the host records them
+    for (const [k, v] of Object.entries({ iasKt: 132, pitch: 3.6, bank: 0.8, windDir: 130, windKt: 5, rolloutFt: 3424, lengthFt: 7267, distFt: 1150, offsetFt: 9, gsKt: 127, rate: -126 })) {
+      await fetch(BASE + '/api/patch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ doc: 'flight', ops: [{ op: 'set', path: ['landing', k], value: v }] }) });
+    }
+    await page.goto(BASE + '/#flight/arrival'); await page.waitForTimeout(600);
+    const arText = await page.locator('.ar-side').innerText();
+    check(/Rollout/.test(arText) && /Runway used|Before touchdown/.test(arText) && /IAS/.test(arText) && /130/.test(arText), 'arrival sidebar shows wind, speeds, rollout and runway used');
+    await page.locator('.ar-side').screenshot({ path: path.join(OUT, '06f-arrival-sidebar.png') });
     await page.goto(BASE + '/#flight/arrival'); await page.waitForTimeout(500);
     await page.evaluate(() => document.querySelector('.appr-chart')?.scrollIntoView());
     await shot('06b-approach');
@@ -290,15 +291,6 @@ async function sign(page) {
     check(undone.on === null && undone.landing === null, 'Undo landing clears the landing so the flight continues');
     await sim('on');
     await page.waitForTimeout(400);
-    await page.evaluate(() => { location.hash = 'flight/checklist'; });
-    await page.waitForSelector('#cl-card .cl-items li');
-    check(/After landing/.test(await page.locator('#cl-card .cl-tab.on').innerText()) && /Airbus/.test(await page.locator('#cl-card h3').innerText()), 'the checklist for the current phase (after landing) opens for an Airbus');
-    await page.click('#cl-card .cl-items li >> nth=0');
-    await page.waitForFunction(() => document.querySelector('#cl-card .cl-items li')?.classList.contains('ticked'));
-    await page.click('#cl-card button:has-text("Tick all")');
-    await page.waitForSelector('#cl-card .cl-stamp');
-    check(true, 'checklist items tick and the checklist shows as complete');
-    await page.locator('#sec-checklist').screenshot({ path: path.join(OUT, '06e-checklist.png') });
     await page.evaluate(() => { location.hash = 'flight/weather'; });
     await page.waitForSelector('#wx-card .wx-apt');
     const wxText = await page.locator('#wx-card').innerText();
@@ -352,21 +344,16 @@ async function sign(page) {
     // sign and close: blocked until the go-around reason is given
     await tab('flight');
     check(await page.locator('.banner:has-text("Go-around and touch-and-go detected.")').count() === 1, 'go-around and touch-and-go banner shown');
-    // parked with the engines shut down: Sign and close opens by itself
+    // parked with the engines shut down: the flight closes by itself, with no signature
     await sim('shutdown');
     await page.waitForSelector('text=Go-around or touch-and-go: reason required');
-    check(true, 'sign and close opens by itself when parked with engines shut down');
+    check(true, 'closing starts by itself when parked with engines shut down');
     await page.click('.modal-foot .btn.primary');
     check(await page.locator('text=Choose a reason for every go-around.').count() === 1, 'cannot continue without a go-around reason');
     await shot('09-goaround-reason');
     check(await page.locator('.modal select').count() === 2, 'go-around and touch-and-go both need a reason');
     await page.locator('.modal select').nth(0).selectOption('Unstable approach');
     await page.locator('.modal select').nth(1).selectOption('Accidental touchdown');
-    await page.click('.modal-foot .btn.primary');
-    // landing flaps were not entered yet: asked for, with the A320neo's landing settings
-    await page.waitForSelector('.modal h3:has-text("Landing flaps")');
-    check((await page.locator('.flap-opt').allInnerTexts()).join(',') === '3,FULL', 'landing flap choices match the aircraft');
-    await page.click('.flap-opt:has-text("FULL")');
     await page.click('.modal-foot .btn.primary');
     // a go-around makes a safety report mandatory: closing is stopped until it is completed and closed
     await page.waitForSelector('.modal h3:has-text("Safety report required")');
@@ -532,7 +519,7 @@ async function sign(page) {
     await page.click('.sr-type[data-type="birdstrike"]');
     await page.waitForSelector('.sr-editor h3:has-text("Bird strike")');
     await page.waitForTimeout(300);
-    check(await page.locator('#rail a[href="#safety"] .dot').innerText() === '1', 'sidebar counts the open safety report');
+    check(await page.locator('#rail a[href="#log"] .dot').innerText() === '1', 'sidebar counts the open safety report on the Log group');
     check((await page.locator('.seg button.on').first().innerText()).startsWith('Open (1)'), 'open and closed reports listed separately');
     await shot('20-safety');
     const rules = await page.evaluate(() => import('/js/safety-types.js').then(m => [
@@ -549,12 +536,12 @@ async function sign(page) {
     const shortPage = await browser.newPage({ viewport: { width: 1180, height: 700 } });
     await shortPage.goto(BASE + '/#flight');
     await shortPage.waitForSelector('#rail .lbl');
-    // 10 sections, plus the landing debrief while it is shown (closed and not yet taken back to the start page)
+    // 4 groups (Fly, Log, Stats, Settings) plus the Cabin IFE; the landing debrief is added while it is shown (closed and not yet taken back to the start page)
     const closedNow = await shortPage.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => !!s.flight.closed && !s.flight.debriefDone));
     const railOk = await shortPage.evaluate(closed => {
       const r = document.getElementById('rail');
       const labels = [...r.querySelectorAll('a .lbl')];
-      return labels.length === (closed ? 11 : 10) && labels.every(l => l.offsetWidth > 0) && r.scrollHeight <= r.clientHeight + 1;
+      return labels.length === (closed ? 6 : 5) && labels.every(l => l.offsetWidth > 0) && r.scrollHeight <= r.clientHeight + 1;
     }, closedNow);
     check(railOk, 'sidebar shows every section name and fits a short screen without scrolling');
     await shortPage.screenshot({ path: path.join(OUT, '22-sidebar-short.png') });
@@ -578,7 +565,7 @@ async function sign(page) {
     check(/Unstable approach/.test(text), 'journey log includes the go-around reason');
     check(/British Airways \(BA \/ BAW\)/.test(text), 'journey log names the airline from the flight');
     check(/SR-\d{4}-0001/.test(text), 'journey log lists the flight\'s safety reports');
-    check(/Flaps\s+T\/O 1\+F\s+·\s+LDG FULL/i.test(text), 'journey log shows the flap settings');
+    check(/Flaps\s+T\/O 1\+F\s+·\s+LDG 3/i.test(text), 'journey log shows the flap settings');
     await page.evaluate(() => import('/js/core.js').then(m => m.setS(['hoppieLogon'], 'testlogoncode123')));
     await page.waitForTimeout(300);
     await page.evaluate(() => { location.hash = 'ops/acars'; });
@@ -598,18 +585,23 @@ async function sign(page) {
     // stream overlays for OBS: every style follows the live flight on a transparent page
     const ov = await ctx.newPage({ viewport: { width: 1920, height: 1080 } });
     ov.on('pageerror', e => errors.push('overlay pageerror: ' + e.message));
-    for (const st of ['card', 'strip', 'pass', 'instruments', 'minimal']) {
+    const STYLES = ['card', 'strip', 'pass', 'instruments', 'minimal', 'ring', 'arrival', 'ticker', 'scorecard'];
+    for (const st of STYLES) {
       await ov.goto(BASE + '/overlay.html?style=' + st);
       await ov.waitForTimeout(600);
       const t = await ov.locator('#ov').innerText();
-      check(/EGLL/.test(t) && /EHAM/.test(t) && await ov.evaluate(() => getComputedStyle(document.body).backgroundColor) === 'rgba(0, 0, 0, 0)', `stream overlay "${st}" shows the flight on a transparent background`);
+      const want = st === 'scorecard' ? [] : st === 'arrival' ? ['EHAM'] : ['EGLL', 'EHAM'];   // score card has no route; the arrivals board shows the destination only
+      check(want.every(w => t.includes(w)) && t.length > 0 && await ov.evaluate(() => getComputedStyle(document.body).backgroundColor) === 'rgba(0, 0, 0, 0)', `stream overlay "${st}" shows the flight on a transparent background`);
     }
-    for (const st of ['card', 'strip', 'pass', 'instruments', 'minimal']) {
-      await ov.goto(BASE + '/overlay.html?demo=1&style=' + st);
-      await ov.waitForSelector('#toast.show');
-      await ov.waitForTimeout(500);
+    for (const st of STYLES) {
+      await ov.goto(BASE + '/overlay.html?demo=1&style=' + st + '&land=0');
+      await ov.waitForSelector('#ov > *');
+      await ov.waitForTimeout(900);
       await ov.screenshot({ path: path.join(OUT, `24-overlay-${st}.png`) });
     }
+    await ov.goto(BASE + '/overlay.html?demo=1&style=card');
+    await ov.waitForSelector('#toast.show');
+    await ov.waitForTimeout(500);
     await ov.goto(BASE + '/overlay.html?demo=1&style=landing&accent=ff6b9d');
     await ov.waitForSelector('#big.show');
     check(/BUTTER|SMOOTH/i.test(await ov.locator('#big').innerText()) && /142 fpm/.test(await ov.locator('#big').innerText()), 'landing-only overlay shows a big landing rate at touchdown');
@@ -620,7 +612,7 @@ async function sign(page) {
     await page.waitForSelector('.settings nav');
     await page.click('.settings nav button:has-text("Stream overlay")');
     await page.waitForSelector('.ov-item');
-    check(await page.locator('.ov-item').count() === 6 && await page.locator('.ov-item iframe').count() === 6, 'Settings shows the six overlay styles with live previews');
+    check(await page.locator('.ov-item').count() === 10 && await page.locator('.ov-item iframe').count() === 10, 'Settings shows the ten overlay styles with live previews');
     check(!/twitch/i.test(await page.locator('.settings nav').innerText()), 'no Twitch section in Settings');
     await page.waitForTimeout(1500);
     await shot('25-overlay-settings');

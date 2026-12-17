@@ -285,7 +285,7 @@ function build() {
           h('p', null, f.closed
             ? `I certify that this journey log for flight ${fno}, ${f.dep} to ${arr}, is complete and correct. Signed and closed ${fmtDate(f.closed.time)} at ${z(f.closed.time)}.`
             : 'This journey log has not been signed and closed yet. It becomes final when the pilot in command signs it in NAVDECK EFB.'),
-          h('div', { class: 'sigline' }, f.closed ? h('img', { src: f.closed.signature, alt: '' }) : null),
+          h('div', { class: 'sigline' }, f.closed?.signature ? h('img', { src: f.closed.signature, alt: '' }) : null),
           h('div', { style: { marginTop: '1.5mm' } }, h('b', null, pic), h('span', { class: 'note' }, '   Pilot in command'))),
         h('div', { class: 'seal' + (f.closed ? '' : ' draft') }, f.closed ? `${(airline?.icao || 'NAVDECK')}\nSIGNED\n${fmtT(f.closed.time)}Z` : 'NOT\nSIGNED')))));
 

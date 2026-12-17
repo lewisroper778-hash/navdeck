@@ -205,6 +205,14 @@ internal sealed class FlightEngine
                     _lastPos = (s.Lat, s.Lon, realUtc);
                 }
 
+                // boarding opens by itself when the aircraft is seen parked at the gate with a flight loaded
+                if (_tracker.Stage == Stage.Parked && s.OnGround && J.Str(times["boardOpen"]).Length == 0 && J.Str(times["out"]).Length == 0 && J.Str(f["dep"]).Length > 0)
+                {
+                    times["boardOpen"] = J.Iso(now);
+                    _store.Notify("Boarding open", $"{now:HH:mm}z recorded automatically.", "good");
+                    changed = true;
+                }
+
                 var before = _tracker.Stage;
                 var ev = _tracker.Update(s, now, realUtc);
                 if (ev is not null || _tracker.Stage != before)
@@ -212,12 +220,11 @@ internal sealed class FlightEngine
                 switch (ev?.Type)
                 {
                     case "gateout":
+                        SetIfEmpty(times, "boardClose", J.Iso(now));    // doors closed: the first movement ends boarding
                         SetIfEmpty(times, "out", J.Iso(now));
                         SetIfEmpty(fuel, "out", fobKg);
-                        _store.Notify("Off blocks", $"{now:HH:mm}z recorded automatically.", "good");
+                        _store.Notify("Off blocks", $"{now:HH:mm}z recorded automatically. Boarding closed.", "good");
                         Safe("load sheet at pushback", () => Paperwork.SignAtPushback(_store, f, now));
-                        if (J.Str(f["flaps"]?["takeoff"]).Length == 0)
-                            _store.Notify("Takeoff flaps", "Choose the takeoff flap setting on the Flight page.", "warn");
                         Live("pushback", f, now);
                         changed = true;
                         break;
@@ -232,8 +239,6 @@ internal sealed class FlightEngine
                         SetIfEmpty(times, "on", J.Iso(_tracker.TouchdownTime ?? now));    // the landing time first, whatever happens next
                         SetIfEmpty(fuel, "on", fobKg);
                         Safe("landing details", () => Landing(f, times, fuel, s, _tracker.TouchdownTime ?? now, fobKg));
-                        if (J.Str(f["flaps"]?["landing"]).Length == 0)
-                            _store.Notify("Landing flaps", "Choose the landing flap setting on the Flight page.", "warn");
                         Live("landing", f, _tracker.TouchdownTime ?? now);
                         changed = true;
                         break;
@@ -249,6 +254,20 @@ internal sealed class FlightEngine
                     case "gatein":
                         SetIfEmpty(times, "in", J.Iso(now));
                         SetIfEmpty(fuel, "in", fobKg);
+                        // landed somewhere other than the planned destination: the diversion is logged by itself
+                        var plannedArr = J.Str(f["arr"]);
+                        var landedAt = J.Str((f["landing"] as JsonObject)?["airport"]);
+                        if (landedAt.Length == 0 && s.HasPosition) landedAt = Db?.NearestAirport(s.Lat, s.Lon) ?? "";
+                        if (f["diversion"] is null && plannedArr.Length > 0 && landedAt.Length > 0 && !string.Equals(landedAt, plannedArr, StringComparison.OrdinalIgnoreCase))
+                        {
+                            f["diversion"] = new JsonObject
+                            {
+                                ["to"] = landedAt, ["from"] = plannedArr, ["time"] = J.Iso(now),
+                                ["reason"] = $"Landed at {landedAt} instead of {plannedArr}. Logged automatically.",
+                                ["fob"] = fobKg.HasValue ? JsonValue.Create(fobKg.Value) : null, ["automatic"] = true,
+                            };
+                            _store.Notify("Diversion logged", $"The aircraft landed at {landedAt}, not {plannedArr}. The diversion is logged; complete its report before closing.", "warn");
+                        }
                         if (J.Str(f["arr"]).Length == 0)
                         {
                             var airport = J.Str((f["landing"] as JsonObject)?["airport"]);
@@ -715,6 +734,16 @@ internal sealed class FlightEngine
         _store.Notify("Aircraft lost", $"{reason}. The aircraft is written off: 100,000,000 comes off the company balance when the flight is closed.", "bad");
     }
 
+    // Distance on the ground between two positions, in feet.
+    private static double GroundDistanceFt(double lat1, double lon1, double lat2, double lon2)
+    {
+        const double earthRadiusM = 6371008.8;
+        double p1 = lat1 * Math.PI / 180, p2 = lat2 * Math.PI / 180;
+        double dp = p2 - p1, dl = (lon2 - lon1) * Math.PI / 180;
+        double a = Math.Sin(dp / 2) * Math.Sin(dp / 2) + Math.Cos(p1) * Math.Cos(p2) * Math.Sin(dl / 2) * Math.Sin(dl / 2);
+        return 2 * earthRadiusM * Math.Asin(Math.Min(1, Math.Sqrt(a))) * 3.28084;
+    }
+
     private void Landing(JsonObject f, JsonObject times, JsonObject fuel, Sample s, DateTime now, double? fobKg)
     {
         SetIfEmpty(times, "on", J.Iso(now));
@@ -724,6 +753,11 @@ internal sealed class FlightEngine
         {
             ["rate"] = _tracker.LandingRate,
             ["gsKt"] = _tracker.TouchdownGroundSpeedKt is { } gs ? Math.Round(gs) : null,
+            ["iasKt"] = _tracker.TouchdownIasKt is { } ias ? Math.Round(ias) : null,
+            ["pitch"] = _tracker.TouchdownPitchDeg is { } pitch ? Math.Round(pitch, 1) : null,
+            ["bank"] = _tracker.TouchdownBankDeg is { } bank ? Math.Round(bank, 1) : null,
+            ["windDir"] = _tracker.TouchdownWindDeg is { } wd ? Math.Round(wd) : null,
+            ["windKt"] = _tracker.TouchdownWindKt is { } wk ? Math.Round(wk) : null,
             ["lat"] = _tracker.TouchdownLat,
             ["lon"] = _tracker.TouchdownLon,
         };
@@ -738,6 +772,8 @@ internal sealed class FlightEngine
             landing["widthFt"] = Math.Round(m.WidthFt);
         }
         if (_tracker.LandingRate is { } lr && lr >= CrashRateFpm && f["crash"] is null) RecordCrash(f, s, now, $"Touchdown at {lr:0} fpm destroyed the aircraft");
+        if (_tracker.TouchdownLat is { } rla && _tracker.TouchdownLon is { } rlo && _tracker.RolloutEndLat is { } rea && _tracker.RolloutEndLon is { } reo)
+            landing["rolloutFt"] = Math.Round(GroundDistanceFt(rla, rlo, rea, reo));
         f["landing"] = landing;
         if (_tracker.TouchdownLat is { } tla && _tracker.TouchdownLon is { } tlo && _approach.Analyse(tla, tlo) is { } appr)
         {

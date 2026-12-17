@@ -6,6 +6,7 @@ import { GO_AROUND_REASONS } from '../data.js';
 import { approachCard } from '../approach.js';
 import { touchdownZoneMiss } from '../safety-types.js';
 import { openReport, continueReport } from './safety.js';
+import { arrivalSidebar } from '../arrival-panel.js';
 
 async function editReason(i) {
   const g = S.flight.goArounds[i];
@@ -75,10 +76,7 @@ export default {
     const canvas = h('canvas', { style: { width: '100%', height: '260px', display: 'block', borderRadius: '10px' } });
     root.append(h('div', { class: 'page-head' }, h('h2', null, 'Landing')),
       h('div', { class: 'grid' },
-        h('div', { class: 'card c4' }, h('h3', null, 'Landing rate'),
-          h('div', { class: 'big mono ' + rateClass(l?.rate) }, l?.rate != null ? num(l.rate) + ' fpm' : '--'),
-          h('div', { class: 'muted', style: { marginTop: '6px' } }, l?.rate != null ? rateRating(l.rate) : 'Recorded automatically at touchdown'),
-          chatBubble(f)),
+        h('aside', { class: 'card c4 ar-side' }, arrivalSidebar(f), chatBubble(f)),
         h('div', { class: 'card c8' }, h('h3', null, 'Touchdown'),
           h('div', { class: 'kv' },
             h('div', null, h('span', null, 'Runway'), h('b', null, l?.runway ? `${l.runway} ${l.airport || ''}` : '--')),

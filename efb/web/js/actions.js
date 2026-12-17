@@ -155,7 +155,7 @@ export async function askGoAroundReasons() {
   return true;
 }
 
-export async function signAndClose() {
+export async function signAndClose({ auto = false } = {}) {
   const f = S.flight;
   if (f.closed) { toast('This flight is already closed.'); return; }
   if (!f.dep) { toast('There is no flight to close.'); return; }
@@ -175,10 +175,11 @@ export async function signAndClose() {
     if (go) { if (due[0].report) continueReport(due[0].report.id); else await openReport(due[0].type); }
     return;
   }
-  if (!f.times.in && !(await confirmBox('No on-blocks time yet', 'The flight has no on-blocks (IN) time. Close it anyway?', 'Close anyway'))) return;
+  if (!auto && !f.times.in && !(await confirmBox('No on-blocks time yet', 'The flight has no on-blocks (IN) time. Close it anyway?', 'Close anyway'))) return;
 
   const pic = f.crew.find(c => c.role === 'PIC')?.name || S.settings.picName || '';
-  const sig = await signaturePad({
+  // automatic close (aircraft parked): no signature pad; the pilot in command is recorded as the closer
+  const sig = auto ? { name: pic || S.settings.picName || 'Pilot', image: '' } : await signaturePad({
     title: 'PIC signature: sign and close the flight', name: pic, nameLabel: 'Pilot in command', okLabel: 'Sign and close',
     extra: h('p', { class: 'muted' }, 'By signing you confirm the journey log, fuel figures and reports for this flight are complete.'),
   });

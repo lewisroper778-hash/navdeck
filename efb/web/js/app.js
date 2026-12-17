@@ -5,9 +5,10 @@ import { nextStep } from './steps.js';
 import { chatBubble } from './landing-chat.js';
 import { loadLatestSimbrief } from './actions.js';
 import { signAndClose } from './actions.js';
-import { ALL_TABS, FOOT_TABS, IFE_ICON, OCC_TEMPLATES, PAGE_ALIASES, SUB_PAGES } from './data.js';
+import { ALL_TABS, RAIL, IFE_ICON, OCC_TEMPLATES, PAGE_ALIASES, SUB_PAGES } from './data.js';
 import { flightProgress } from './progress.js';
 import { toast, modal } from './widgets.js';
+import { defaultFlap } from './flaps.js';
 import flight from './tabs/flight.js';
 import navlog from './tabs/navlog.js';
 import ops from './tabs/ops.js';
@@ -107,7 +108,7 @@ function promptWhenParked() {
   const f = S.flight;
   if (!f.parked || f.closed || parkedPrompted.has(f.id) || document.visibilityState !== 'visible' || document.querySelector('.modal')) return;
   parkedPrompted.add(f.id);
-  signAndClose();
+  signAndClose({ auto: true });   // closes by itself when the aircraft parks: no signature
 }
 
 // First start: the pilot enters their name once. It is the PIC (captain) on every sector after that.
@@ -137,26 +138,36 @@ async function askPilotName() {
   askingName = false;
 }
 
-// Sidebar: every section is a boarding pass. The stub carries the icon, the pass its name and a short code.
-// Counts show unread OCC messages (on Ops) and open safety reports.
+// Sidebar: four groups (Fly, Log, Stats, Settings). Each is a boarding pass; the open group lists its pages under it.
+// Counts show unread OCC messages (on Fly) and open safety reports (on Log).
 function renderRail() {
   const profile = activeProfile();
   const unread = Object.values(S.flight.occ.messages || {}).filter(m => !m.ack).length;
   const openSafety = Object.values(S.safety?.reports || {}).filter(r => r.status !== 'closed').length;
   const badge = { ops: unread > 0 ? [unread, ''] : null, safety: openSafety > 0 ? [openSafety, 'warn'] : null };
   const railId = SUB_PAGES[currentId] || currentId;
+  const here = RAIL.find(g => g.pages.includes(railId))?.id;
   const tabs = activeTabs().filter(t => t.on);
-  const pass = (t, i) => h('a', { href: '#' + t.id, class: 'pass' + (t.id === railId ? ' active' : ''), title: t.label, 'aria-current': t.id === railId ? 'page' : null },
-    h('span', { class: 'pass-stub' }, h('span', { class: 'ico', html: `<svg viewBox="0 0 24 24"><path d="${t.icon}"/></svg>` })),
+  const isOpen = item => item.id === here || item.id === railId;
+  const pass = (item, i, count, href) => h('a', { href, class: 'pass' + (isOpen(item) ? ' active' : ''), title: item.label, 'aria-current': isOpen(item) ? 'page' : null },
+    h('span', { class: 'pass-stub' }, h('span', { class: 'ico', html: `<svg viewBox="0 0 24 24"><path d="${item.icon}"/></svg>` })),
     h('span', { class: 'pass-body' },
-      h('span', { class: 'pass-code' }, t.code || t.id.slice(0, 3).toUpperCase(), h('i', null, 'GATE ' + String(i + 1).padStart(2, '0'))),
-      h('span', { class: 'lbl' }, t.label),
+      h('span', { class: 'pass-code' }, item.code || item.id.slice(0, 3).toUpperCase(), h('i', null, 'GATE ' + String(i + 1).padStart(2, '0'))),
+      h('span', { class: 'lbl' }, item.label),
       h('span', { class: 'pass-bar', 'aria-hidden': 'true' })),
-    badge[t.id] && h('span', { class: 'dot ' + badge[t.id][1] }, badge[t.id][0]));
-  const pax = tabs.find(t => t.id === 'scores');
+    count && h('span', { class: 'dot ' + count[1] }, count[0]));
+  const groupBadge = { fly: badge.ops, log: badge.safety };
+  // a group appears when at least one of its pages is on (Settings always is)
+  const groups = RAIL.map(g => ({ g, on: g.pages.map(id => tabs.find(t => t.id === id)).filter(Boolean) })).filter(x => x.on.length);
+  const groupEl = ({ g, on }, i) => {
+    const open = g.id === here;
+    const sub = open && h('nav', { class: 'rail-sub', 'aria-label': g.label + ' pages' }, on.map(t => h('a', { href: '#' + t.id, class: 'rail-sub-link' + (t.id === railId ? ' active' : ''), 'aria-current': t.id === railId ? 'page' : null },
+      t.label, badge[t.id] && h('span', { class: 'rail-sub-count ' + badge[t.id][1] }, String(badge[t.id][0])))));
+    return h('div', { class: 'rail-group' }, pass(g, i, groupBadge[g.id], '#' + g.id), sub || null);
+  };
+  const main = groups.filter(x => x.g.id !== 'settings'), foot = groups.filter(x => x.g.id === 'settings');
   // the landing debrief appears only at the end of a flight (until you go back to the start page), at the top of the main pages
   const debriefPass = debriefVisible(S.flight) ? [{ ...DEBRIEF_TAB, on: true }] : [];
-  const main = [...debriefPass, ...tabs.filter(t => !FOOT_TABS.includes(t.id) && t.id !== 'scores')], foot = FOOT_TABS.map(id => tabs.find(t => t.id === id)).filter(Boolean);
   // the passenger IFE: a space of its own, opens full screen in place of the EFB (with a button back to Pilot)
   const ife = h('a', { href: 'ife.html?from=efb', class: 'pass ife-pass', title: 'Inflight entertainment: opens the passenger screen' },
     h('span', { class: 'pass-stub' }, h('span', { class: 'ico', html: `<svg viewBox="0 0 24 24"><path d="${IFE_ICON}"/></svg>` })),
@@ -165,9 +176,11 @@ function renderRail() {
     h('a', { class: 'brand', href: '#pilot', title: profile?.name || airlineOf(S.flight)?.name || 'NAVDECK EFB' },
       airlineLogoImg(S.flight, profile, S.settings, h),
       h('span', { class: 'brand-name' }, (profile?.icao || airlineOf(S.flight)?.icao) || 'NAVDECK')),
-    h('div', { class: 'rail-passes' }, main.map(pass)),
-    h('div', { class: 'rail-ife' }, pax && pass(pax, main.length), ife),
-    h('div', { class: 'rail-foot' }, foot.map((t, i) => pass(t, main.length + (pax ? 1 : 0) + i))));
+    h('div', { class: 'rail-passes' },
+      debriefPass.map((t, i) => pass(t, i, null, '#' + t.id)),
+      main.map((x, i) => groupEl(x, debriefPass.length + i))),
+    h('div', { class: 'rail-ife' }, ife),
+    h('div', { class: 'rail-foot' }, foot.map((x, i) => groupEl(x, debriefPass.length + main.length + i))));
 }
 
 // Open a page. "page/section" also scrolls to that section; old page names (Times, Landing, OCC...) still work.
@@ -180,6 +193,12 @@ function go(hash) {
     history.replaceState(null, '', '#' + id + (section ? '/' + section : ''));
   }
   const tabs = activeTabs().filter(t => t.on);
+  // a group (Fly, Log, Stats, Settings) opens the page you were on in it, or its first page
+  const group = RAIL.find(g => g.id === id);
+  if (group) {
+    const keep = group.pages.includes(currentId) && tabs.some(t => t.id === currentId);
+    id = keep ? currentId : (group.pages.find(p => tabs.some(t => t.id === p)) || id);
+  }
   const allowed = x => (x === 'debrief' ? debriefVisible(S.flight) :tabs.some(t => t.id === x) || (SUB_PAGES[x] && tabs.some(t => t.id === SUB_PAGES[x])));
   if (!TABS[id] || !allowed(id)) id = tabs[0].id;
   if (id === currentId && current) { scrollToSection(section); renderRail(); return; }
@@ -320,6 +339,20 @@ function fill(template, f) {
   };
   return template.replace(/\{(\w+)\}/g, (_, k) => map[k] ?? '--');
 }
+// Flap settings start at the aircraft's usual setting as soon as the flight is loaded. Marked as automatic
+// so they can be told apart; choosing one by hand clears the mark.
+function autoFlaps() {
+  const f = S.flight;
+  if (f.closed || !f.dep) return;
+  const set = {};
+  if (!f.flaps?.takeoff) set.takeoff = defaultFlap(f.type, 'takeoff');
+  if (!f.flaps?.landing) set.landing = defaultFlap(f.type, 'landing');
+  if (!Object.keys(set).length) return;
+  const next = { ...(f.flaps || {}) };
+  for (const [phase, value] of Object.entries(set)) { next[phase] = value; next[phase + 'Auto'] = true; }
+  setF(['flaps'], next);
+  renderTopbar(); renderRail();   // the next-step chip must not keep saying "Takeoff flaps" after the write
+}
 function autoMessages() {
   const f = S.flight;
   if (!S.settings.autoMessages || f.closed || !f.dep) return;
@@ -386,7 +419,7 @@ async function start() {
     else if (doc === 'safety') { renderRail(); renderTopbar(); }
     if (doc === 'flight' && currentId === 'debrief' && !debriefVisible(S.flight)) location.hash = '#pilot';   // back to the start page, or a new flight: the debrief goes
     if (doc === 'flight') { followFlight(); promptWhenParked(); landingChatPop(); }
-    if (doc === 'flight') { autoMessages(); announceMessages(); }
+    if (doc === 'flight') { autoMessages(); announceMessages(); autoFlaps(); }
     if (doc === 'settings' && !activeTabs().some(t => t.on && t.id === (SUB_PAGES[currentId] || currentId))) { const id = currentId; currentId = ''; go(id); }
     refresh(doc);
   });
@@ -396,6 +429,7 @@ async function start() {
   renderTopbar();
   landingChatPop();
   autoMessages();
+  autoFlaps();
   go(location.hash.slice(1) || 'pilot');
   askPilotName();
   tickClock();
