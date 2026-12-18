@@ -262,12 +262,13 @@ async function sign(page) {
       'Pax & profit shows passenger satisfaction, the flight economics and punctuality');
     await shot('06c-pax-profit');
     // arrival sidebar: touchdown figures as the host records them
-    for (const [k, v] of Object.entries({ iasKt: 132, pitch: 3.6, bank: 0.8, windDir: 130, windKt: 5, rolloutFt: 3424, lengthFt: 7267, distFt: 1150, offsetFt: 9, gsKt: 127, rate: -126 })) {
+    for (const [k, v] of Object.entries({ iasKt: 132, pitch: 3.6, bank: 0.8, windDir: 130, windKt: 5, rolloutFt: 3424, lengthFt: 7267, distFt: 1150, offsetFt: 9, gsKt: 127, rate: -126, peakG: 1.3, flareFt: 48 })) {
       await fetch(BASE + '/api/patch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ doc: 'flight', ops: [{ op: 'set', path: ['landing', k], value: v }] }) });
     }
     await page.goto(BASE + '/#flight/arrival'); await page.waitForTimeout(600);
     const arText = await page.locator('.ar-side').innerText();
     check(/Rollout/.test(arText) && /Runway used|Before touchdown/.test(arText) && /IAS/.test(arText) && /130/.test(arText), 'arrival sidebar shows wind, speeds, rollout and runway used');
+    check(/peak g\s*1\.3\b/i.test(arText) && /flare from\s*48/i.test(arText), 'arrival sidebar shows the peak G and where the flare started');
     await page.locator('.ar-side').screenshot({ path: path.join(OUT, '06f-arrival-sidebar.png') });
     await page.goto(BASE + '/#flight/arrival'); await page.waitForTimeout(500);
     await page.evaluate(() => document.querySelector('.appr-chart')?.scrollIntoView());

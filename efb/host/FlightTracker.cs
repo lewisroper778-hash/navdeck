@@ -13,6 +13,7 @@ internal sealed class FlightTracker
     private int _contactRate;
     private double? _contactLat, _contactLon, _contactGs, _contactTrack;
     private double? _contactIas, _contactPitch, _contactBank, _contactWindDeg, _contactWindKt;
+    private double? _pitch50, _flareFt, _peakG, _contactPeakG, _contactFlareFt;
     private static double? Finite(double v) => double.IsFinite(v) ? v : null;
     private double? _prevLat, _prevLon, _lastApproachTrack;
     private double _lastAirborneVs = double.NaN;
@@ -22,6 +23,8 @@ internal sealed class FlightTracker
     // touchdown details for the arrival sidebar; the rollout ends where the ground speed drops below ConfirmBelowKt
     public double? TouchdownIasKt { get; private set; }
     public double? TouchdownPitchDeg { get; private set; }
+    public double? TouchdownPeakG { get; private set; }
+    public double? TouchdownFlareFt { get; private set; }
     public double? TouchdownBankDeg { get; private set; }
     public double? TouchdownWindDeg { get; private set; }
     public double? TouchdownWindKt { get; private set; }
@@ -61,6 +64,7 @@ internal sealed class FlightTracker
         if (!s.OnGround && double.IsFinite(s.VerticalSpeedFpm))
             _lastAirborneVs = s.VerticalSpeedFpm;
 
+        TrackApproachEnd(s);
         switch (Stage)
         {
             case Stage.Parked:
@@ -141,6 +145,7 @@ internal sealed class FlightTracker
                     _contactLon = s.Lon;
                     _contactGs = s.GroundSpeedKt;
                     _contactIas = Finite(s.IasKt); _contactPitch = Finite(s.PitchDeg); _contactBank = Finite(s.BankDeg);
+                    _contactPeakG = _peakG; _contactFlareFt = _flareFt;
                     _contactWindDeg = Finite(s.WindDirDeg); _contactWindKt = Finite(s.WindKt);
                 }
             }
@@ -156,6 +161,8 @@ internal sealed class FlightTracker
             TouchdownGroundSpeedKt = _contactGs;
             TouchdownIasKt = _contactIas; TouchdownPitchDeg = _contactPitch; TouchdownBankDeg = _contactBank;
             TouchdownWindDeg = _contactWindDeg; TouchdownWindKt = _contactWindKt;
+            TouchdownPeakG = _contactPeakG; TouchdownFlareFt = _contactFlareFt;
+            _pitch50 = _flareFt = _peakG = null;
             RolloutEndLat = s.HasPosition ? s.Lat : null; RolloutEndLon = s.HasPosition ? s.Lon : null;
             TouchdownTime = _contactClock ?? clock;
             _contactAt = _groundSince = null;
@@ -175,6 +182,23 @@ internal sealed class FlightTracker
         return new SimEvent("touchandgo");
     }
 
+    // Peak vertical G and the flare, from the last 50 ft before touchdown. The flare is the radio height where the nose
+    // first rises 2 degrees above its attitude at 50 ft.
+    private void TrackApproachEnd(Sample s)
+    {
+        if (Stage != Stage.Airborne || _contactAt is not null) return;
+        var agl = s.AglFt;
+        if (!double.IsFinite(agl)) return;
+        if (agl >= 200) { _pitch50 = _flareFt = _peakG = null; return; }   // high up: start again (covers a go-around)
+        if (agl >= 50) return;
+        if (Finite(s.GForce) is double g) _peakG = Math.Max(_peakG ?? g, g);
+        if (Finite(s.PitchDeg) is double pitch)
+        {
+            _pitch50 ??= pitch;
+            if (_flareFt is null && pitch >= _pitch50.Value + 2) _flareFt = Math.Round(agl);
+        }
+    }
+
     // Puts the tracker back into a stage after the app restarts in the middle of a flight.
     public void Resume(Stage stage)
     {
@@ -188,6 +212,7 @@ internal sealed class FlightTracker
         LandingRate = null;
         TouchdownLat = TouchdownLon = TouchdownGroundSpeedKt = ApproachTrackDeg = null;
         TouchdownIasKt = TouchdownPitchDeg = TouchdownBankDeg = TouchdownWindDeg = TouchdownWindKt = RolloutEndLat = RolloutEndLon = null;
+        TouchdownPeakG = TouchdownFlareFt = null;
         TouchdownTime = null;
         _contactAt = _groundSince = null;
     }
@@ -198,6 +223,7 @@ internal sealed class FlightTracker
         LandingRate = null;
         TouchdownLat = TouchdownLon = TouchdownGroundSpeedKt = ApproachTrackDeg = null;
         TouchdownIasKt = TouchdownPitchDeg = TouchdownBankDeg = TouchdownWindDeg = TouchdownWindKt = RolloutEndLat = RolloutEndLon = null;
+        TouchdownPeakG = TouchdownFlareFt = null;
         _prevLat = _prevLon = _lastApproachTrack = null;
         _lastAirborneVs = double.NaN;
         _stillSince = _movingSince = null;

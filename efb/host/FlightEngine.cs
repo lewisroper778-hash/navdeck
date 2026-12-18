@@ -755,6 +755,8 @@ internal sealed class FlightEngine
             ["gsKt"] = _tracker.TouchdownGroundSpeedKt is { } gs ? Math.Round(gs) : null,
             ["iasKt"] = _tracker.TouchdownIasKt is { } ias ? Math.Round(ias) : null,
             ["pitch"] = _tracker.TouchdownPitchDeg is { } pitch ? Math.Round(pitch, 1) : null,
+            ["peakG"] = _tracker.TouchdownPeakG is { } peakG ? Math.Round(peakG, 2) : null,
+            ["flareFt"] = _tracker.TouchdownFlareFt is { } flareFt ? Math.Round(flareFt) : null,
             ["bank"] = _tracker.TouchdownBankDeg is { } bank ? Math.Round(bank, 1) : null,
             ["windDir"] = _tracker.TouchdownWindDeg is { } wd ? Math.Round(wd) : null,
             ["windKt"] = _tracker.TouchdownWindKt is { } wk ? Math.Round(wk) : null,
