@@ -1,1 +1,3 @@
-- App updates now always find the newest NAVDECK EFB release (they could pick a NAVDECK Desktop release instead).
+- Journey log: long flight plans carry on over as many pages as they need. No more waypoints cut off the bottom of a page.
+- Journey log: many GSX receipts carry on over pages too.
+- Journey log: passenger satisfaction is now under the ground handling and charges, with what the passengers noticed and how much each cost.
