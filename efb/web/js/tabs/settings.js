@@ -1,8 +1,9 @@
 // Settings: sorted by topic, searchable. Units, themes, airline profiles, tabs, SimBrief, GSX and devices.
-import { S, h, setS, uid, api } from '../core.js';
+import { S, h, setS, uid, api, emit } from '../core.js';
 import { modal, confirmBox, toast } from '../widgets.js';
 import { activeTabs } from '../app.js';
 import { testAi, AI_SERVICES, aiProvider, aiOn, builtInAi } from '../ai-debrief.js';
+import { showUpdate } from '../update.js';
 import { allAirlines, airlineByIcao, airlineOf } from '../airlines.js';
 
 let topic = 'general', query = '';
@@ -290,6 +291,16 @@ function topics() {
     { id: 'devices', label: 'Tablets', rows: [
       row('Open on an iPad or tablet', 'On the same Wi-Fi, open one of these addresses in Safari, then use Share and "Add to Home Screen".', devicesControl()),
       row('Version', '', h('span', { class: 'mono muted' }, 'NAVDECK EFB ' + (S.info.version || 'web'))),
+    ] },
+    { id: 'updates', label: 'Updates', rows: [
+      row('App updates', 'NAVDECK checks for a new version every 30 minutes and shows it on the top bar. If you do not update, it installs by itself a day after the release, but never during a flight.',
+        h('div', { class: 'row' }, h('span', { class: 'mono muted' }, 'You have ' + (S.info.update?.version || S.info.version || '?') + (S.info.update?.build ? ' (build ' + S.info.update.build + ')' : '')),
+          h('button', { class: 'btn small', onclick: async e => {
+            const b = e.currentTarget; b.disabled = true; b.textContent = 'Checking…';
+            try { const u = await api('/api/update/check', { method: 'POST', body: {} }); S.info = { ...S.info, update: u }; emit('update', u);
+              if (u.available) showUpdate(); else toast('NAVDECK EFB is up to date.', 'good', 'Updates'); }
+            catch (err) { toast(err.message, 'bad', 'Updates'); }
+            finally { b.disabled = false; b.textContent = 'Check for updates'; } } }, 'Check for updates'))),
     ] },
   ];
 }

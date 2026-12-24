@@ -15,7 +15,7 @@ namespace NavdeckEfb;
 // load the same pages from it and stay in step through /api/events.
 internal sealed class EfbServer : IAsyncDisposable
 {
-    public const string Version = "2.1.4";
+    public const string Version = "2.2.0";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     private readonly Store _store;
     private readonly FlightEngine _engine;
@@ -28,7 +28,7 @@ internal sealed class EfbServer : IAsyncDisposable
     public Func<string, Task<byte[]>>? PdfRenderer { get; set; }
     public ReportOutbox? Outbox { get; set; }
     private readonly Dictionary<string, DateTime> _ifeOrders = new();
-    public HoppieClient? Hoppie { get; set; }
+    public Updater? Updater { get; set; }
     public FlightEngine? Engine { get; set; }
 
     public EfbServer(Store store, FlightEngine engine)
@@ -135,6 +135,7 @@ internal sealed class EfbServer : IAsyncDisposable
                         ["outbox"] = Outbox?.Pending ?? 0,
                         ["reportsAvailable"] = Outbox?.Available ?? false,
                         ["driveAvailable"] = Outbox?.DriveAvailable ?? false,
+                        ["update"] = Updater?.State(),
                         ["aiBuiltIn"] = AiDebrief.Available || (Outbox?.DriveAvailable ?? false),
                         ["liveAvailable"] = Outbox?.LiveAvailable ?? false,
                         ["urls"] = new JsonArray(LanUrls().Select(u => (JsonNode?)JsonValue.Create(u)).ToArray()),
@@ -431,16 +432,21 @@ internal sealed class EfbServer : IAsyncDisposable
 
         // Weather briefing: METAR and TAF from the Aviation Weather Center (aviationweather.gov) plus the runways of
         // each airport for the crosswind. Cached for 10 minutes. ?ids=EGLL,EHAM,EBBR
-        // ACARS (Hoppie): send a message, and the connection status
-        app.MapPost("/api/acars/send", async ctx =>
+        // App updates: check now (Settings), and install now (the Update now button)
+        app.MapPost("/api/update/check", async ctx =>
         {
-            var body = await Body(ctx) ?? new JsonObject();
-            var error = Hoppie is null ? "ACARS is not available." : await Hoppie.SendAsync(body, ctx.RequestAborted);
-            if (error is null) await Json(ctx, new JsonObject { ["ok"] = true });
-            else await Json(ctx, new JsonObject { ["error"] = error }, 400);
+            if (Updater is null) { await Json(ctx, new JsonObject { ["error"] = "Updates are not available in this version." }, 503); return; }
+            try { await Updater.CheckAsync(ctx.RequestAborted); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { await Json(ctx, new JsonObject { ["error"] = "GitHub could not be reached. Check the internet connection." }, 502); return; }
+            await Json(ctx, Updater.State());
         });
-        app.MapGet("/api/acars/status", async ctx =>
-            await Json(ctx, new JsonObject { ["status"] = Hoppie?.Status ?? "off", ["lastPoll"] = Hoppie?.LastPoll is { } lp ? J.Iso(lp) : null }));
+        app.MapPost("/api/update/install", async ctx =>
+        {
+            if (Updater is null) { await Json(ctx, new JsonObject { ["error"] = "Updates are not available in this version." }, 503); return; }
+            if (!Updater.SafeNow()) { await Json(ctx, new JsonObject { ["error"] = "Finish the flight first: updates are not installed between pushback and on blocks." }, 409); return; }
+            _ = Task.Run(() => Updater.InstallAsync(CancellationToken.None));
+            await Json(ctx, new JsonObject { ["ok"] = true });
+        });
 
         // Community leaderboard (from the NAVDECK Google script)
         app.MapGet("/api/leaderboard", async ctx =>

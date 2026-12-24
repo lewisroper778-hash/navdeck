@@ -1221,3 +1221,19 @@ textarea.input { font-family: var(--font); color: var(--text); }
 .rp-controls { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
 .rp-slider { flex: 1; accent-color: var(--accent); }
 .rp-play { min-width: 86px; }
+
+/* ---------------------------------------------------------------- app updates */
+.upd-btn { height: 36px; padding: 0 14px; border-radius: 4px; border: 1px solid var(--accent); background: var(--accent-dim);
+  color: var(--accent); font: 700 12px var(--display); letter-spacing: .08em; text-transform: uppercase; cursor: pointer; white-space: nowrap;
+  box-shadow: 0 0 12px var(--accent-dim); }
+.upd-btn:hover { filter: brightness(1.15); }
+.upd-btn.urgent { animation: upd-pulse 1.6s ease-in-out infinite; }
+@keyframes upd-pulse { 50% { box-shadow: 0 0 22px var(--accent); } }
+@media (prefers-reduced-motion: reduce) { .upd-btn.urgent { animation: none; } }
+.upd-head b { display: block; font: 700 18px var(--display); letter-spacing: .03em; }
+.upd-head small { color: var(--muted); }
+.upd-notes { margin: 14px 0; padding: 12px 16px; border-radius: 6px; background: var(--panel-2); line-height: 1.5; max-height: 320px; overflow: auto; }
+.upd-notes b { display: block; margin: 8px 0 4px; color: var(--label); font: 700 12px var(--display); letter-spacing: .08em; text-transform: uppercase; }
+.upd-notes li { margin-left: 18px; }
+.upd-notes p { margin: 4px 0; }
+@media (max-width: 1000px) { .upd-btn { padding: 0 10px; font-size: 11px; } }

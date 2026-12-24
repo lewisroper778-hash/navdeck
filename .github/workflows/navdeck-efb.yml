@@ -22,10 +22,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: '20'
 
@@ -61,7 +61,7 @@ jobs:
           if (!(Test-Path efb/web/vendor/leaflet/leaflet.js)) { throw 'Leaflet was not bundled' }
 
       - name: Install .NET SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '8.0.x'
 
@@ -138,7 +138,7 @@ jobs:
 
       - name: Upload self-test report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: NAVDECK-EFB-SelfTest
           path: efb-selftest/selftest.txt
@@ -159,7 +159,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload Windows installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: NAVDECK-EFB-Installer-x64
           path: efb-installer/*.exe
@@ -177,8 +177,12 @@ jobs:
           $tag = "efb-v$version-build${{ github.run_number }}"
           $exe = (Get-Item efb-installer/*.exe).FullName
           $hash = (Get-FileHash $exe -Algorithm SHA256).Hash
+          # what is new in this release (shown in the app's update window too): efb/WHATSNEW.md
+          $whatsNew = if (Test-Path efb/WHATSNEW.md) { "### What's new`n" + (Get-Content efb/WHATSNEW.md -Raw).Trim() + "`n" } else { '' }
           $notes = @"
           ## NAVDECK EFB $version for Windows (64-bit)
+
+          $whatsNew
 
           **Download:** NAVDECK-EFB-Setup-x64.exe below, then run it. No administrator rights are needed.
 

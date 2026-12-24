@@ -415,6 +415,20 @@ async function sign(page) {
     const rp = await page.evaluate(() => [document.querySelector('#replay-card .rp-slider').value, document.querySelector('#replay-card .rp-trail').getAttribute('d').length]);
     check(+rp[0] > 50 && rp[1] > 20, 'the replay plays: the aircraft moves along the track and the line draws in behind it ' + JSON.stringify(rp));
     await page.locator('#replay-card').screenshot({ path: path.join(OUT, '10b-replay.png') });
+    // app updates: a newer release shows on the top bar, opens what's new, and Update now starts the install
+    await page.evaluate(() => fetch('/dev/update?on=1'));
+    await page.waitForSelector('.upd-btn:not([hidden])', { timeout: 5000 }).catch(() => {});
+    check(/Update 2\.2\.0/i.test(await page.locator('.upd-btn').innerText().catch(() => '')), 'a newer release shows an Update button on the top bar');
+    await page.click('.upd-btn');
+    const updText = await page.locator('.modal').innerText();
+    check(/Flight replay on the debrief/i.test(updText) && /installs by itself after/i.test(updText) && /never installed during a flight/i.test(updText), 'the update window shows what is new and when it installs by itself');
+    await page.screenshot({ path: path.join(OUT, '10d-update.png') });
+    await page.click('.modal button:has-text("Update now")');
+    await page.waitForFunction(() => /Installing/i.test(document.querySelector('.upd-btn')?.textContent || ''), null, { timeout: 5000 }).catch(() => {});
+    check(/Installing/i.test(await page.locator('.upd-btn').innerText()), 'Update now starts the install, shown on every screen');
+    await page.evaluate(() => fetch('/dev/update?on=0'));
+    await page.waitForTimeout(300);
+    check(await page.locator('.upd-btn').isHidden(), 'when up to date there is no Update button');
     // the built-in NAVDECK AI: the standard choice, no key; "Ask again" goes through the EFB to the NAVDECK script
     await post('/api/patch', { doc: 'settings', ops: [{ op: 'del', path: ['aiProvider'] }, { op: 'del', path: ['aiKey'] }, { op: 'del', path: ['aiUrl'] }, { op: 'del', path: ['aiOn'] }] });
     await page.waitForTimeout(400);

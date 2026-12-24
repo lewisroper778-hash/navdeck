@@ -152,6 +152,13 @@ internal sealed class MainForm : Form
         _tray.DoubleClick += (_, _) => ShowWindow();
     }
 
+    // An update is being installed: close for real (not to the tray), so the installer can replace the files.
+    public void ExitForUpdate()
+    {
+        if (IsDisposed) return;
+        BeginInvoke(() => { _reallyExit = true; _tray.Visible = false; Close(); });
+    }
+
     protected override void SetVisibleCore(bool value) => base.SetVisibleCore(_startHidden ? false : value);
 
     private void ShowWindow()

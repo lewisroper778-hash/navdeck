@@ -9,6 +9,7 @@ import { ALL_TABS, RAIL, IFE_ICON, OCC_TEMPLATES, PAGE_ALIASES, SUB_PAGES } from
 import { flightProgress } from './progress.js';
 import { phaseLabel } from './phase.js';
 import { toast, modal } from './widgets.js';
+import { updateButton } from './update.js';
 import { defaultFlap } from './flaps.js';
 import { deck, preflight, departure, descent, arrival, phasePageFor } from './tabs/flight.js';
 import navlog, { navTimes } from './tabs/navlog.js';
@@ -261,7 +262,7 @@ const nextEl = h('button', { class: 'next-step', type: 'button' });   // the nex
 const PLANE = '<svg viewBox="0 0 24 24"><path d="M21 12l-7-2-4-7H8l2 7-5 1-2-2H2l1 3-1 3h1l2-2 5 1-2 7h2l4-7z"/></svg>';
 
 function buildTopbar() {
-  topbar.replaceChildren(simChip, clockEl, bell,
+  topbar.replaceChildren(updateButton(), simChip, clockEl, bell,
     h('button', {
       class: 'icon-btn', 'aria-label': 'Day or night mode', title: 'Day or night mode',
       onclick: () => setS(['theme'], document.documentElement.dataset.theme === 'day' ? 'night' : 'day'),

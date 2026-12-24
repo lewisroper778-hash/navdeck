@@ -24,7 +24,7 @@ jobs:
 
     steps:
       - name: Checkout NAVDECK
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Check NAVDECK backend Python syntax
         shell: pwsh
@@ -79,7 +79,7 @@ jobs:
         run: node desktop/tests/oracle-endpoint-smoke.cjs
 
       - name: Install .NET SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '8.0.x'
 
@@ -143,7 +143,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload Windows installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: NAVDECK-Desktop-Redesign-Installer-x64
           path: installer-output/*.exe
@@ -151,7 +151,7 @@ jobs:
           retention-days: 7
 
       - name: Upload Windows application
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: NAVDECK-Desktop-Windows-x64
           path: desktop-output/
