@@ -33,7 +33,6 @@ export function passengerScore(f) {
   // what the passengers felt in the air and on the ground (recorded by the Windows app from version 2.0.5)
   const r = f.ride;
   if (r) {
-    if (r.taxiKt != null) add(r.taxiKt > 40 ? -0.5 : -0.25, 'Taxi', `Fast taxiing, ${Math.round(r.taxiKt)} kt`);
     if (r.takeoffPitch != null || r.takeoffBank != null) {
       const tp = r.takeoffPitch ?? 0, tb = r.takeoffBank ?? 0;
       if (tp > 20) add(-0.5, 'Take-off', `Very steep climb-out, ${Math.round(tp)}° nose up`);

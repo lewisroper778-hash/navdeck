@@ -685,10 +685,9 @@ internal sealed class FlightEngine
 
     // ---------------------------------------------------------------- landing
 
-    // What the passengers feel, recorded for their satisfaction score: the take-off, taxi speed, turns,
+    // What the passengers feel, recorded for their satisfaction score: the take-off, turns,
     // bumps (G force) and steep climbs or descents. Kept as the worst value of each in f.ride.
-    private DateTime? _airborneSince, _fastTaxiSince;
-    private double _fastTaxiMax;
+    private DateTime? _airborneSince;
     private void Ride(JsonObject f, Sample s, DateTime now)
     {
         var stage = _tracker.Stage;
@@ -698,15 +697,7 @@ internal sealed class FlightEngine
         void Min(string k, double v) { if (double.IsFinite(v) && (J.Num(r[k]) is not { } old || v < old)) r[k] = Math.Round(v, 2); }
         if (s.OnGround)
         {
-            _airborneSince = null;
-            // fast taxiing: 30 to 60 kt for 20 seconds or more (a take-off or landing roll passes through that range quickly)
-            if (s.GroundSpeedKt is > 30 and < 60)
-            {
-                _fastTaxiSince ??= now;
-                _fastTaxiMax = Math.Max(_fastTaxiMax, s.GroundSpeedKt);
-                if ((now - _fastTaxiSince.Value).TotalSeconds >= 20) Max("taxiKt", _fastTaxiMax);
-            }
-            else { _fastTaxiSince = null; _fastTaxiMax = 0; }
+            _airborneSince = null;     // taxi speed is not scored: a take-off roll looked like fast taxiing
             return;
         }
         _airborneSince ??= now;

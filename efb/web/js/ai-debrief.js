@@ -102,7 +102,6 @@ export function flightFacts(f, st = S.settings, extra = {}) {
     r.bank != null && `Steepest bank in flight ${num(r.bank, 1)}° (passengers notice over 30°).`,
     (r.gMax != null || r.gMin != null) && `G force in flight from ${num(r.gMin ?? 1, 2)} to ${num(r.gMax ?? 1, 2)} G.`,
     r.descentFpm != null && `Fastest descent above 1,000 ft ${n0(r.descentFpm)} fpm.`,
-    r.taxiKt != null && `Fast taxiing recorded: ${n0(r.taxiKt)} kt for 20 seconds or more.`,
   ]);
   const gate = g => g && `At ${num(g.ft)} ft (${num(g.distNm, 1)} nm out): ${g.stable ? 'STABLE' : 'UNSTABLE'}, ${n0(g.ias) ?? '?'} kt, ${n0(g.vs) ?? '?'} fpm, ${g.devFt >= 0 ? num(g.devFt) + ' ft above' : num(-g.devFt) + ' ft below'} a 3° glidepath${(g.reasons || []).length ? ': ' + g.reasons.join(', ') : ''}.`;
   sec('Approach', [
