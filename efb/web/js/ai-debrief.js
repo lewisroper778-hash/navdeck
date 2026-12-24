@@ -6,7 +6,7 @@
 
 // The online services all speak the OpenAI chat format. A free key comes from each service's website.
 export const AI_SERVICES = {
-  groq: { name: 'Groq (free)', base: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', keyUrl: 'https://console.groq.com/keys' },
+  groq: { name: 'Groq (free)', base: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-120b', keyUrl: 'https://console.groq.com/keys' },
   gemini: { name: 'Google Gemini (free)', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash', keyUrl: 'https://aistudio.google.com/apikey' },
   openrouter: { name: 'OpenRouter (free models)', base: 'https://openrouter.ai/api/v1', model: 'openrouter/free', keyUrl: 'https://openrouter.ai/keys' },
 };

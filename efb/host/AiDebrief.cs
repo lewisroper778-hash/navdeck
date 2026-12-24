@@ -13,8 +13,10 @@ internal static class AiDebrief
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) };
     private const string Api = "https://api.groq.com/openai/v1";
-    private const string Model = "llama-3.3-70b-versatile";
-    private const string SmallModel = "llama-3.1-8b-instant";   // when the big model is busy (rate limit)
+    // Groq's free models (December 2026: 100 requests a day each, per Groq account). When the first has used its
+    // allowance (or is busy), the second is asked, so the free allowance is about 200 debriefs a day.
+    private const string Model = "openai/gpt-oss-120b";
+    private const string SmallModel = "openai/gpt-oss-20b";
 
     public static readonly string? Key =
         typeof(AiDebrief).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
@@ -71,7 +73,7 @@ internal static class AiDebrief
         {
             ["model"] = model,
             ["temperature"] = 0.4,
-            ["response_format"] = new JsonObject { ["type"] = "json_object" },
+            ["reasoning_effort"] = "low",   // gpt-oss thinks before it answers: keep that short, it counts against the limits
             ["messages"] = new JsonArray(
                 new JsonObject { ["role"] = "system", ["content"] = Prompt },
                 new JsonObject { ["role"] = "user", ["content"] = facts }),

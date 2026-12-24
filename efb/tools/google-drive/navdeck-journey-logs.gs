@@ -15,7 +15,7 @@
  * AI debrief (NAVDECK V2.2): the EFB sends the numbers of a closed flight here and the script asks Groq for a training
  * captain's debrief, so pilots need no key of their own. Make a free key at https://console.groq.com/keys, then in this
  * script: Project Settings (gear) > Script properties > Add script property: GROQ_API_KEY = your key.
- * Optional: GROQ_MODEL (default llama-3.3-70b-versatile), AI_DAILY_LIMIT (all pilots, default 300 a day) and
+ * Optional: GROQ_MODEL (default openai/gpt-oss-120b), AI_DAILY_LIMIT (all pilots, default 300 a day) and
  * AI_PILOT_LIMIT (each pilot, default 20 a day). The key stays in this script; it is never in the app or on GitHub.
  * After pasting a new version: Deploy > Manage deployments > edit (pencil) > Version: New version > Deploy,
  * so the web app link stays the same. Google asks once more for access, now including Sheets.
@@ -70,7 +70,7 @@ const AI_PROMPT = 'You are an experienced airline training captain debriefing a 
 function aiDebrief(body, lock) {
   const props = PropertiesService.getScriptProperties();
   const key = String(props.getProperty('GROQ_API_KEY') || '').trim();
-  const model = String(props.getProperty('GROQ_MODEL') || 'llama-3.3-70b-versatile').trim();
+  const model = String(props.getProperty('GROQ_MODEL') || 'openai/gpt-oss-120b').trim();
   if (body.check) return answer({ ok: !!key, model: model, error: key ? undefined : 'The NAVDECK AI has no key yet (GROQ_API_KEY in Script properties).' });
   if (!key) return answer({ ok: false, error: 'The NAVDECK AI has no key yet.' });
   const facts = String(body.facts || '').slice(0, 4000);
@@ -95,11 +95,11 @@ function aiDebrief(body, lock) {
   const ask = m => UrlFetchApp.fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     headers: { Authorization: 'Bearer ' + key },
-    payload: JSON.stringify({ model: m, temperature: 0.4, response_format: { type: 'json_object' },
+    payload: JSON.stringify({ model: m, temperature: 0.4, reasoning_effort: 'low',
       messages: [{ role: 'system', content: AI_PROMPT }, { role: 'user', content: facts }] }),
   });
   let used = model, res = ask(model);
-  if (res.getResponseCode() === 429) { used = 'llama-3.1-8b-instant'; res = ask(used); }   // big model busy: the small one
+  if (res.getResponseCode() === 429) { used = 'openai/gpt-oss-20b'; res = ask(used); }   // first model's allowance used: the second one
   if (res.getResponseCode() !== 200) return answer({ ok: false, error: res.getResponseCode() === 429 ? 'The NAVDECK AI is busy. Try again in a few minutes.' : 'The AI service answered ' + res.getResponseCode() + '.' });
   const out = JSON.parse(res.getContentText());
   return answer({ ok: true, model: out.model || used, text: (out.choices && out.choices[0] && out.choices[0].message && out.choices[0].message.content) || '' });
