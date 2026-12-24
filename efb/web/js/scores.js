@@ -48,7 +48,7 @@ export function passengerScore(f) {
       else factors.push({ pts: 0, label: 'Ride', text: 'Comfortable ride', good: true });
     }
     if (r.bank != null) {
-      if (r.bank > 35) add(-0.5, 'Turns', `Steep turns, ${Math.round(r.bank)}° bank`);
+      if (r.bank > 37) add(-0.5, 'Turns', `Steep turns, ${Math.round(r.bank)}° bank`);
       else if (r.bank > 30) add(-0.25, 'Turns', `Some steep turns, ${Math.round(r.bank)}° bank`);
       else factors.push({ pts: 0, label: 'Turns', text: 'Gentle turns', good: true });
     }
