@@ -135,7 +135,7 @@ internal sealed class EfbServer : IAsyncDisposable
                         ["outbox"] = Outbox?.Pending ?? 0,
                         ["reportsAvailable"] = Outbox?.Available ?? false,
                         ["driveAvailable"] = Outbox?.DriveAvailable ?? false,
-                        ["aiBuiltIn"] = Outbox?.DriveAvailable ?? false,
+                        ["aiBuiltIn"] = AiDebrief.Available || (Outbox?.DriveAvailable ?? false),
                         ["liveAvailable"] = Outbox?.LiveAvailable ?? false,
                         ["urls"] = new JsonArray(LanUrls().Select(u => (JsonNode?)JsonValue.Create(u)).ToArray()),
                     },
@@ -459,6 +459,16 @@ internal sealed class EfbServer : IAsyncDisposable
             var facts = J.Str(body?["facts"]);
             var check = J.Bool(body?["check"], false);
             if (!check && facts.Length == 0) { await Json(ctx, new JsonObject { ["error"] = "Bad request" }, 400); return; }
+            if (AiDebrief.Available)
+            {
+                // the key built into this version: straight to Groq
+                JsonObject result;
+                try { result = await AiDebrief.AskAsync(facts, check, ctx.RequestAborted); }
+                catch (Exception ex) when (ex is not OperationCanceledException || !ctx.RequestAborted.IsCancellationRequested)
+                { result = new JsonObject { ["ok"] = false, ["error"] = "The NAVDECK AI could not be reached. Check the internet connection." }; }
+                await Json(ctx, result);
+                return;
+            }
             if (Outbox?.DriveAvailable != true) { await Json(ctx, new JsonObject { ["error"] = "The built-in AI is not set up in this version." }, 503); return; }
             string? text = null;
             try { text = await Outbox.AiDebriefAsync(facts, J.Str(body?["pilot"]), check, ctx.RequestAborted); }
