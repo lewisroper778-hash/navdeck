@@ -35,7 +35,7 @@ export default {
     const l = f.landing;
     const pic = f.crew?.find(c => c.role === 'PIC')?.name || S.settings.picName || '--';
     const reports = Object.values(S.safety?.reports || {}).filter(r => r.flight?.id === f.id);
-    const block = minutesBetween(f.times.off, f.times.in);
+    const block = minutesBetween(f.times.out || f.times.off, f.times.in);
     const canvas = h('canvas', { style: { width: '100%', height: '260px', display: 'block', borderRadius: '10px' } });
 
     root.append(
@@ -46,25 +46,26 @@ export default {
         h('button', { class: 'btn', onclick: () => (location.hash = '#report') }, 'Journey log'),
         h('button', { class: 'btn', onclick: () => exportPdf(f.id) }, 'Export PDF')),
       h('div', { class: 'grid' },
-        h('div', { class: 'card c4' }, h('h3', null, 'Landing rate'),
-          h('div', { class: 'big mono ' + rateClass(l?.rate) }, l?.rate != null ? num(l.rate) + ' fpm' : '--'),
-          h('div', { class: 'muted', style: { marginTop: '6px' } }, l?.rate != null ? rateRating(l.rate) : 'No landing recorded')),
-        h('div', { class: 'card c8' }, h('h3', null, 'Flight'),
+        h('section', { class: 'c12 db-hero' + (rateClass(l?.rate) ? ' tone-' + rateClass(l?.rate) : '') },
+          h('div', { class: 'db-rate' }, h('small', null, l?.runway ? `Landing rate on runway ${l.runway}${l.airport ? ' at ' + l.airport : ''}` : 'Landing rate'),
+            h('b', { class: 'mono' }, l?.rate != null ? num(l.rate) : '--', h('i', null, 'fpm')),
+            h('span', null, l?.rate != null ? rateRating(l.rate) : 'No landing recorded')),
+          h('div', { class: 'db-facts' },
+            h('div', null, h('span', null, 'From threshold'), h('b', null, l?.distFt != null ? fmtAlt(l.distFt) : '--')),
+            h('div', null, h('span', null, 'Centreline'), h('b', null, l?.offsetFt != null ? lateralText(l.offsetFt) : '--')),
+            h('div', null, h('span', null, 'Ground speed'), h('b', null, l?.gsKt != null ? num(l.gsKt) + ' kt' : '--')),
+            h('div', null, h('span', null, 'Peak G'), h('b', null, l?.peakG != null ? num(l.peakG, 2) + ' G' : '--')),
+            h('div', null, h('span', null, 'Block time'), h('b', null, block != null ? Math.floor(block / 60) + ':' + String(block % 60).padStart(2, '0') : '--')),
+            h('div', null, h('span', null, 'Go-arounds'), h('b', null, String(f.goArounds?.length || 0))))),
+        h('div', { class: 'card c12' }, h('h3', null, 'Flight'),
           h('div', { class: 'kv' },
             h('div', null, h('span', null, 'Captain'), h('b', null, pic)),
             h('div', null, h('span', null, 'Aircraft'), h('b', null, [f.type, f.reg].filter(Boolean).join(' · ') || '--')),
-            h('div', null, h('span', null, 'Off blocks'), h('b', { class: 'mono' }, f.times.off ? fmtT(f.times.off) + 'z' : '--')),
+            h('div', null, h('span', null, 'Off blocks'), h('b', { class: 'mono' }, f.times.out ? fmtT(f.times.out) + 'z' : '--')),
+            h('div', null, h('span', null, 'Take-off'), h('b', { class: 'mono' }, f.times.off ? fmtT(f.times.off) + 'z' : '--')),
             h('div', null, h('span', null, 'Landed'), h('b', { class: 'mono' }, f.times.on ? fmtT(f.times.on) + 'z' : '--')),
-            h('div', null, h('span', null, 'On blocks'), h('b', { class: 'mono' }, f.times.in ? fmtT(f.times.in) + 'z' : '--')),
-            h('div', null, h('span', null, 'Block time'), h('b', { class: 'mono' }, block != null ? Math.floor(block / 60) + ':' + String(block % 60).padStart(2, '0') : '--')),
-            h('div', null, h('span', null, 'Go-arounds'), h('b', null, String(f.goArounds?.length || 0))))),
-        h('div', { class: 'card c12' }, h('h3', null, 'Touchdown'),
-          h('div', { class: 'kv' },
-            h('div', null, h('span', null, 'Runway'), h('b', null, l?.runway ? `${l.runway} ${l.airport || ''}` : '--')),
-            h('div', null, h('span', null, 'From threshold'), h('b', { class: 'mono' }, l?.distFt != null ? fmtAlt(l.distFt) : '--')),
-            h('div', null, h('span', null, 'Centreline'), h('b', null, l?.offsetFt != null ? lateralText(l.offsetFt) : '--')),
-            h('div', null, h('span', null, 'Ground speed'), h('b', { class: 'mono' }, l?.gsKt != null ? num(l.gsKt) + ' kt' : '--'))),
-          canvas),
+            h('div', null, h('span', null, 'On blocks'), h('b', { class: 'mono' }, f.times.in ? fmtT(f.times.in) + 'z' : '--')))),
+        h('div', { class: 'card c12' }, h('h3', null, 'Touchdown on the runway'), canvas),
         approachCard(f),
         paxCard(f),
         econCard(f),

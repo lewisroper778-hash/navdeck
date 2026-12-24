@@ -175,7 +175,7 @@ function topics() {
   const st = S.settings, u = st.units;
   return [
     { id: 'general', label: 'General', rows: [
-      row('Day and night mode', 'Automatic switches to day between 07:00 and 19:00.', seg(['theme'], [['night', 'Night'], ['day', 'Day'], ['auto', 'Automatic']], st.theme)),
+      row('Appearance', 'Dark is the cockpit at night, Light is a printed chart. Automatic is light between 07:00 and 19:00.', seg(['theme'], [['night', 'Dark'], ['day', 'Light'], ['auto', 'Automatic']], st.theme)),
       row('Follow the flight', 'Switch pages by themselves as the flight goes on: Flight page at pushback, Route after takeoff, the Arrival part of the Flight page after touchdown, Flight page on blocks.',
         toggle(['followFlight'], st.followFlight !== false, 'Switch pages automatically during the flight')),
       row('Simulator connection', `How NAVDECK reads the simulator. Automatic uses Microsoft SimConnect (built into MSFS, nothing to install) and falls back to FSUIPC7 if SimConnect cannot connect.${S.sim?.connected && S.sim.link ? ' Connected now through ' + S.sim.link + '.' : ''}`,
