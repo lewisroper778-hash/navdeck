@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace NavdeckEfb;
 
 // App updates from the NAVDECK GitHub releases.
-// Every 30 minutes the latest release is looked at. When it is newer than this copy, every screen (the PC and the
+// When NAVDECK opens, and every 30 minutes after, the releases are looked at. When it is newer than this copy, every screen (the PC and the
 // tablets) shows "Update available" in the notifications and on the top bar, with an Update now button. If the pilot
 // has not updated within a day of the release, it installs by itself, but only when no flight is in progress (never
 // between pushback and on blocks, and never while the aircraft is in the air), after a one-minute warning.
@@ -53,7 +53,7 @@ internal sealed class Updater : IDisposable
 
     private async Task LoopAsync(CancellationToken token)
     {
-        try { await Task.Delay(TimeSpan.FromSeconds(45), token); } catch (OperationCanceledException) { return; }
+        try { await Task.Delay(TimeSpan.FromSeconds(3), token); } catch (OperationCanceledException) { return; }   // check straight away when NAVDECK opens
         var lastCheck = DateTime.MinValue;
         while (!token.IsCancellationRequested)
         {

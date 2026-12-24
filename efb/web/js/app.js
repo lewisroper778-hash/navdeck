@@ -9,7 +9,7 @@ import { ALL_TABS, RAIL, IFE_ICON, OCC_TEMPLATES, PAGE_ALIASES, SUB_PAGES } from
 import { flightProgress } from './progress.js';
 import { phaseLabel } from './phase.js';
 import { toast, modal } from './widgets.js';
-import { updateButton } from './update.js';
+import { updateButton, watchUpdates } from './update.js';
 import { defaultFlap } from './flaps.js';
 import { deck, preflight, departure, descent, arrival, phasePageFor } from './tabs/flight.js';
 import navlog, { navTimes } from './tabs/navlog.js';
@@ -461,6 +461,7 @@ async function start() {
   autoFlaps();
   go(location.hash.slice(1) || 'pilot');
   askPilotName();
+  watchUpdates();
   tickClock();
   setInterval(() => { tickClock(); if (current?.tick) current.tick(); }, 1000);
   setInterval(renderStrip, 15000);

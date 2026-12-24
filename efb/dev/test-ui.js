@@ -419,6 +419,14 @@ async function sign(page) {
     await page.evaluate(() => fetch('/dev/update?on=1'));
     await page.waitForSelector('.upd-btn:not([hidden])', { timeout: 5000 }).catch(() => {});
     check(/Update 2\.2\.0/i.test(await page.locator('.upd-btn').innerText().catch(() => '')), 'a newer release shows an Update button on the top bar');
+    // the update window opens by itself (as when NAVDECK opens with an update out); Later keeps the button
+    await page.waitForSelector('.modal:has-text("Update available")', { timeout: 5000 }).catch(() => {});
+    check(await page.locator('.modal:has-text("Update available")').count() === 1, 'a new update opens the update window by itself, with Update now and Later');
+    await page.click('.modal button:has-text("Later")');
+    await page.waitForTimeout(300);
+    check(await page.locator('.modal').count() === 0 && await page.locator('.upd-btn').isVisible(), 'Later closes it and keeps the Update button on the top bar');
+    await page.waitForTimeout(2500);
+    check(await page.locator('.modal').count() === 0, 'after Later, the window does not keep popping up');
     await page.click('.upd-btn');
     const updText = await page.locator('.modal').innerText();
     check(/Flight replay on the debrief/i.test(updText) && /installs by itself after/i.test(updText) && /never installed during a flight/i.test(updText), 'the update window shows what is new and when it installs by itself');

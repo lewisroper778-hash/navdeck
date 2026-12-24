@@ -32,12 +32,33 @@ export function showUpdate() {
       h('div', { class: 'upd-head' }, h('b', null, a.title || 'NAVDECK EFB ' + a.version),
         h('small', null, `You have ${u.version}${u.build ? ' (build ' + u.build + ')' : ''}. New: ${a.version} (build ${a.build}).`)),
       notesView(a.notes),
+      u.status === 'error' || busy ? null : h('p', null, h('b', null, 'Later'), ' keeps the Update button on the top bar, so you can update when it suits you.'),
       h('p', { class: 'muted' }, u.status === 'error' ? u.error
         : busy ? (u.status === 'installing' ? 'Installing. NAVDECK closes and opens again by itself.' : `Downloading… ${u.progress || 0}%`)
         : u.status === 'countdown' ? `Installing by itself at ${fmtT(u.installAt)}z.`
         : `If you don't update, it installs by itself after ${when(a.autoInstall)} when you are not flying. Updates are never installed during a flight.`)),
     buttons: busy ? [{ label: 'Close', value: null }] : [{ label: 'Later', value: null }, { label: 'Update now', value: 'go', primary: true }],
   }).then(v => { if (v === 'go') installNow(); });
+}
+
+// The update window opens by itself when a new version is first seen on this screen (normally right after NAVDECK
+// opens), with Update now and Later. Never during a flight: then it waits until the flight is on blocks.
+const shown = new Set();
+const inFlight = () => { const f = S.flight || {}, t = f.times || {}; return !!t.out && !t.in && !f.closed; };
+let waiting = null;
+function popUp() {
+  const a = upd().available;
+  if (!a || shown.has(a.tag) || ['downloading', 'installing'].includes(upd().status)) return;
+  if (inFlight() || document.querySelector('.modal')) {   // in flight, or another window is open: look again shortly
+    clearTimeout(waiting); waiting = setTimeout(popUp, 20000); return;
+  }
+  shown.add(a.tag);
+  showUpdate();
+}
+export function watchUpdates() {
+  on('update', () => setTimeout(popUp, 800));
+  on('doc', doc => { if (doc === 'flight' && waiting) popUp(); });
+  setTimeout(popUp, 1500);
 }
 
 // The top bar button: hidden when up to date.
