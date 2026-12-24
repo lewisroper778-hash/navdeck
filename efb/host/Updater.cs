@@ -15,7 +15,9 @@ namespace NavdeckEfb;
 // NAVDECK closes, the new version is installed and NAVDECK starts again by itself.
 internal sealed class Updater : IDisposable
 {
-    private const string LatestUrl = "https://api.github.com/repos/lewisroper778-hash/navdeck/releases/latest";
+    // All recent releases: the repository also publishes NAVDECK Desktop releases, so GitHub's "latest" is not
+    // always the EFB. The newest EFB release (tag efb-vX.Y.Z-buildN) is picked from this list.
+    private const string ReleasesUrl = "https://api.github.com/repos/lewisroper778-hash/navdeck/releases?per_page=30";
     public static readonly TimeSpan AutoInstallAfter = TimeSpan.FromHours(24);
     private static readonly TimeSpan CheckEvery = TimeSpan.FromMinutes(30);
     private static readonly HttpClient Http = CreateClient();
@@ -85,14 +87,12 @@ internal sealed class Updater : IDisposable
     // Looks at the latest release. Returns true when a newer version is available.
     public async Task<bool> CheckAsync(CancellationToken token)
     {
-        using var res = await Http.GetAsync(LatestUrl, token);
+        using var res = await Http.GetAsync(ReleasesUrl, token);
         if (!res.IsSuccessStatusCode) return _available is not null;
-        var rel = JsonNode.Parse(await res.Content.ReadAsStringAsync(token)) as JsonObject;
-        var tag = J.Str(rel?["tag_name"]);
-        var m = Regex.Match(tag, @"^efb-v(\d+\.\d+\.\d+)-build(\d+)$");
-        if (!m.Success || J.Bool(rel?["draft"], false) || J.Bool(rel?["prerelease"], false)) return _available is not null;
-        var version = m.Groups[1].Value;
-        var build = int.Parse(m.Groups[2].Value);
+        var newest = NewestEfb(JsonNode.Parse(await res.Content.ReadAsStringAsync(token)) as JsonArray);
+        if (newest is null) return _available is not null;
+        var (rel, version, build) = newest.Value;
+        var tag = J.Str(rel["tag_name"]);
         if (!IsNewer(version, build)) { if (_available is not null && _status != "installing") { _available = null; _status = ""; Publish(); } return false; }
 
         var asset = (rel?["assets"] as JsonArray)?.OfType<JsonObject>()
@@ -127,6 +127,22 @@ internal sealed class Updater : IDisposable
             _store.Notify("Update available", $"NAVDECK EFB {version} (build {build}) is ready. Tap Update now on the top bar, or it installs by itself after {(published + AutoInstallAfter).ToLocalTime():ddd HH:mm} when you are not flying.", "warn");
         }
         return true;
+    }
+
+    // The newest published EFB release in GitHub's list (other products' releases and drafts are skipped).
+    internal static (JsonObject Release, string Version, int Build)? NewestEfb(JsonArray? releases)
+    {
+        (JsonObject, string, int)? best = null;
+        System.Version? bestV = null;
+        foreach (var rel in releases?.OfType<JsonObject>() ?? Enumerable.Empty<JsonObject>())
+        {
+            if (J.Bool(rel["draft"], false) || J.Bool(rel["prerelease"], false)) continue;
+            var m = Regex.Match(J.Str(rel["tag_name"]), @"^efb-v(\d+\.\d+\.\d+)-build(\d+)$");
+            if (!m.Success || !System.Version.TryParse(m.Groups[1].Value, out var v)) continue;
+            var b = int.Parse(m.Groups[2].Value);
+            if (best is null || v > bestV || (v == bestV && b > best.Value.Item3)) { best = (rel, m.Groups[1].Value, b); bestV = v; }
+        }
+        return best;
     }
 
     internal static bool IsNewer(string version, int build)

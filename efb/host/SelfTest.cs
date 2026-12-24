@@ -284,6 +284,9 @@ internal static class SelfTest
                     "an update is offered only for a newer version (or a newer build of this version)");
                 var notes = Updater.WhatsNew("## NAVDECK EFB\n\n**Download:** run it.\n\n### What's new\n- Replay map\n\nSHA-256: `" + new string('a', 64) + "`");
                 Check(notes.Contains("Replay map") && !notes.Contains("SHA-256") && !notes.Contains("Download"), "the update's notes show what is new, not the install steps");
+                var list = (JsonArray)JsonNode.Parse("""[{"tag_name":"desktop-206"},{"tag_name":"efb-v3.0.0-build123"},{"tag_name":"efb-v3.0.1-build130","draft":true},{"tag_name":"efb-v2.1.4-build116"}]""")!;
+                var newest = Updater.NewestEfb(list);
+                Check(newest is { Version: "3.0.0", Build: 123 }, "updates come from the newest EFB release, not NAVDECK Desktop's or a draft");
             }
 
             // tracking always starts cleanly for a newly loaded flight (separate store, so the main flight is untouched)
