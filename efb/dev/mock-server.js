@@ -380,6 +380,14 @@ http.createServer(async (req, res) => {
       if (req.method === 'DELETE') { fs.rmSync(full, { force: true }); return json(res, 200, { ok: true }); }
     }
     // a stand-in for an Ollama server, for the AI debrief
+    if (p === '/dev/ai/v1/models') return json(res, 200, { data: [{ id: 'llama-3.3-70b-versatile' }] });
+    if (p === '/dev/ai/v1/chat/completions' && req.method === 'POST') {
+      const body = JSON.parse(await readBody(req));
+      const ok = /Touchdown rate \d+ fpm/.test(body.messages?.[0]?.content || '') && (req.headers.authorization || '') === 'Bearer test-key';
+      const answer = ok ? { score: 8, verdict: 'Smooth and well flown', summary: 'A gentle touchdown in the zone and a tidy approach. Fuel was close to plan.', good: ['Soft landing', 'On the centreline'], improve: ['Arrive closer to schedule'] }
+        : { score: 1, verdict: 'No data', summary: 'The flight facts or the key were missing.', good: [], improve: [] };
+      return json(res, 200, { model: body.model, choices: [{ message: { role: 'assistant', content: 'Here is the debrief:\n```json\n' + JSON.stringify(answer) + '\n```' } }] });
+    }
     if (p === '/dev/ai/api/tags') return json(res, 200, { models: [{ name: 'llama3.1:8b' }] });
     if (p === '/dev/ai/api/generate' && req.method === 'POST') {
       const body = JSON.parse(await readBody(req));

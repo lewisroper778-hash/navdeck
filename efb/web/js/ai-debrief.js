@@ -1,13 +1,28 @@
-// AI debrief: when a flight is closed, a language model on the pilot's own server (Ollama) looks at the numbers
-// of the flight and writes a captain's debrief: a score out of 10, a verdict, what went well and what to work on.
-// Set up in Settings > AI debrief. The server can be on the home network (http://truenas.local:11434) or reached
-// from anywhere through a tunnel (Tailscale Funnel, Cloudflare Tunnel) with an access key, so friends can use it too.
+// AI debrief: when a flight is closed, a language model looks at the numbers of the flight and writes a captain's
+// debrief: a score out of 10, a verdict, what went well and what to work on. Set up in Settings > AI debrief, with
+// either a free online service (Groq, Google Gemini or OpenRouter: each pilot uses their own free key, nothing to
+// host) or your own Ollama server (on the home network, or through a tunnel with an access key).
 // Nothing is sent unless it is switched on. The result is saved with the flight, so it is only asked for once.
+
+// The online services all speak the OpenAI chat format. A free key comes from each service's website.
+export const AI_SERVICES = {
+  groq: { name: 'Groq (free)', base: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', keyUrl: 'https://console.groq.com/keys' },
+  gemini: { name: 'Google Gemini (free)', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash', keyUrl: 'https://aistudio.google.com/apikey' },
+  openrouter: { name: 'OpenRouter (free models)', base: 'https://openrouter.ai/api/v1', model: 'openrouter/free', keyUrl: 'https://openrouter.ai/keys' },
+};
+// where to send it: an online service, an OpenAI-compatible address, or an Ollama server
+export function aiTarget(st = S.settings) {
+  const provider = st.aiProvider || 'groq';
+  const svc = AI_SERVICES[provider];
+  if (svc) return { kind: 'openai', base: svc.base, model: st.aiModel || svc.model, key: st.aiKey };
+  const base = String(st.aiUrl || '').trim().replace(/\/+$/, '');
+  return { kind: provider === 'openai' ? 'openai' : 'ollama', base, model: st.aiModel || (provider === 'openai' ? '' : 'llama3.1:8b'), key: st.aiKey };
+}
 import { S, h, num, setF, nowIso } from './core.js';
 import { passengerScore, onTime, economics, money } from './scores.js';
 import { flapsText } from './flaps.js';
 
-export const aiReady = st => !!(st?.aiOn && String(st.aiUrl || '').trim());
+export const aiReady = st => !!(st?.aiOn && (AI_SERVICES[st.aiProvider || 'groq'] ? st.aiKey : String(st.aiUrl || '').trim()));
 
 // The facts of the flight, in words the model can work with. Only numbers the EFB recorded; nothing made up.
 export function flightFacts(f, st = S.settings) {
@@ -45,26 +60,31 @@ Answer with JSON only, in this shape:
 {"score": <whole number 1 to 10>, "verdict": "<three to six words>", "summary": "<two or three sentences>",
  "good": ["<short point>", "..."], "improve": ["<short point>", "..."]}`;
 
-// Ask the server. Ollama's /api/generate with stream off and JSON output.
+// The JSON in a model's answer (some wrap it in text or a code block).
+const jsonIn = text => { const m = String(text || '').match(/\{[\s\S]*\}/); return JSON.parse(m ? m[0] : '{}'); };
+
+// Ask the model: Ollama's /api/generate, or /chat/completions on an OpenAI-compatible service.
 export async function askAi(f = S.flight, st = S.settings) {
-  const base = String(st.aiUrl || '').trim().replace(/\/+$/, '');
+  const t = aiTarget(st);
   const headers = { 'Content-Type': 'application/json' };
-  if (st.aiKey) headers.Authorization = 'Bearer ' + st.aiKey;
+  if (t.key) headers.Authorization = 'Bearer ' + t.key;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 120000);
   try {
-    const res = await fetch(base + '/api/generate', {
-      method: 'POST', headers, signal: ctl.signal,
-      body: JSON.stringify({ model: st.aiModel || 'llama3.1:8b', prompt: PROMPT(flightFacts(f, st)), stream: false, format: 'json', options: { temperature: 0.4 } }),
-    });
-    if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? 'The access key was not accepted.' : `The AI server answered ${res.status}.`);
+    const prompt = PROMPT(flightFacts(f, st));
+    const res = t.kind === 'openai'
+      ? await fetch(t.base + '/chat/completions', { method: 'POST', headers, signal: ctl.signal,
+        body: JSON.stringify({ model: t.model, messages: [{ role: 'user', content: prompt }], temperature: 0.4 }) })
+      : await fetch(t.base + '/api/generate', { method: 'POST', headers, signal: ctl.signal,
+        body: JSON.stringify({ model: t.model, prompt, stream: false, format: 'json', options: { temperature: 0.4 } }) });
+    if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? 'The key was not accepted.' : res.status === 429 ? 'The free limit for now has been reached. Try again later.' : `The AI service answered ${res.status}.`);
     const out = await res.json();
-    const j = JSON.parse(out.response || '{}');
+    const j = jsonIn(t.kind === 'openai' ? out.choices?.[0]?.message?.content : out.response);
     const list = v => (Array.isArray(v) ? v.map(String).filter(Boolean).slice(0, 5) : []);
     return {
       score: Math.max(1, Math.min(10, Math.round(+j.score || 0))) || null,
       verdict: String(j.verdict || '').slice(0, 80), summary: String(j.summary || '').slice(0, 800),
-      good: list(j.good), improve: list(j.improve), model: out.model || st.aiModel || '', time: nowIso(),
+      good: list(j.good), improve: list(j.improve), model: out.model || t.model || '', time: nowIso(),
     };
   } catch (e) {
     throw new Error(e.name === 'AbortError' ? 'The AI server took too long to answer.' : /Failed to fetch|NetworkError|Load failed/.test(e.message) ? 'The AI server could not be reached.' : e.message);
@@ -113,12 +133,12 @@ export function aiCard(f = S.flight) {
   return box;
 }
 
-// Settings: check the server answers and has the model.
+// Settings: check the service answers, and list its models.
 export async function testAi(st = S.settings) {
-  const base = String(st.aiUrl || '').trim().replace(/\/+$/, '');
-  const headers = st.aiKey ? { Authorization: 'Bearer ' + st.aiKey } : {};
-  const res = await fetch(base + '/api/tags', { headers });
-  if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? 'The access key was not accepted.' : `The server answered ${res.status}.`);
-  const models = ((await res.json()).models || []).map(m => m.name);
-  return models;
+  const t = aiTarget(st);
+  const headers = t.key ? { Authorization: 'Bearer ' + t.key } : {};
+  const res = await fetch(t.base + (t.kind === 'openai' ? '/models' : '/api/tags'), { headers });
+  if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? 'The key was not accepted.' : `The service answered ${res.status}.`);
+  const out = await res.json();
+  return t.kind === 'openai' ? (out.data || []).map(m => m.id) : (out.models || []).map(m => m.name);
 }

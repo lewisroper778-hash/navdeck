@@ -395,7 +395,7 @@ async function sign(page) {
     check(await page.locator('.tag.bad:has-text("Required")').count() === 0, 'requirement cleared once the report is closed');
     check(await page.locator('#rail a[href="#debrief"]').count() === 0, 'landing debrief is hidden until the flight is closed');
     // the AI debrief: an Ollama server (here a stand-in) rates the flight on the debrief
-    await post('/api/patch', { doc: 'settings', ops: [{ op: 'set', path: ['aiOn'], value: true }, { op: 'set', path: ['aiUrl'], value: BASE + '/dev/ai' }, { op: 'set', path: ['aiModel'], value: 'llama3.1:8b' }] });
+    await post('/api/patch', { doc: 'settings', ops: [{ op: 'set', path: ['aiOn'], value: true }, { op: 'set', path: ['aiProvider'], value: 'openai' }, { op: 'set', path: ['aiUrl'], value: BASE + '/dev/ai/v1' }, { op: 'set', path: ['aiKey'], value: 'test-key' }, { op: 'set', path: ['aiModel'], value: 'llama-3.3-70b-versatile' }] });
     await page.click('button:has-text("Sign and close flight")');
     await page.waitForSelector('.sig-canvas');
     await sign(page);
@@ -407,7 +407,14 @@ async function sign(page) {
     check(await page.locator('.debrief-actions button:has-text("Export PDF")').count() === 1, 'PDF export offered on the debrief');
     await page.waitForSelector('#ai-card .ai-score', { timeout: 15000 }).catch(() => {});
     const ai = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.flight.aiDebrief));
-    check(ai?.score === 8 && /Smooth and well flown/i.test(await page.locator('#ai-card').innerText()), 'the AI rates the flight on the debrief and the rating is saved with it: ' + JSON.stringify(ai && { score: ai.score, verdict: ai.verdict }));
+    check(ai?.score === 8 && /Smooth and well flown/i.test(await page.locator('#ai-card').innerText()), 'the AI (an online OpenAI-style service, with its key) rates the flight on the debrief and the rating is saved with it: ' + JSON.stringify(ai && { score: ai.score, verdict: ai.verdict }));
+    check(await page.locator('#replay-card .rp-map svg .rp-plane').count() === 1, 'the debrief has a replay of the flight on a moving map');
+    await page.click('#replay-card .seg button:has-text("16×")');
+    await page.click('#replay-card .rp-play');
+    await page.waitForTimeout(1500);
+    const rp = await page.evaluate(() => [document.querySelector('#replay-card .rp-slider').value, document.querySelector('#replay-card .rp-trail').getAttribute('d').length]);
+    check(+rp[0] > 50 && rp[1] > 20, 'the replay plays: the aircraft moves along the track and the line draws in behind it ' + JSON.stringify(rp));
+    await page.locator('#replay-card').screenshot({ path: path.join(OUT, '10b-replay.png') });
     check(await page.locator('.page-head h2:has-text("Landing debrief")').count() === 1 && await page.locator('.card:has-text("Safety reports for this flight")').count() === 1, 'debrief shows the safety reports for the flight');
     await shot('10-closed');
     await page.click('.debrief-actions button:has-text("Back to start page")');

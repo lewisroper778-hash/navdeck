@@ -1192,3 +1192,21 @@ textarea.input { font-family: var(--font); color: var(--text); }
 .ai-lists li::marker { color: var(--data); } .ai-lists li.warn::marker { color: var(--warn); }
 .ai-busy { display: flex; align-items: center; gap: 10px; font: 600 13px var(--display); color: var(--label); padding: 10px 0; }
 @media (max-width: 760px) { .ai-body, .ai-lists { grid-template-columns: 1fr; } }
+
+/* flight replay on the debrief */
+.rp-screen { position: relative; padding: 0; min-height: 0; }
+.rp-map svg { display: block; width: 100%; height: auto; max-height: 420px; }
+.rp-ghost { fill: none; stroke: color-mix(in srgb, var(--text) 18%, transparent); stroke-width: 1.5; stroke-dasharray: 2 4; }
+.rp-reads { position: absolute; left: 12px; top: 10px; display: flex; gap: 18px; pointer-events: none; }
+.rp-read { display: flex; flex-direction: column; }
+.rp-read small { font: 600 10px var(--display); letter-spacing: .1em; color: var(--label); }
+.rp-read b { font: 700 16px var(--display); color: var(--data); }
+.rp-profile { margin-top: 12px; height: 70px; border-radius: 4px; background: #000; box-shadow: inset 0 0 0 1px #24303a; overflow: hidden; }
+:root[data-theme="day"] .rp-profile { background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
+.rp-profile svg { display: block; width: 100%; height: 100%; }
+.rp-prof { fill: none; stroke: var(--data); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.rp-prof-fill { fill: color-mix(in srgb, var(--data) 10%, transparent); }
+.rp-cursor { stroke: var(--warn); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.rp-controls { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+.rp-slider { flex: 1; accent-color: var(--accent); }
+.rp-play { min-width: 86px; }
