@@ -11,7 +11,7 @@ namespace NavdeckEfb;
 // is asked instead (it can hold the key in its Script properties).
 internal static class AiDebrief
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) };
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(120) };
     private const string Api = "https://api.groq.com/openai/v1";
     // Groq's free models (December 2026: 100 requests a day each, per Groq account). When the first has used its
     // allowance (or is busy), the second is asked, so the free allowance is about 200 debriefs a day.
@@ -32,7 +32,9 @@ internal static class AiDebrief
         "\"summary\": \"<two or three sentences>\", \"good\": [\"<short point>\"], \"improve\": [\"<short point>\"]}";
 
     // The same answer shape as the NAVDECK Google script: { ok, model, text } or { ok: false, error }.
-    public static async Task<JsonObject> AskAsync(string facts, bool check, CancellationToken token)
+    // prompt: the training captain's instructions sent by the EFB page (the same for every AI service); the short
+    // built-in one is used when it is missing.
+    public static async Task<JsonObject> AskAsync(string facts, string prompt, bool check, CancellationToken token)
     {
         if (Key is null) return Fail("The built-in AI is not set up in this version.");
         if (check)
@@ -43,11 +45,12 @@ internal static class AiDebrief
             return res.IsSuccessStatusCode ? new JsonObject { ["ok"] = true, ["model"] = Model }
                 : Fail(res.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden ? "The built-in AI key was not accepted." : $"The AI service answered {(int)res.StatusCode}.");
         }
-        if (facts.Length > 4000) facts = facts[..4000];
+        if (facts.Length > 12000) facts = facts[..12000];
+        var system = prompt.Length is > 100 and <= 6000 ? prompt : Prompt;
 
-        var (status, text) = await PostAsync(Model, facts, token);
+        var (status, text) = await PostAsync(Model, system, facts, token);
         var used = Model;
-        if (status == HttpStatusCode.TooManyRequests) { used = SmallModel; (status, text) = await PostAsync(SmallModel, facts, token); }
+        if (status == HttpStatusCode.TooManyRequests) { used = SmallModel; (status, text) = await PostAsync(SmallModel, system, facts, token); }
         if (status != HttpStatusCode.OK)
             return Fail(status switch
             {
@@ -67,15 +70,16 @@ internal static class AiDebrief
         return new JsonObject { ["ok"] = true, ["model"] = model.Length > 0 ? model : used, ["text"] = content };
     }
 
-    private static async Task<(HttpStatusCode, string)> PostAsync(string model, string facts, CancellationToken token)
+    private static async Task<(HttpStatusCode, string)> PostAsync(string model, string system, string facts, CancellationToken token)
     {
         var body = new JsonObject
         {
             ["model"] = model,
             ["temperature"] = 0.4,
-            ["reasoning_effort"] = "low",   // gpt-oss thinks before it answers: keep that short, it counts against the limits
+            ["reasoning_effort"] = "medium",   // gpt-oss thinks before it answers: enough to link causes and effects
+            ["max_completion_tokens"] = 3000,  // its thinking and the debrief; within the free 8,000 tokens a minute
             ["messages"] = new JsonArray(
-                new JsonObject { ["role"] = "system", ["content"] = Prompt },
+                new JsonObject { ["role"] = "system", ["content"] = system },
                 new JsonObject { ["role"] = "user", ["content"] = facts }),
         };
         using var req = new HttpRequestMessage(HttpMethod.Post, Api + "/chat/completions")

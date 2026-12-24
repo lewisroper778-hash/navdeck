@@ -384,9 +384,12 @@ http.createServer(async (req, res) => {
     if (p === '/api/ai/debrief' && req.method === 'POST') {
       const b = JSON.parse(await readBody(req));
       if (b.check) return json(res, 200, { ok: true, model: 'llama-3.3-70b-versatile' });
-      const ok = /Touchdown rate \d+ fpm/.test(b.facts || '') && /^[0-9a-z]+$/.test(b.pilot || '');
-      return json(res, 200, { ok: true, model: 'llama-3.3-70b-versatile', text: JSON.stringify(ok
-        ? { score: 9, verdict: 'Textbook arrival', summary: 'The built-in NAVDECK AI rated this flight.', good: ['Soft landing'], improve: ['Arrive closer to schedule'] }
+      const ok = /## Approach/.test(b.facts || '') && /## Touchdown and landing roll/.test(b.facts || '') && /## Fuel/.test(b.facts || '') && /training captain/.test(b.prompt || '') && /^[0-9a-z]+$/.test(b.pilot || '');
+      return json(res, 200, { ok: true, model: 'openai/gpt-oss-120b', text: JSON.stringify(ok
+        ? { score: 9, verdict: 'Textbook arrival', summary: 'The built-in NAVDECK AI rated this flight.',
+          phases: [{ phase: 'Approach', rating: 'good', note: 'Stable at both gates.' }, { phase: 'Punctuality', rating: 'poor', note: 'Arrived late.' }],
+          good: [{ point: 'Soft landing', why: '164 fpm, well inside the 60 to 240 fpm band.' }],
+          improve: [{ point: 'Arrive closer to schedule', cause: 'The pushback was late.', tip: 'Start boarding earlier.' }] }
         : { score: 1, verdict: 'No data', summary: 'The flight facts were missing.', good: [], improve: [] }) });
     }
     if (p === '/dev/ai/v1/models') return json(res, 200, { data: [{ id: 'llama-3.3-70b-versatile' }] });

@@ -1191,6 +1191,17 @@ textarea.input { font-family: var(--font); color: var(--text); }
 .ai-lists ul { margin: 6px 0 0; padding-left: 18px; color: var(--text); line-height: 1.5; }
 .ai-lists li::marker { color: var(--data); } .ai-lists li.warn::marker { color: var(--warn); }
 .ai-busy { display: flex; align-items: center; gap: 10px; font: 600 13px var(--display); color: var(--label); padding: 10px 0; }
+.ai-lists { margin-top: 18px; }
+.ai-lists li { margin-bottom: 10px; }
+.ai-lists li b { display: block; font-weight: 600; }
+.ai-lists li small { display: block; color: var(--prose); font-size: 13px; line-height: 1.45; margin-top: 2px; }
+.ai-lists li small em { font-style: normal; color: var(--label); font-weight: 600; }
+.ai-lists li small.tip em { color: var(--data); }
+.ai-phases { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-top: 18px; }
+.ai-phase { border-radius: 6px; padding: 10px 12px; background: var(--panel-2); box-shadow: inset 3px 0 0 var(--line); }
+.ai-phase.good { box-shadow: inset 3px 0 0 var(--data); } .ai-phase.ok { box-shadow: inset 3px 0 0 var(--warn); } .ai-phase.poor { box-shadow: inset 3px 0 0 var(--bad); }
+.ai-phase span { font: 700 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--label); }
+.ai-phase p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--text); }
 @media (max-width: 760px) { .ai-body, .ai-lists { grid-template-columns: 1fr; } }
 
 /* flight replay on the debrief */

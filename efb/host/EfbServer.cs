@@ -463,7 +463,7 @@ internal sealed class EfbServer : IAsyncDisposable
             {
                 // the key built into this version: straight to Groq
                 JsonObject result;
-                try { result = await AiDebrief.AskAsync(facts, check, ctx.RequestAborted); }
+                try { result = await AiDebrief.AskAsync(facts, J.Str(body?["prompt"]), check, ctx.RequestAborted); }
                 catch (Exception ex) when (ex is not OperationCanceledException || !ctx.RequestAborted.IsCancellationRequested)
                 { result = new JsonObject { ["ok"] = false, ["error"] = "The NAVDECK AI could not be reached. Check the internet connection." }; }
                 await Json(ctx, result);
@@ -471,7 +471,7 @@ internal sealed class EfbServer : IAsyncDisposable
             }
             if (Outbox?.DriveAvailable != true) { await Json(ctx, new JsonObject { ["error"] = "The built-in AI is not set up in this version." }, 503); return; }
             string? text = null;
-            try { text = await Outbox.AiDebriefAsync(facts, J.Str(body?["pilot"]), check, ctx.RequestAborted); }
+            try { text = await Outbox.AiDebriefAsync(facts, J.Str(body?["prompt"]), J.Str(body?["pilot"]), check, ctx.RequestAborted); }
             catch (Exception ex) when (ex is not OperationCanceledException || !ctx.RequestAborted.IsCancellationRequested) { }
             if (text is null) await Json(ctx, new JsonObject { ["error"] = "The NAVDECK AI could not be reached. Try again later." }, 502);
             else await Text(ctx, text);

@@ -420,7 +420,10 @@ async function sign(page) {
     await page.waitForTimeout(400);
     await page.click('#ai-card button:has-text("Ask again")');
     await page.waitForFunction(() => /Textbook arrival/i.test(document.querySelector('#ai-card')?.innerText || ''), null, { timeout: 15000 }).catch(() => {});
-    check(/Textbook arrival/i.test(await page.locator('#ai-card').innerText()), 'with no key and nothing set up, the built-in NAVDECK AI rates the flight (it is on as standard)');
+    check(/Textbook arrival/i.test(await page.locator('#ai-card').innerText()), 'with no key and nothing set up, the built-in NAVDECK AI rates the flight (it is on as standard), from the whole flight');
+    check(await page.locator('#ai-card .ai-phase.good').count() === 1 && /Likely cause:\s*The pushback was late/i.test(await page.locator('#ai-card').innerText()) && /Next time:\s*Start boarding earlier/i.test(await page.locator('#ai-card').innerText()),
+      'the AI debrief shows each phase, and for each point to work on the likely cause and a tip');
+    await page.locator('#ai-card').screenshot({ path: path.join(OUT, '10c-ai-debrief.png') });
     check(await page.locator('.page-head h2:has-text("Landing debrief")').count() === 1 && await page.locator('.card:has-text("Safety reports for this flight")').count() === 1, 'debrief shows the safety reports for the flight');
     await shot('10-closed');
     await page.click('.debrief-actions button:has-text("Back to start page")');

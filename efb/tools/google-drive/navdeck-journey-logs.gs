@@ -73,7 +73,8 @@ function aiDebrief(body, lock) {
   const model = String(props.getProperty('GROQ_MODEL') || 'openai/gpt-oss-120b').trim();
   if (body.check) return answer({ ok: !!key, model: model, error: key ? undefined : 'The NAVDECK AI has no key yet (GROQ_API_KEY in Script properties).' });
   if (!key) return answer({ ok: false, error: 'The NAVDECK AI has no key yet.' });
-  const facts = String(body.facts || '').slice(0, 4000);
+  const facts = String(body.facts || '').slice(0, 12000);
+  const prompt = String(body.prompt || '').length > 100 ? String(body.prompt).slice(0, 6000) : AI_PROMPT;
   if (!facts) return answer({ ok: false, error: 'not allowed' });
 
   // Daily limits, so one pilot (or someone who found the link) cannot use up the free allowance for everyone.
@@ -95,8 +96,8 @@ function aiDebrief(body, lock) {
   const ask = m => UrlFetchApp.fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     headers: { Authorization: 'Bearer ' + key },
-    payload: JSON.stringify({ model: m, temperature: 0.4, reasoning_effort: 'low',
-      messages: [{ role: 'system', content: AI_PROMPT }, { role: 'user', content: facts }] }),
+    payload: JSON.stringify({ model: m, temperature: 0.4, reasoning_effort: 'medium', max_completion_tokens: 3000,
+      messages: [{ role: 'system', content: prompt }, { role: 'user', content: facts }] }),
   });
   let used = model, res = ask(model);
   if (res.getResponseCode() === 429) { used = 'openai/gpt-oss-20b'; res = ask(used); }   // first model's allowance used: the second one
