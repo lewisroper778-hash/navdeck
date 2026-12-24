@@ -201,7 +201,7 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = decodeURIComponent(url.pathname);
   try {
-    if (p === '/api/state') return json(res, 200, { flight: state.flight, settings: state.settings, library: state.library, safety: state.safety, history: state.history, sim, info: { urls: ['http://192.168.1.20:' + PORT], version: 'dev' } });
+    if (p === '/api/state') return json(res, 200, { flight: state.flight, settings: state.settings, library: state.library, safety: state.safety, history: state.history, sim, info: { urls: ['http://192.168.1.20:' + PORT], version: 'dev', driveAvailable: true, aiBuiltIn: true } });
     if (p === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
       res.write(': ok\n\n'); clients.add(res); req.on('close', () => clients.delete(res)); return;
@@ -380,6 +380,15 @@ http.createServer(async (req, res) => {
       if (req.method === 'DELETE') { fs.rmSync(full, { force: true }); return json(res, 200, { ok: true }); }
     }
     // a stand-in for an Ollama server, for the AI debrief
+    // the built-in NAVDECK AI (the host forwards to the NAVDECK Google script, which answers like this)
+    if (p === '/api/ai/debrief' && req.method === 'POST') {
+      const b = JSON.parse(await readBody(req));
+      if (b.check) return json(res, 200, { ok: true, model: 'llama-3.3-70b-versatile' });
+      const ok = /Touchdown rate \d+ fpm/.test(b.facts || '') && /^[0-9a-z]+$/.test(b.pilot || '');
+      return json(res, 200, { ok: true, model: 'llama-3.3-70b-versatile', text: JSON.stringify(ok
+        ? { score: 9, verdict: 'Textbook arrival', summary: 'The built-in NAVDECK AI rated this flight.', good: ['Soft landing'], improve: ['Arrive closer to schedule'] }
+        : { score: 1, verdict: 'No data', summary: 'The flight facts were missing.', good: [], improve: [] }) });
+    }
     if (p === '/dev/ai/v1/models') return json(res, 200, { data: [{ id: 'llama-3.3-70b-versatile' }] });
     if (p === '/dev/ai/v1/chat/completions' && req.method === 'POST') {
       const body = JSON.parse(await readBody(req));

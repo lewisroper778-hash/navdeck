@@ -415,6 +415,12 @@ async function sign(page) {
     const rp = await page.evaluate(() => [document.querySelector('#replay-card .rp-slider').value, document.querySelector('#replay-card .rp-trail').getAttribute('d').length]);
     check(+rp[0] > 50 && rp[1] > 20, 'the replay plays: the aircraft moves along the track and the line draws in behind it ' + JSON.stringify(rp));
     await page.locator('#replay-card').screenshot({ path: path.join(OUT, '10b-replay.png') });
+    // the built-in NAVDECK AI: the standard choice, no key; "Ask again" goes through the EFB to the NAVDECK script
+    await post('/api/patch', { doc: 'settings', ops: [{ op: 'del', path: ['aiProvider'] }, { op: 'del', path: ['aiKey'] }, { op: 'del', path: ['aiUrl'] }, { op: 'del', path: ['aiOn'] }] });
+    await page.waitForTimeout(400);
+    await page.click('#ai-card button:has-text("Ask again")');
+    await page.waitForFunction(() => /Textbook arrival/i.test(document.querySelector('#ai-card')?.innerText || ''), null, { timeout: 15000 }).catch(() => {});
+    check(/Textbook arrival/i.test(await page.locator('#ai-card').innerText()), 'with no key and nothing set up, the built-in NAVDECK AI rates the flight (it is on as standard)');
     check(await page.locator('.page-head h2:has-text("Landing debrief")').count() === 1 && await page.locator('.card:has-text("Safety reports for this flight")').count() === 1, 'debrief shows the safety reports for the flight');
     await shot('10-closed');
     await page.click('.debrief-actions button:has-text("Back to start page")');

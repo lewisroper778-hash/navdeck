@@ -1,8 +1,8 @@
 // AI debrief: when a flight is closed, a language model looks at the numbers of the flight and writes a captain's
 // debrief: a score out of 10, a verdict, what went well and what to work on. Set up in Settings > AI debrief, with
-// either a free online service (Groq, Google Gemini or OpenRouter: each pilot uses their own free key, nothing to
-// host) or your own Ollama server (on the home network, or through a tunnel with an access key).
-// Nothing is sent unless it is switched on. The result is saved with the flight, so it is only asked for once.
+// the NAVDECK AI that comes built in (no key needed), a free online service with the pilot's own key (Groq, Google
+// Gemini or OpenRouter), or your own Ollama server (on the home network, or through a tunnel with an access key).
+// Only the numbers of the flight are sent, and it can be switched off. The result is saved with the flight, so it is only asked for once.
 
 // The online services all speak the OpenAI chat format. A free key comes from each service's website.
 export const AI_SERVICES = {
@@ -10,9 +10,14 @@ export const AI_SERVICES = {
   gemini: { name: 'Google Gemini (free)', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash', keyUrl: 'https://aistudio.google.com/apikey' },
   openrouter: { name: 'OpenRouter (free models)', base: 'https://openrouter.ai/api/v1', model: 'openrouter/free', keyUrl: 'https://openrouter.ai/keys' },
 };
-// where to send it: an online service, an OpenAI-compatible address, or an Ollama server
+// Built in: this version of the EFB comes with the NAVDECK AI (the NAVDECK Google script holds the key), so nobody
+// needs a key of their own. Then it is the standard choice; otherwise Groq with the pilot's own free key.
+export const builtInAi = () => !!S.info?.aiBuiltIn;
+export const aiProvider = (st = S.settings) => st?.aiProvider || (builtInAi() ? 'navdeck' : 'groq');
+// where to send it: NAVDECK's own, an online service, an OpenAI-compatible address, or an Ollama server
 export function aiTarget(st = S.settings) {
-  const provider = st.aiProvider || 'groq';
+  const provider = aiProvider(st);
+  if (provider === 'navdeck') return { kind: 'navdeck', model: '' };
   const svc = AI_SERVICES[provider];
   if (svc) return { kind: 'openai', base: svc.base, model: st.aiModel || svc.model, key: st.aiKey };
   const base = String(st.aiUrl || '').trim().replace(/\/+$/, '');
@@ -22,7 +27,22 @@ import { S, h, num, setF, nowIso } from './core.js';
 import { passengerScore, onTime, economics, money } from './scores.js';
 import { flapsText } from './flaps.js';
 
-export const aiReady = st => !!(st?.aiOn && (AI_SERVICES[st.aiProvider || 'groq'] ? st.aiKey : String(st.aiUrl || '').trim()));
+// On by default when the AI is built in (it can be switched off in Settings); with your own key, once set up.
+export const aiOn = (st = S.settings) => st?.aiOn ?? builtInAi();
+export const aiReady = st => {
+  if (!aiOn(st)) return false;
+  const p = aiProvider(st);
+  return p === 'navdeck' ? builtInAi() : AI_SERVICES[p] ? !!st.aiKey : !!String(st.aiUrl || '').trim();
+};
+// A short code for the pilot, so the daily limit is per pilot without sending their name.
+const pilotCode = () => { let x = 2166136261; for (const c of String(S.settings.picName || 'pilot').toLowerCase()) x = Math.imul(x ^ c.charCodeAt(0), 16777619); return (x >>> 0).toString(36); };
+async function askNavdeck(facts, check = false) {
+  const res = await fetch('/api/ai/debrief', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ facts, pilot: pilotCode(), check }) });
+  let out = {};
+  try { out = await res.json(); } catch { /* not JSON */ }
+  if (!res.ok || !out.ok) throw new Error(out.error === 'not allowed' ? 'The NAVDECK AI is not switched on yet.' : out.error || `The NAVDECK AI answered ${res.status}.`);
+  return out;
+}
 
 // The facts of the flight, in words the model can work with. Only numbers the EFB recorded; nothing made up.
 export function flightFacts(f, st = S.settings) {
@@ -63,6 +83,16 @@ Answer with JSON only, in this shape:
 // The JSON in a model's answer (some wrap it in text or a code block).
 const jsonIn = text => { const m = String(text || '').match(/\{[\s\S]*\}/); return JSON.parse(m ? m[0] : '{}'); };
 
+// The model's answer, tidied: a whole score 1 to 10 and at most five points a list.
+function shape(j, model) {
+  const list = v => (Array.isArray(v) ? v.map(String).filter(Boolean).slice(0, 5) : []);
+  return {
+    score: Math.max(1, Math.min(10, Math.round(+j.score || 0))) || null,
+    verdict: String(j.verdict || '').slice(0, 80), summary: String(j.summary || '').slice(0, 800),
+    good: list(j.good), improve: list(j.improve), model, time: nowIso(),
+  };
+}
+
 // Ask the model: Ollama's /api/generate, or /chat/completions on an OpenAI-compatible service.
 export async function askAi(f = S.flight, st = S.settings) {
   const t = aiTarget(st);
@@ -71,6 +101,10 @@ export async function askAi(f = S.flight, st = S.settings) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 120000);
   try {
+    if (t.kind === 'navdeck') {
+      const out = await askNavdeck(flightFacts(f, st));
+      return shape(jsonIn(out.text), out.model || 'NAVDECK AI');
+    }
     const prompt = PROMPT(flightFacts(f, st));
     const res = t.kind === 'openai'
       ? await fetch(t.base + '/chat/completions', { method: 'POST', headers, signal: ctl.signal,
@@ -79,13 +113,7 @@ export async function askAi(f = S.flight, st = S.settings) {
         body: JSON.stringify({ model: t.model, prompt, stream: false, format: 'json', options: { temperature: 0.4 } }) });
     if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? 'The key was not accepted.' : res.status === 429 ? 'The free limit for now has been reached. Try again later.' : `The AI service answered ${res.status}.`);
     const out = await res.json();
-    const j = jsonIn(t.kind === 'openai' ? out.choices?.[0]?.message?.content : out.response);
-    const list = v => (Array.isArray(v) ? v.map(String).filter(Boolean).slice(0, 5) : []);
-    return {
-      score: Math.max(1, Math.min(10, Math.round(+j.score || 0))) || null,
-      verdict: String(j.verdict || '').slice(0, 80), summary: String(j.summary || '').slice(0, 800),
-      good: list(j.good), improve: list(j.improve), model: out.model || t.model || '', time: nowIso(),
-    };
+    return shape(jsonIn(t.kind === 'openai' ? out.choices?.[0]?.message?.content : out.response), out.model || t.model || '');
   } catch (e) {
     throw new Error(e.name === 'AbortError' ? 'The AI server took too long to answer.' : /Failed to fetch|NetworkError|Load failed/.test(e.message) ? 'The AI server could not be reached.' : e.message);
   } finally { clearTimeout(timer); }
@@ -110,7 +138,7 @@ export function aiCard(f = S.flight) {
             d.improve.length ? h('div', null, h('span', null, 'To work on'), h('ul', null, d.improve.map(x => h('li', { class: 'warn' }, x)))) : null))),
         h('div', { class: 'row', style: { marginTop: '12px' } }, h('button', { class: 'btn small', onclick: () => run() }, 'Ask again')));
     } else {
-      box.replaceChildren(head, h('p', { class: 'muted' }, err || 'Ask the AI on your server to rate this flight.'),
+      box.replaceChildren(head, h('p', { class: 'muted' }, err || 'Ask the AI to rate this flight.'),
         h('div', { class: 'row', style: { marginTop: '12px' } }, h('button', { class: 'btn small primary', onclick: () => run() }, err ? 'Try again' : 'Rate this flight')));
     }
   };
@@ -119,7 +147,7 @@ export function aiCard(f = S.flight) {
     asking = f.id;
     draw('busy');
     try {
-      const d = await askAi(f, st);
+      const d = await askAi(f, S.settings);
       f.aiDebrief = d;
       await setF(['aiDebrief'], d);
     } catch (e) { draw('error', e.message); }
@@ -136,6 +164,7 @@ export function aiCard(f = S.flight) {
 // Settings: check the service answers, and list its models.
 export async function testAi(st = S.settings) {
   const t = aiTarget(st);
+  if (t.kind === 'navdeck') return [(await askNavdeck('', true)).model || 'NAVDECK AI'];
   const headers = t.key ? { Authorization: 'Bearer ' + t.key } : {};
   const res = await fetch(t.base + (t.kind === 'openai' ? '/models' : '/api/tags'), { headers });
   if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? 'The key was not accepted.' : `The service answered ${res.status}.`);

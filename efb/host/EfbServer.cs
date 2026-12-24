@@ -135,6 +135,7 @@ internal sealed class EfbServer : IAsyncDisposable
                         ["outbox"] = Outbox?.Pending ?? 0,
                         ["reportsAvailable"] = Outbox?.Available ?? false,
                         ["driveAvailable"] = Outbox?.DriveAvailable ?? false,
+                        ["aiBuiltIn"] = Outbox?.DriveAvailable ?? false,
                         ["liveAvailable"] = Outbox?.LiveAvailable ?? false,
                         ["urls"] = new JsonArray(LanUrls().Select(u => (JsonNode?)JsonValue.Create(u)).ToArray()),
                     },
@@ -448,6 +449,21 @@ internal sealed class EfbServer : IAsyncDisposable
             try { if (Outbox is not null) text = await Outbox.LeaderboardAsync(ctx.RequestAborted); }
             catch (Exception ex) when (ex is not OperationCanceledException || !ctx.RequestAborted.IsCancellationRequested) { }
             if (text is null) await Json(ctx, new JsonObject { ["error"] = Outbox?.DriveAvailable == true ? "The leaderboard is not available right now." : "The leaderboard is not set up in this version." }, 503);
+            else await Text(ctx, text);
+        });
+
+        // Built-in AI debrief, through the NAVDECK Google script (which holds the AI key, so it is never in the app).
+        app.MapPost("/api/ai/debrief", async ctx =>
+        {
+            var body = await Body(ctx);
+            var facts = J.Str(body?["facts"]);
+            var check = J.Bool(body?["check"], false);
+            if (!check && facts.Length == 0) { await Json(ctx, new JsonObject { ["error"] = "Bad request" }, 400); return; }
+            if (Outbox?.DriveAvailable != true) { await Json(ctx, new JsonObject { ["error"] = "The built-in AI is not set up in this version." }, 503); return; }
+            string? text = null;
+            try { text = await Outbox.AiDebriefAsync(facts, J.Str(body?["pilot"]), check, ctx.RequestAborted); }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ctx.RequestAborted.IsCancellationRequested) { }
+            if (text is null) await Json(ctx, new JsonObject { ["error"] = "The NAVDECK AI could not be reached. Try again later." }, 502);
             else await Text(ctx, text);
         });
 
