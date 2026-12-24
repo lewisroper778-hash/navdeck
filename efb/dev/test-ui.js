@@ -627,10 +627,10 @@ async function sign(page) {
     check(/Sam Carter/.test(await page.locator('#board-card tbody tr').first().innerText()), 'leaderboard can be ranked by profit');
     check(/Smoothest landing this week/i.test(await page.locator('#board-card').innerText()) && await page.locator('#board-card tbody tr').count() === 4, 'the community leaderboard shows the week and the smoothest landing');
     await tab('report');
-    const pages = await report.$$eval('.sheet', els => els.map(e => ({ title: e.dataset.title, w: e.offsetWidth, h: e.offsetHeight, over: e.querySelector('.body').scrollHeight > e.querySelector('.body').clientHeight + 2, tables: e.querySelectorAll('table').length })));
-    const titles = pages.map(p => p.title);
-    check(pages.every(p => p.w > p.h), 'journey log pages are landscape: ' + titles.join(' | '));
-    check(titles[0] === 'Flight summary' && titles[1] === 'Load and fuel' && titles[2] === 'Navigation log' && titles[titles.length - 1] === "Commander's certification", 'journey log goes page by page: ' + titles.join(' | '));
+    const pages = await report.$$eval('.sheet', els => els.map(e => ({ title: e.dataset.title, w: e.offsetWidth, h: e.offsetHeight, over: e.querySelector('.body').scrollHeight > e.querySelector('.body').clientHeight + 2, tables: e.querySelectorAll('table').length, parts: [...e.querySelectorAll('.part')].map(x => x.dataset.title) })));
+    const titles = pages.flatMap(p => [p.title, ...p.parts]);
+    check(pages.every(p => p.h > p.w), 'journey log pages are A4 portrait: ' + titles.join(' | '));
+    check(titles[0] === 'Flight summary' && titles[1] === 'Load and fuel' && titles[2] === 'Navigation log' && titles[titles.length - 1] === "Commander's certification", 'journey log goes page by page (short parts share a sheet when they fit): ' + titles.join(' | '));
     check(pages.filter(p => p.title === 'Navigation log').every(p => p.tables === 1), 'the waypoints are on their own page');
     check(titles.includes('Route flown') && await report.locator('.routemap svg path.flown').count() === 1 && await report.locator('.routemap svg path.plan').count() === 1 && await report.locator('.profile svg path.pline').count() === 1,
       'journey log has a map of the planned and flown route with a height profile');
@@ -643,14 +643,14 @@ async function sign(page) {
     const guess = await report.evaluate(() => import('/js/airlines.js').then(m => [m.airlineOf({ flightNo: 'EZY45TK' })?.name, m.airlineOf({ callsign: 'U22041' })?.name, m.airlineOf({ flightNo: 'FR1234' })?.name, m.airlineOf({ flightNo: 'XYZ1' })]));
     check(guess[0] === 'easyJet' && guess[1] === 'easyJet' && guess[2] === 'Ryanair' && guess[3] === null, 'airline recognised from ICAO or IATA flight numbers: ' + JSON.stringify(guess));
     check(/GSX RECEIPTS/i.test(text) && /Signed and closed/.test(text), 'journey log ends with GSX receipts and carries the PIC signature');
-    await report.pdf({ path: path.join(OUT, 'journey-log.pdf'), format: 'A4', landscape: true, printBackground: true });
+    await report.pdf({ path: path.join(OUT, 'journey-log.pdf'), format: 'A4', landscape: false, printBackground: true });
     await report.screenshot({ path: path.join(OUT, '17-journey-log.png'), fullPage: true });
     const srId = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => Object.values(s.safety.reports).find(r => r.status === 'closed')?.id));
     await report.goto(`${BASE}/report.html?embed=1&safety=${srId}`);
     await report.waitForFunction(() => window.reportReady === true);
     const srPdfText = await report.locator('#page').innerText();
     check(/SR-\d{4}-\d{4}/.test(srPdfText) && /What happened/i.test(srPdfText) && /closed/i.test(srPdfText) && await report.locator('.sheet').count() === 1, 'a closed safety report prints as a one-page PDF for the safety reports folder');
-    await report.pdf({ path: path.join(OUT, 'safety-report.pdf'), format: 'A4', landscape: true, printBackground: true });
+    await report.pdf({ path: path.join(OUT, 'safety-report.pdf'), format: 'A4', landscape: false, printBackground: true });
 
     // phone-width sanity check
     const small = await browser.newContext({ viewport: { width: 820, height: 1180 } });

@@ -29,8 +29,8 @@ function pickTheme() {
   DARK = dark;
   document.documentElement.classList.toggle('dark', dark);
 }
-const NAV_ROWS = 20;        // waypoints per page
-const RECEIPT_ROWS = 15;    // receipts per page
+const NAV_ROWS = 34;        // waypoints per page
+const RECEIPT_ROWS = 26;    // receipts per page
 
 const cell = (label, value, small, cls = '') => h('div', null, h('span', { class: 'lbl' }, label), h('b', { class: cls }, value ?? '--'), small ? h('small', null, small) : null);
 const tbl = (heads, rows, foot) => h('table', null,
@@ -299,12 +299,64 @@ function build() {
           h('div', { style: { marginTop: '1.5mm' } }, h('b', null, pic), h('span', { class: 'note' }, '   Pilot in command'))),
         h('div', { class: 'seal' + (f.closed ? '' : ' draft') }, f.closed ? `${(airline?.icao || 'NAVDECK')}\nSIGNED\n${fmtT(f.closed.time)}Z` : 'NOT\nSIGNED')))));
 
-  // page numbers and the contents list on the last page
-  sheets.forEach((s, i) => { s.querySelector('.pg').textContent = `Page ${i + 1} of ${sheets.length}`; });
-  sheets[sheets.length - 1].querySelector('#contents').replaceChildren(...sheets.map((s, i) => h('tr', null, td(h('b', null, s.dataset.title)), td(String(i + 1), 'num'))));
   document.getElementById('page').replaceChildren(...sheets);
+  pack(sheets);
+  number();
   fit();
   if (l) drawTouchdown(plot, l, { light: !DARK, ratio: 2 });
+}
+
+// Page numbers and the contents list on the last page (parts that share a sheet are listed with it).
+function number() {
+  const sheets = [...document.querySelectorAll('#page > .sheet')];
+  const titles = s => [s.dataset.title, ...[...s.querySelectorAll('.part')].map(p => p.dataset.title)];
+  sheets.forEach((s, i) => { s.querySelector('.pg').textContent = `Page ${i + 1} of ${sheets.length}`; });
+  document.getElementById('contents')?.replaceChildren(...sheets.flatMap((s, i) => titles(s).map(t => h('tr', null, td(h('b', null, t)), td(String(i + 1), 'num')))));
+}
+// After the fonts and the logo have loaded: a part that no longer fits moves to a sheet of its own.
+function relieve() {
+  let moved = false;
+  for (const s of [...document.querySelectorAll('#page > .sheet')]) {
+    const body = s.querySelector('.body');
+    const part = [...body.querySelectorAll(':scope > .part')].pop();
+    if (!part || body.scrollHeight <= body.clientHeight + 1) continue;
+    const copy = s.cloneNode(true);
+    copy.dataset.title = part.dataset.title;
+    copy.querySelector('.head .title').replaceChildren(...part.querySelector('.part-head').cloneNode(true).childNodes);
+    const cb = copy.querySelector('.body');
+    part.querySelector('.part-head').remove();
+    cb.replaceChildren(...part.childNodes);
+    part.remove();
+    s.after(copy);
+    moved = true;
+  }
+  if (moved) number();
+}
+
+// A4 portrait has room for two of the shorter pages on one sheet: Load and fuel goes under the Flight summary,
+// Approach and service under Landing, and the Commander's certification under the page before it, as long as it fits.
+const PAIRS = { 'Load and fuel': ['Flight summary'], 'Approach and service': ['Landing'], "Commander's certification": ['Ground handling and charges', 'Occurrences', 'Approach and service', 'Landing'] };
+function pack(sheets) {
+  for (let i = 1; i < sheets.length; i++) {
+    const s = sheets[i], prev = sheets[i - 1];
+    const into = PAIRS[s.dataset.title];
+    if (!into || !(into.includes(prev.dataset.title) || [...prev.querySelectorAll('.part')].some(p => into.includes(p.dataset.title)))) continue;
+    const body = prev.querySelector('.body');
+    const head = s.querySelector('.head .title');
+    const part = h('div', { class: 'part', 'data-title': s.dataset.title },
+      h('div', { class: 'part-head' }, h('b', null, s.dataset.title), head.querySelector('small') && h('small', null, head.querySelector('small').textContent)));
+    const kids = [...s.querySelector('.body').childNodes];
+    part.append(...kids);
+    body.append(part);
+    if (body.scrollHeight > body.clientHeight * 0.93) {   // does not fit (with room for the fonts and logo to load): a sheet of its own
+      s.querySelector('.body').append(...kids);
+      part.remove();
+      continue;
+    }
+    s.remove();
+    sheets.splice(i, 1);
+    i--;
+  }
 }
 
 // ------------------------------------------------------------------ a safety report on one page (report.html?safety=<id>)
@@ -430,7 +482,7 @@ function profileSvg(track) {
 // On screen the pages are scaled down to fit the window; printing always uses the real size.
 function fit() {
   const w = document.documentElement.clientWidth;
-  document.documentElement.style.setProperty('--fit', String(Math.min(1, (w - 24) / 1123)));
+  document.documentElement.style.setProperty('--fit', String(Math.min(1, (w - 24) / 794)));
 }
 addEventListener('resize', fit);
 
@@ -452,6 +504,7 @@ async function start() {
   // wait (up to 5 s) for the fonts and the airline logo so they are in the PDF
   await Promise.race([new Promise(r => setTimeout(r, 5000)), Promise.all([document.fonts?.ready, ...[...document.images].map(img => (img.complete ? null : new Promise(r => { img.addEventListener('load', r, { once: true }); img.addEventListener('error', r, { once: true }); })))])]);
   await new Promise(r => setTimeout(r, 50));   // let a failed logo switch to its fallback
+  if (!q.get('safety')) relieve();
   window.reportReady = true;
   try { window.chrome?.webview?.postMessage('report-ready'); } catch { /* not in the Windows app */ }
   if (q.get('print')) setTimeout(() => window.print(), 400);
