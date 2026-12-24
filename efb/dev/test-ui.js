@@ -610,6 +610,27 @@ async function sign(page) {
     check(/British Airways \(BA \/ BAW\)/.test(text), 'journey log names the airline from the flight');
     check(/SR-\d{4}-0001/.test(text), 'journey log lists the flight\'s safety reports');
     check(/Flaps\s+T\/O 1\+F\s+·\s+LDG 3/i.test(text), 'journey log shows the flap settings');
+    // a long route and many receipts carry on over several pages: no page is cut off, every waypoint is printed,
+    // and passenger satisfaction is under the ground handling and charges
+    const saved = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => ({ navlog: s.flight.navlog, receipts: s.flight.gsx?.receipts || [] })));
+    const longNav = Array.from({ length: 80 }, (_, i) => ({ ident: 'LONG' + i, via: 'UL' + i, type: 'wpt', alt: 37000, planT: i * 90, planFob: 9000 - i * 50 }));
+    const manyRc = Array.from({ length: 45 }, (_, i) => ({ time: new Date(Date.now() - i * 60000).toISOString(), type: i % 2 ? 'Catering' : 'Fuel', text: 'Receipt ' + i, amount: 50 + i, currency: 'GBP' }));
+    await post('/api/patch', { doc: 'flight', ops: [{ op: 'set', path: ['navlog'], value: longNav }, { op: 'set', path: ['gsx', 'receipts'], value: manyRc }] });
+    await report.goto(`${BASE}/report.html`);
+    await report.waitForFunction(() => window.reportReady === true);
+    const lay = await report.evaluate(() => {
+      const sheets = [...document.querySelectorAll('#page > .sheet')];
+      const rowsOf = t => sheets.filter(s => (s.dataset.cont || s.dataset.title) === t).reduce((a, s) => a + (s.querySelector('tbody')?.rows.length || 0), 0);
+      const gh = sheets.filter(s => (s.dataset.cont || s.dataset.title) === 'Ground handling and charges');
+      return { cut: sheets.filter(s => { const b = s.querySelector('.body'); return b.scrollHeight > b.clientHeight + 1; }).map(s => s.dataset.title),
+        nav: rowsOf('Navigation log'), navPages: sheets.filter(s => (s.dataset.cont || s.dataset.title) === 'Navigation log').length,
+        ghPages: gh.length, paxOnLast: /Passenger satisfaction/i.test(gh[gh.length - 1]?.innerText || ''), parts: /part 2 of/i.test(document.body.innerText) };
+    });
+    check(lay.cut.length === 0 && lay.nav === 80 && lay.navPages >= 3 && lay.parts, 'a long flight plan carries on over several pages and no page is cut off ' + JSON.stringify(lay));
+    check(lay.ghPages >= 2 && lay.paxOnLast, 'many receipts carry on over pages, with passenger satisfaction under them on the same page ' + JSON.stringify({ ghPages: lay.ghPages, paxOnLast: lay.paxOnLast }));
+    await post('/api/patch', { doc: 'flight', ops: [{ op: 'set', path: ['navlog'], value: saved.navlog }, { op: 'set', path: ['gsx', 'receipts'], value: saved.receipts }] });
+    await report.goto(`${BASE}/report.html?id=${id}`);
+    await report.waitForFunction(() => window.reportReady === true);
     // stream overlays for OBS: every style follows the live flight on a transparent page
     const ov = await ctx.newPage({ viewport: { width: 1920, height: 1080 } });
     ov.on('pageerror', e => errors.push('overlay pageerror: ' + e.message));

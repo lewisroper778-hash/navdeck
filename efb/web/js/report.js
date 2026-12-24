@@ -29,8 +29,6 @@ function pickTheme() {
   DARK = dark;
   document.documentElement.classList.toggle('dark', dark);
 }
-const NAV_ROWS = 34;        // waypoints per page
-const RECEIPT_ROWS = 26;    // receipts per page
 
 const cell = (label, value, small, cls = '') => h('div', null, h('span', { class: 'lbl' }, label), h('b', { class: cls }, value ?? '--'), small ? h('small', null, small) : null);
 const tbl = (heads, rows, foot) => h('table', null,
@@ -40,7 +38,6 @@ const td = (v, cls) => h('td', { class: cls || '' }, v);
 const block = (title, ...kids) => h('div', { class: 'blk' }, h('h2', null, title), ...kids);
 const z = iso => (iso ? fmtT(iso) + 'z' : '--:--');
 const plan = min => (min != null ? fmtDur(min * 60000) : '--');
-const chunk = (list, n) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out.length ? out : [[]]; };
 const toWr = kg => Math.round(Number(fmtW(kg, false).replace(/[^\d.-]/g, '')) / 10) * 10;
 const PLANE = '<svg viewBox="0 0 24 24"><path d="M21 12l-7-2-4-7H8l2 7-5 1-2-2H2l1 3-1 3h1l2-2 5 1-2 7h2l4-7z"/></svg>';
 
@@ -162,8 +159,8 @@ function build() {
   // ------------------------------------------------------------------ 3. navigation log (waypoints on their own pages)
   const times = navTimes(f);
   const fixes = f.navlog.map((x, i) => ({ x, i })).filter(({ x }) => !(st.hideTocTod && (x.type === 'toc' || x.type === 'tod')));
-  const navPages = chunk(fixes, NAV_ROWS);
-  navPages.forEach((rows, n) => sheet('Navigation log', `${f.dep}-${arr}${navPages.length > 1 ? `  ·  part ${n + 1} of ${navPages.length}` : ''}  ·  fuel in ${wUnit()}`,
+  // every waypoint goes on one sheet first; flow() then spreads it over as many pages as it needs
+  [fixes].forEach((rows, n, navPages) => sheet('Navigation log', `${f.dep}-${arr}  ·  fuel in ${wUnit()}`,
     h('div', { class: 'blk' }, rows.length ? tbl(['Fix', 'Airway', '#Altitude', '#Planned', '#Actual', '#Time', '#Plan FOB', '#Actual FOB', '#Fuel vs plan'], rows.map(({ x, i }) => {
       const d = x.fob != null && x.planFob != null ? x.fob - x.planFob : null;
       const late = x.ata && times[i].plan ? Math.round((Date.parse(x.ata) - Date.parse(times[i].plan)) / 60000) : null;
@@ -172,7 +169,8 @@ function build() {
         td(late == null ? '' : late === 0 ? 'on time' : (late > 0 ? '+' : '−') + Math.abs(late) + ' min', 'num ' + (late > 2 ? 'warn' : '')),
         td(fmtW(x.planFob, false), 'num muted'), td(fmtW(x.fob, false), 'num'), td(d == null ? '' : fmtSignedW(d), 'num ' + (d == null ? '' : d >= 0 ? 'good' : 'bad')));
     })) : h('div', { class: 'none' }, 'No route was loaded for this flight.'),
-    n === navPages.length - 1 && f.route ? h('p', { class: 'note mono', style: { marginTop: '3mm' } }, 'Route: ' + f.route) : null)));
+    n === navPages.length - 1 && f.route ? h('p', { class: 'note mono tail', style: { marginTop: '3mm' } }, 'Route: ' + f.route) : null)));
+  sheets[sheets.length - 1].dataset.flow = '1';
 
   // ------------------------------------------------------------------ route flown: map of planned against flown, and the height profile
   const track = (f.track || []).filter(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]));
@@ -220,6 +218,16 @@ function build() {
             return h('tr', null, td(z(c.time), 'mono'), td(fmtW(c.fob, false), 'num'), td(fmtW(c.plan, false), 'num muted'), td(d == null ? '' : fmtSignedW(d), 'num ' + (d == null ? '' : d >= 0 ? 'good' : 'bad')));
           }))] : null)));
 
+  // passenger satisfaction: under the ground handling and charges when there are receipts, else with the approach
+  const receipts = f.gsx.receipts || [], hasReceipts = receipts.length > 0;
+  const paxS = f.scores ? { stars: f.scores.paxStars, factors: f.scores.paxFactors || [] } : passengerScore(f);
+  const paxBlock = full => block('Passenger satisfaction',
+    h('div', { class: 'stars-print' }, starsText(paxS.stars), h('b', null, ` ${paxS.stars} / 5`), full ? h('small', { class: 'muted', style: { fontSize: '9pt', letterSpacing: '0' } }, `  from ${paxS.factors.length ? paxS.factors.length + ' things the passengers noticed' : 'a smooth, uneventful flight'}`) : null),
+    paxS.factors.length
+      ? tbl(full ? ['Item', 'What the passengers noticed', '#Effect'] : ['Item', 'Detail'], paxS.factors.slice(0, full ? 20 : 9).map(x => h('tr', null, td(h('b', null, x.label)), td(x.text, x.pts < 0 ? 'bad' : ''),
+          full ? td(x.pts == null ? '' : (x.pts > 0 ? '+' : x.pts < 0 ? '−' : '') + num(Math.abs(x.pts), 2).replace(/\.?0+$/, '') + ' ★', 'num ' + (x.pts < 0 ? 'bad' : x.pts > 0 ? 'good' : '')) : null)))
+      : h('div', { class: 'none' }, 'Nothing to report: the passengers were happy.'));
+
   // ------------------------------------------------------------------ approach, passengers and economics (V2.0)
   if (f.approach || f.scores || f.times.in) {
     const ap = f.approach;
@@ -235,9 +243,8 @@ function build() {
           cell('Approach speed', ap.vapp != null ? ap.vapp + ' kt' : '--', ap.speedRangeKt != null ? `${ap.speedRangeKt} kt spread below 1,000 ft` : null),
           cell('Max sink below 1,000 ft', ap.maxSinkFpm != null ? num(ap.maxSinkFpm) + ' fpm' : '--', ap.avgDevFt != null ? `average ${ap.avgDevFt} ft off the glidepath` : null)))
         : null,
-      h('div', { class: 'cols c3' },
-        block('Passenger satisfaction', h('div', { class: 'stars-print' }, starsText(pax.stars), h('b', null, ` ${pax.stars} / 5`)),
-          pax.factors.length ? tbl(['Item', 'Detail'], pax.factors.slice(0, 9).map(x => h('tr', null, td(h('b', null, x.label)), td(x.text, x.pts < 0 ? 'bad' : '')))) : h('div', { class: 'none' }, 'Nothing to report.')),
+      h('div', { class: hasReceipts ? 'cols c2' : 'cols c3' },
+        hasReceipts ? null : paxBlock(false),
         block('Punctuality', h('div', { class: 'form f2' },
           cell('Departure', delayText(ot.depDelayMin), t.std ? 'against STD ' + z(t.std) : 'no STD', ot.depDelayMin > 15 ? 'bad' : ''),
           cell('Arrival', delayText(ot.arrDelayMin), t.sta ? 'against STA ' + z(t.sta) : 'no STA', ot.arrDelayMin > 15 ? 'bad' : ''),
@@ -263,15 +270,14 @@ function build() {
   }
 
   // ------------------------------------------------------------------ ground handling (only when there are receipts)
-  const rc = f.gsx.receipts || [];
+  const rc = receipts;
   if (rc.length) {
     const total = rc.reduce((a, r) => a + (r.amount || 0), 0);
     const cur = st.currency || rc[0]?.currency || '';
     const AIRPORT = ['Landing fee', 'Ground handling', 'Navigation charges', 'Passenger charges'];
     const sum = test => rc.filter(test).reduce((a, r) => a + (r.amount || 0), 0);
-    const pages = chunk(rc, RECEIPT_ROWS);
-    pages.forEach((rows, n) => sheet('Ground handling and charges', `GSX receipts and airport charges${pages.length > 1 ? `  ·  part ${n + 1} of ${pages.length}` : ''}`,
-      n === 0 ? h('div', { class: 'kpis' },
+    [rc].forEach((rows, n, pages) => sheet('Ground handling and charges', 'GSX receipts and airport charges',
+      n === 0 ? h('div', { class: 'kpis lead' },
         h('div', { class: 'kpi' }, h('span', { class: 'lbl' }, 'Fuel'), h('b', null, num(sum(r => r.type === 'Fuel'), 2)), h('small', null, cur)),
         h('div', { class: 'kpi' }, h('span', { class: 'lbl' }, 'Ground services'), h('b', null, num(sum(r => r.type !== 'Fuel' && !AIRPORT.includes(r.type)), 2)), h('small', null, cur)),
         h('div', { class: 'kpi' }, h('span', { class: 'lbl' }, 'Airport and navigation'), h('b', null, num(sum(r => AIRPORT.includes(r.type)), 2)), h('small', null, cur)),
@@ -279,7 +285,10 @@ function build() {
         h('div', { class: 'kpi' }, h('span', { class: 'lbl' }, 'Total'), h('b', null, num(total, 2)), h('small', null, cur))) : null,
       block('GSX receipts and invoices', tbl(['Time', 'Service', 'Details', '#Amount'],
         rows.map(r => h('tr', null, td(z(r.time), 'mono'), td(h('b', null, r.type)), td(r.text), td(`${num(r.amount, 2)} ${r.currency || ''}`, 'num'))),
-        n === pages.length - 1 ? h('tr', { class: 'total' }, td(''), td(''), td('Total'), td(`${num(total, 2)} ${cur}`, 'num')) : null))));
+        n === pages.length - 1 ? h('tr', { class: 'total' }, td(''), td(''), td('Total'), td(`${num(total, 2)} ${cur}`, 'num')) : null)),
+      // passenger satisfaction on the same page, after the last receipt
+      h('div', { class: 'tail', style: { marginTop: '6mm' } }, paxBlock(true))));
+    sheets[sheets.length - 1].dataset.flow = '1';
   }
 
   // ------------------------------------------------------------------ commander's certification
@@ -301,6 +310,7 @@ function build() {
 
   document.getElementById('page').replaceChildren(...sheets);
   pack(sheets);
+  flow();
   number();
   fit();
   if (l) drawTouchdown(plot, l, { light: !DARK, ratio: 2 });
@@ -313,9 +323,42 @@ function number() {
   sheets.forEach((s, i) => { s.querySelector('.pg').textContent = `Page ${i + 1} of ${sheets.length}`; });
   document.getElementById('contents')?.replaceChildren(...sheets.flatMap((s, i) => titles(s).map(t => h('tr', null, td(h('b', null, t)), td(String(i + 1), 'num')))));
 }
+// Long tables (the navigation log, the receipts) carry on over as many pages as they need: rows that do not fit
+// move to a continuation page, and every page says "part 2 of 3". It is measured, so it works whatever the fonts,
+// the theme or the length of the route. Run again once the fonts have loaded (they can make rows taller).
+function flow() {
+  let changed = false;
+  const title = s => s.dataset.cont || s.dataset.title;
+  for (let guard = 0; guard < 80; guard++) {
+    const s = [...document.querySelectorAll('#page > .sheet[data-flow]')].find(x => { const b = x.querySelector('.body'); return x.querySelector('tbody')?.rows.length > 1 && b.scrollHeight > b.clientHeight + 1; });
+    if (!s) break;
+    const body = s.querySelector('.body'), tbody = body.querySelector('tbody');
+    let next = s.nextElementSibling;
+    if (next?.dataset.cont !== title(s)) {
+      // a new continuation page: the same page with an empty table, without the first page's totals
+      next = s.cloneNode(true);
+      next.dataset.cont = title(s);
+      next.querySelectorAll('.lead').forEach(x => x.remove());
+      next.querySelector('tbody').replaceChildren();
+      s.querySelectorAll('.tail').forEach(x => x.remove());          // what comes after the table goes on the last page
+      s.after(next);
+    }
+    const into = next.querySelector('tbody');
+    while (body.scrollHeight > body.clientHeight + 1 && tbody.rows.length > 1) into.prepend(tbody.rows[tbody.rows.length - 1]);
+    changed = true;
+  }
+  // "part 2 of 3" on every page of a table that needed more than one
+  for (const first of document.querySelectorAll('#page > .sheet[data-flow]:not([data-cont])')) {
+    const parts = [first]; for (let x = first.nextElementSibling; x?.dataset.cont === first.dataset.title; x = x.nextElementSibling) parts.push(x);
+    const base = first.dataset.sub ??= first.querySelector('.head .title small')?.textContent || '';
+    parts.forEach((p, i) => { const sm = p.querySelector('.head .title small'); if (sm) sm.textContent = parts.length > 1 ? `${base}  ·  part ${i + 1} of ${parts.length}` : base; });
+  }
+  return changed;
+}
+
 // After the fonts and the logo have loaded: a part that no longer fits moves to a sheet of its own.
 function relieve() {
-  let moved = false;
+  let moved = flow();
   for (const s of [...document.querySelectorAll('#page > .sheet')]) {
     const body = s.querySelector('.body');
     const part = [...body.querySelectorAll(':scope > .part')].pop();
@@ -343,7 +386,7 @@ function pack(sheets) {
     if (!into || !(into.includes(prev.dataset.title) || [...prev.querySelectorAll('.part')].some(p => into.includes(p.dataset.title)))) continue;
     const body = prev.querySelector('.body');
     const head = s.querySelector('.head .title');
-    const part = h('div', { class: 'part', 'data-title': s.dataset.title },
+    const part = h('div', { class: 'part tail', 'data-title': s.dataset.title },
       h('div', { class: 'part-head' }, h('b', null, s.dataset.title), head.querySelector('small') && h('small', null, head.querySelector('small').textContent)));
     const kids = [...s.querySelector('.body').childNodes];
     part.append(...kids);
