@@ -7,6 +7,7 @@ import { S, h, fmtT, fmtW, fmtDur, num, wUnit } from './core.js';
 import { navTimes } from './tabs/navlog.js';
 import { phaseLabel } from './phase.js';
 import { chooseFlaps } from './flaps.js';
+import { flightSteps } from './steps.js';
 
 const live = sim => !!(sim?.connected && sim.hasPosition);
 const z = iso => (iso ? fmtT(iso) + 'z' : '--:--');
@@ -46,9 +47,9 @@ export function pfd(f = S.flight, sim = S.sim) {
   const phase = phaseLabel(f);
   const box = (cls, top, bottom) => h('div', { class: 'fma-box ' + cls }, h('b', null, top), h('small', null, bottom || '\u00a0'));
   const fma = h('div', { class: 'fma' },
-    box(f.closed ? 'g' : f.diversion && !f.times.on ? 'a' : 'g', phase.toUpperCase(), f.closed ? 'SIGNED ' + z(f.closed.time) : 'PHASE'),
+    box(f.closed ? 'g' : f.diversion && !f.times.on ? 'a' : 'g', ({ 'At the gate': 'GATE', 'On blocks': 'IN BLOCKS', Closed: 'CLOSED' }[phase] || (phase.startsWith('Diverting') ? 'DIVERT' : phase.toUpperCase())), f.closed ? 'SIGNED ' + z(f.closed.time) : 'PHASE'),
     box('c', next ? next.ident : f.times.on ? 'LANDED' : '----', next && sim?.nextDistNm != null && on ? num(sim.nextDistNm) + ' NM' : 'NEXT FIX'),
-    box(diff == null ? 'w' : diff >= 0 ? 'g' : 'a', diff == null ? 'FUEL' : (diff >= 0 ? '+' : '−') + fmtW(Math.abs(diff), false) + ' ' + wUnit().toUpperCase(), 'VS PLAN'),
+    box(diff == null ? 'w' : diff >= 0 ? 'g' : 'a', diff == null ? 'FUEL' : (diff >= 0 ? '+' : '−') + fmtW(Math.abs(diff), false), diff == null ? 'VS PLAN' : wUnit().toUpperCase() + ' VS PLAN'),
     box('w', z(eta(f)), f.times.on ? 'ON' : 'ETA'),
     box(on ? 'g' : 'a', on ? 'TRK' : 'NO TRK', on ? 'LIVE' : sim?.hostLost ? 'NO HOST' : 'NO SIM'));
   const read = (cls, label, value, sub, flag) => h('div', { class: 'pfd-read ' + cls }, h('small', null, label),
@@ -99,4 +100,19 @@ export function mcdu(f = S.flight) {
     line('T.O FLAPS', flap('takeoff', 'l'), 'LDG FLAPS', flap('landing', 'r'), 'keys'),
     h('div', { class: 'mc-scratch' }, f.route || 'NO ROUTE'),
     h('span', { class: 'du-id' }, 'MCDU'));
+}
+
+// On the ground before departure the left screen is the pre-flight checklist: every step, done, automatic or to do.
+export function checklistDu(f = S.flight) {
+  const steps = flightSteps(f).filter(x => x.id !== 'landing' && x.id !== 'ldgflaps' && x.id !== 'sign' && x.id !== 'ga');
+  const done = steps.filter(x => x.state === 'done').length;
+  const mark = { done: '✓', todo: '!', auto: 'A', later: '·' };
+  return h('div', { class: 'du du-check', id: 'du-check' },
+    h('div', { class: 'ck-title' }, h('b', null, 'PRE-FLIGHT'), h('span', { class: done === steps.length ? 'g' : 'c' }, `${done}/${steps.length} DONE`)),
+    h('ol', { class: 'ck-list' }, steps.map(x => h('li', { class: 'ck ' + x.state, title: x.detail },
+      h('i', null, mark[x.state]), h('b', null, x.title.toUpperCase()), h('span', { class: 'ck-dots' }),
+      x.state === 'todo' && x.action ? h('button', { class: 'ck-do', onclick: x.action.run }, x.action.label.toUpperCase())
+        : h('em', null, x.state === 'done' ? 'DONE' : x.state === 'auto' ? 'AUTO' : '')))),
+    h('div', { class: 'ck-note' }, 'A = recorded automatically from the simulator'),
+    h('span', { class: 'du-id' }, 'ECAM'));
 }

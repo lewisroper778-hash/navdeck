@@ -3,6 +3,7 @@ import { routeTabs } from '../sections.js';
 import { S, h, fmtT, fmtW, fmtSignedW, fmtAlt, fmtDur, setF, setS, nowIso, addNotice, num, wUnit, now, patch } from '../core.js';
 import { editTime, editWeight, recordFuelCheck } from '../actions.js';
 import { modal, confirmBox, toast } from '../widgets.js';
+import { deckTop, deckLive, faultsCard } from './flight.js';
 
 // Planned time over each fix, and the estimate revised by how early or late the flight is running.
 export function navTimes(f) {
@@ -173,7 +174,7 @@ export default {
   deps: ['flight', 'settings'],
   render(root) {
     const f = S.flight, st = S.settings;
-    root.append(h('div', { class: 'page-head' }, h('h2', null, 'Route'), routeTabs('navlog'), h('div', { class: 'spacer' }),
+    root.append(h('div', { class: 'page-head' }, h('h2', null, 'Cruise'), routeTabs('navlog'), h('div', { class: 'spacer' }),
       undo && undo.flightId === f.id && !f.closed && h('button', { class: 'btn small', onclick: undoRemove }, 'Undo: ' + undo.label.split(':')[0]),
       h('span', { class: 'muted' }, 'Hide TOC and TOD'),
       h('button', { class: 'switch' + (st.hideTocTod ? ' on' : ''), 'aria-label': 'Hide TOC and TOD', onclick: () => setS(['hideTocTod'], !st.hideTocTod) })));
@@ -183,11 +184,12 @@ export default {
         fuelChecksCard(), diversionCard()));
       return;
     }
-    root.append(h('div', { class: 'grid' },
+    if (f.dep) root.append(deckTop());
+    root.append(h('div', { class: 'grid', style: { marginTop: '22px' } },
       h('div', { class: 'card c12' }, h('h3', null, 'Progress', h('span', { class: 'spacer' }), h('span', { class: 'tag accent' }, 'Values in colour were logged automatically. Tap any value to change it.')), summary()),
       h('div', { class: 'card c12', style: { padding: '6px 6px 2px' } }, table()),
-      fuelChecksCard(), diversionCard()));
+      fuelChecksCard(), diversionCard(), faultsCard()));
     liveNext(S.sim);
   },
-  live: liveNext,
+  live(sim) { liveNext(sim); deckLive(sim); },
 };

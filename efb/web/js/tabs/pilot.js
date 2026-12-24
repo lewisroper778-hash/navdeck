@@ -7,6 +7,8 @@ import { money, starsText } from '../scores.js';
 import { newFromSimbrief } from '../actions.js';
 import { flightProgress } from '../progress.js';
 import { phaseLabel } from '../phase.js';
+import { historyCard, phasePageFor } from './flight.js';
+import { newBlank } from '../actions.js';
 
 // The start page leads into flying: carry on with the loaded flight, or load the next one.
 function goCard() {
@@ -18,12 +20,13 @@ function goCard() {
         h('span', { class: 'fs-line' }, h('span', { class: 'fs-fill', style: { width: p } }), h('span', { class: 'fs-plane', style: { left: p }, html: '<svg viewBox="0 0 24 24"><path d="M21 12l-7-2-4-7H8l2 7-5 1-2-2H2l1 3-1 3h1l2-2 5 1-2 7h2l4-7z"/></svg>' })),
         h('b', null, f.diversion?.to || f.arr)),
       h('div', { class: 'go-text' }, h('b', null, `${f.flightNo || f.callsign || 'Your flight'}: ${phaseLabel(f)}`), h('small', null, [f.type, f.reg, f.depName && f.arrName ? `${f.depName} to ${f.arrName}` : null].filter(Boolean).join(' · '))),
-      h('span', { class: 'btn primary' }, 'Open the flight'));
+      h('span', { class: 'btn primary' }, 'Open ' + ({ preflight: 'Pre-flight', departure: 'Departure', navlog: 'Cruise', descent: 'Descent', arrival: 'Arrival' }[phasePageFor(f)] || 'the flight')));
   }
   return h('div', { class: 'card c12 go-card' },
-    h('div', { class: 'go-text' }, h('b', null, f.closed ? 'Ready for the next flight' : 'No flight loaded'),
-      h('small', null, 'Load your SimBrief plan. Boarding, block times, waypoints, fuel and the landing are recorded from the simulator.')),
-    h('button', { class: 'btn primary', onclick: newFromSimbrief }, 'Load SimBrief plan'));
+    h('div', { class: 'go-text' }, h('b', null, f.closed ? 'Ready for the next flight' : 'Import your flight plan'),
+      h('small', null, 'Your SimBrief plan opens on the Pre-flight page. Boarding, block times, waypoints, fuel and the landing are then recorded from the simulator.')),
+    h('button', { class: 'btn', onclick: newBlank }, 'Without SimBrief'),
+    h('button', { class: 'btn primary', onclick: newFromSimbrief }, 'Import flight plan'));
 }
 
 
@@ -134,6 +137,6 @@ export default {
     const c = career(S.history);
     root.append(
       h('div', { class: 'page-head' }, h('h2', null, 'Pilot')),
-      h('div', { class: 'grid' }, goCard(), idCard(c), kpis(c), landingsCard(c), recordsCard(c), airlineCard(c), punctualityCard(c), badgesCard(c), monthsCard(c), leaderboardSection()));
+      h('div', { class: 'grid' }, goCard(), idCard(c), kpis(c), landingsCard(c), recordsCard(c), airlineCard(c), punctualityCard(c), badgesCard(c), monthsCard(c), historyCard(), leaderboardSection()));
   },
 };

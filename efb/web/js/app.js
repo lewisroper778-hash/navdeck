@@ -1,6 +1,6 @@
 // App shell: navigation, top bar, themes, airline profiles, notifications and automatic company messages.
 import { S, on, loadState, connectEvents, h, api, fmtT, fmtDur, diffMs, now, usingSimClock, fmtW, fmtAlt, num, flightTitle, setF, setS, onError, addNotice, nowIso } from './core.js';
-import { airlinesReady, airlineCode, airlineOf, airlineLogoImg } from './airlines.js';
+import { airlinesReady, airlineCode, airlineOf, airlineLogoImg, activeProfile } from './airlines.js';
 import { nextStep } from './steps.js';
 import { chatBubble } from './landing-chat.js';
 import { loadLatestSimbrief } from './actions.js';
@@ -10,7 +10,7 @@ import { flightProgress } from './progress.js';
 import { phaseLabel } from './phase.js';
 import { toast, modal } from './widgets.js';
 import { defaultFlap } from './flaps.js';
-import flight from './tabs/flight.js';
+import { deck, preflight, departure, descent, arrival, phasePageFor } from './tabs/flight.js';
 import navlog, { navTimes } from './tabs/navlog.js';
 import ops from './tabs/ops.js';
 import pilot from './tabs/pilot.js';
@@ -22,7 +22,7 @@ import report from './tabs/report.js';
 import settings from './tabs/settings.js';
 import debrief, { DEBRIEF_TAB, debriefVisible } from './tabs/debrief.js';
 
-const TABS = { flight, navlog, live, scores, ops, safety, docs, report, pilot, settings, debrief };
+const TABS = { deck, preflight, departure, navlog, descent, arrival, live, scores, ops, safety, docs, report, pilot, settings, debrief };
 const view = document.getElementById('view');
 const rail = document.getElementById('rail');        // the deck: logo, the four groups and the pages of the open group
 const topbar = document.getElementById('topbar');    // the deck: simulator, clock, notifications, day or night, cabin IFE
@@ -38,18 +38,19 @@ export function activeTabs() {
   return order.map(t => ({ ...ALL_TABS.find(a => a.id === t.id), on: t.on !== false || t.id === 'settings' }));
 }
 
-// Follow the flight: when a new stage starts, show the page that matters for it.
-// Off blocks: Flight page. Takeoff: Route (NavLog). Landing: the arrival part of the Flight page. On blocks: Flight page.
-// Only on the change itself, so the pilot can still look at any page in between. Can be switched off in Settings.
-const STAGE_PAGES = [['in', 'flight'], ['on', 'flight/arrival'], ['off', 'navlog'], ['out', 'flight']];
+// Follow the flight: when a new phase starts, open its page. Pushback and take-off: Departure. Top of climb: Cruise.
+// Top of descent: Descent. Landing and on blocks: Arrival. Only on the change itself, so the pilot can still look at
+// any page in between. Can be switched off in Settings.
+const STAGE_PAGES = [['in', 'arrival'], ['on', 'arrival/landing'], ['tod', 'descent'], ['toc', 'navlog'], ['off', 'departure'], ['out', 'departure']];
+const stageAt = (f, k) => (k === 'toc' || k === 'tod' ? (f.navlog || []).find(x => x.type === k)?.ata : f.times?.[k]);
 let seenStages = null;
 function followFlight() {
-  const f = S.flight, t = f.times || {};
-  const now = new Set(STAGE_PAGES.filter(([k]) => t[k]).map(([k]) => f.id + k));
+  const f = S.flight;
+  const now = new Set(STAGE_PAGES.filter(([k]) => stageAt(f, k)).map(([k]) => f.id + k));
   const before = seenStages;
   seenStages = now;
   if (!before || f.closed || S.settings.followFlight === false) return;       // first load: no jump
-  const fresh = STAGE_PAGES.find(([k]) => t[k] && !before.has(f.id + k));
+  const fresh = STAGE_PAGES.find(([k]) => stageAt(f, k) && !before.has(f.id + k));
   if (!fresh) return;
   const page = fresh[1];
   if ('#' + page === location.hash || document.querySelector('.modal')) return;
@@ -167,13 +168,17 @@ function renderRail() {
     h('a', { class: 'brand', href: '#pilot', title: profile?.name || airlineOf(S.flight)?.name || 'NAVDECK EFB' },
       airlineLogoImg(S.flight, profile, S.settings, h),
       h('span', { class: 'brand-name' }, (profile?.icao || airlineOf(S.flight)?.icao) || 'NAVDECK')),
-    h('div', { class: 'deck-tabs' }, debrief, groups.map(group)));
+    h('div', { class: 'deck-tabs' + ((groups.find(x => x.g.id === here)?.on.length || 0) > 3 ? ' busy' : '') }, debrief, groups.map(group)));
 }
 
 // Open a page. "page/section" also scrolls to that section; old page names (Times, Landing, OCC...) still work.
 function go(hash) {
   let [id, section] = String(hash || '').split('/');
   if (id === 'ife') { location.href = 'ife.html?from=efb'; return; }   // old links to the IFE page
+  if (id === 'flight') {   // the Flight page of 2.1.3 and older links: the page for the phase the flight is in
+    id = phasePageFor(S.flight);
+    history.replaceState(null, '', '#' + id + (section ? '/' + section : ''));
+  }
   if (PAGE_ALIASES[id]) {
     const [page, sec] = PAGE_ALIASES[id].split('/');
     id = page; section = section || sec;
@@ -229,12 +234,7 @@ function refresh(doc) {
 view.addEventListener('focusout', () => setTimeout(() => { if (dirty) refresh('flight'); }, 60));
 
 // ---------------------------------------------------------------- theme and airline profile
-export function activeProfile() {
-  const list = S.settings.profiles || [];
-  return list.find(p => p.id === S.flight.profile)
-    || list.find(p => p.icao && airlineCode(S.flight) && p.icao.toUpperCase() === airlineCode(S.flight))
-    || list.find(p => p.id === S.settings.activeProfile) || null;
-}
+export { activeProfile };
 function applyTheme() {
   const root = document.documentElement;
   let theme = S.settings.theme;

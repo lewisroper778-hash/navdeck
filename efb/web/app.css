@@ -1036,7 +1036,7 @@ textarea.input { font-family: var(--font); color: var(--text); }
 .du { position: relative; min-width: 0; padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
 .du-id { position: absolute; right: 8px; bottom: 5px; font: 700 9.5px var(--display); letter-spacing: .14em; color: var(--faint); }
 /* FMA */
-.fma { display: grid; grid-template-columns: 1.45fr 1fr 1.1fr 1.05fr .85fr; border: 1px solid #24303a; }
+.fma { display: grid; grid-template-columns: 1.3fr 1fr 1.25fr 1.05fr .85fr; border: 1px solid #24303a; }
 :root[data-theme="day"] .fma { border-color: var(--line); }
 .fma-box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px 2px; min-width: 0; border-left: 1px solid #24303a; text-align: center; }
 :root[data-theme="day"] .fma-box { border-left-color: var(--line); }
@@ -1157,3 +1157,40 @@ textarea.input { font-family: var(--font); color: var(--text); }
   #rail { gap: 8px; }
 }
 @media (max-width: 860px) { #rail .brand { display: none; } }
+
+/* the Fly group has six pages: the other groups become icon keys so it all fits */
+@media (max-width: 1500px) { .deck-tabs.busy .deck-group:not(.open) .deck-tab .lbl { display: none; } .deck-tabs.busy .deck-group:not(.open) .deck-tab { padding: 0 11px; } }
+@media (max-width: 1300px) { .deck-tabs.busy .page-tab { padding: 0 9px; letter-spacing: .03em; } .deck-tabs.busy .deck-group.open .deck-tab .lbl { display: none; } }
+
+/* the pre-flight checklist screen */
+.du-check { gap: 8px; }
+.ck-title { display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 6px; border-bottom: 1px solid #24303a; font-family: var(--display); }
+:root[data-theme="day"] .ck-title { border-bottom-color: var(--line); }
+.ck-title b { font-size: 14px; letter-spacing: .1em; color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+.ck-title span { font: 700 11px var(--display); letter-spacing: .08em; } .ck-title .g { color: var(--data); } .ck-title .c { color: var(--label); }
+.ck-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.ck { display: flex; align-items: center; gap: 8px; min-height: 30px; font: 700 12px var(--display); letter-spacing: .04em; }
+.ck i { width: 16px; font-style: normal; text-align: center; flex: none; }
+.ck b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ck-dots { flex: 1; min-width: 10px; border-bottom: 2px dotted currentColor; opacity: .35; transform: translateY(-3px); }
+.ck em { font-style: normal; flex: none; }
+.ck.done { color: var(--data); } .ck.auto { color: var(--label); } .ck.todo { color: var(--warn); } .ck.later { color: var(--faint); }
+.ck-do { flex: none; padding: 3px 8px; border: 1.5px solid var(--warn); border-radius: 3px; background: transparent; color: var(--warn); font: 700 11px var(--display); letter-spacing: .05em; cursor: pointer; }
+.ck-do:hover { background: color-mix(in srgb, var(--warn) 15%, transparent); }
+.ck-note { font: 600 10px var(--display); color: var(--prose); letter-spacing: .04em; }
+
+/* Live: the flight deck fills the page */
+.live-deck .du-nd { min-height: 380px; }
+.live-deck .deck-units { grid-template-columns: minmax(270px, 1fr) minmax(0, 1.6fr) minmax(270px, 1fr); }
+@media (max-width: 1100px) { .live-deck .deck-units { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 1300px) { .deck-tabs.busy .page-tab { padding: 0 8px; font-size: 11.5px; } }
+/* iPad portrait: the Fly pages get a row of their own under the glareshield */
+@media (max-width: 1000px) {
+  :root:has(.deck-tabs.busy) { --deck-h: calc(108px + env(safe-area-inset-top)); }
+  :root:has(.deck-tabs.busy) #deck { align-items: flex-start; padding-top: calc(env(safe-area-inset-top) + 10px); }
+  .deck-tabs.busy .deck-pages { position: absolute; left: 0; right: 0; top: calc(60px + env(safe-area-inset-top)); height: 48px; margin: 0; padding: 0 12px; gap: 4px;
+    border-left: 0; border-top: 1px solid #000; background: linear-gradient(180deg, #11161a, #0c1013); overflow-x: auto; scrollbar-width: none; }
+  :root[data-theme="day"] .deck-tabs.busy .deck-pages { background: linear-gradient(180deg, #d3d6d2, #c9cdca); border-top-color: #a9afab; }
+  .deck-tabs.busy .deck-pages .page-tab { flex: none; padding: 0 12px; font-size: 12px; }
+  .deck-tabs.busy .deck-group.open .deck-tab .lbl { display: inline; }
+}

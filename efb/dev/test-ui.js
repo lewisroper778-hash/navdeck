@@ -92,7 +92,7 @@ async function sign(page) {
     await page.evaluate(() => { location.hash = 'flight'; });
     await page.waitForTimeout(300);
     await shot('01-start');
-    check(await page.locator('text=Start a flight').count() === 1, 'start screen shown');
+    check(await page.locator('text=No flight loaded').count() >= 1, 'start screen shown');
     check(await page.locator('#rail .brand img[src="img/logo.svg"]').count() === 1, 'logo shown in the app');
     const icon = await page.evaluate(() => fetch(document.querySelector('link[rel=apple-touch-icon]').href).then(r => r.ok && r.headers.get('content-type')));
     check(/image\/png/.test(icon || ''), 'iPad home-screen icon available');
@@ -108,15 +108,16 @@ async function sign(page) {
     await page.click('text=Load SimBrief plan');
     await page.waitForSelector('text=Import a SimBrief file');
     await page.setInputFiles('.modal input[type=file]', xmlFile);
-    await page.waitForSelector('.hero:has-text("EHRD")');
+    await page.waitForSelector('#fstrip:has-text("EHRD")');
     const nav = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.flight.navlog.length));
     check(nav === 9, 'SimBrief XML file imported with its NavLog');
-    await page.click('button:has-text("Load SimBrief plan")');
+    check(await page.evaluate(() => location.hash) === '#preflight', 'an imported plan opens on the Pre-flight page');
+    await page.click('button:has-text("Re-import flight plan")');   // the plan can be imported again from Pre-flight
     await page.click('.modal-foot button:has-text("Replace")');
     await page.waitForSelector('text=Pull from SimBrief');
     await shot('00-simbrief');
     await page.click('text=Pull latest plan');
-    await page.waitForSelector('.hero:has-text("EHAM")');
+    await page.waitForSelector('#fstrip:has-text("EHAM")');
     check(true, 'latest SimBrief plan pulled by username');
     await page.waitForTimeout(300);
     const railLogo = await page.locator('#rail .brand img').getAttribute('src');
@@ -197,10 +198,10 @@ async function sign(page) {
 
     await sim('refuel'); await sim('out');
     await page.waitForTimeout(400);
-    check(await page.evaluate(() => location.hash) === '#flight' && /Now\s*Taxi out/i.test(await page.locator('#now-card').innerText()), 'pushback opens the Flight page with the taxi-out information');
+    check(await page.evaluate(() => location.hash) === '#departure' && /Now\s*Taxi out/i.test(await page.locator('#now-card').innerText()), 'pushback opens the Departure page with the taxi-out information');
     await sim('off');
     await page.waitForTimeout(400);
-    check(await page.evaluate(() => location.hash) === '#navlog', 'after takeoff the NavLog is shown');
+    check(await page.evaluate(() => location.hash) === '#departure', 'after take-off the Departure page is shown');
     for (let i = 0; i < 4; i++) await sim('fix');
     await sim('fuelcheck');
     await tab('navlog');
@@ -252,7 +253,7 @@ async function sign(page) {
     // a touchdown beyond the plotter's touchdown zone needs a safety report before closing
     {
       const patchLanding = v => fetch(BASE + '/api/patch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ doc: 'flight', ops: [{ op: 'set', path: ['landing', 'distFt'], value: v }] }) });
-      await patchLanding(3900); await page.goto(BASE + '/#flight/arrival'); await page.waitForTimeout(700);
+      await patchLanding(3900); await page.goto(BASE + '/#arrival/landing'); await page.waitForTimeout(700);
       const t = await page.locator('#view').innerText();
       check(/Outside the touchdown zone/i.test(t) && /900 ft beyond the touchdown zone/i.test(t) && /Report required/i.test(t), 'landing beyond the touchdown zone asks for a safety report: ' + (t.match(/.{0,60}(Outside the touchdown|Touchdown plotter)[\s\S]{0,200}/i)?.[0] || 'none').replace(/\s+/g, ' '));
       await page.evaluate(() => [...document.querySelectorAll('h3')].find(x => /Outside the touchdown/i.test(x.textContent))?.scrollIntoView({ block: 'center' })); await page.waitForTimeout(300); await shot('06b-tdz');
@@ -268,12 +269,12 @@ async function sign(page) {
     for (const [k, v] of Object.entries({ iasKt: 132, pitch: 3.6, bank: 0.8, windDir: 130, windKt: 5, rolloutFt: 3424, lengthFt: 7267, distFt: 1150, offsetFt: 9, gsKt: 127, rate: -126, peakG: 1.3, flareFt: 48 })) {
       await fetch(BASE + '/api/patch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ doc: 'flight', ops: [{ op: 'set', path: ['landing', k], value: v }] }) });
     }
-    await page.goto(BASE + '/#flight/arrival'); await page.waitForTimeout(600);
+    await page.goto(BASE + '/#arrival/landing'); await page.waitForTimeout(600);
     const arText = await page.locator('.ar-side').innerText();
     check(/Rollout/.test(arText) && /Runway used|Before touchdown/.test(arText) && /IAS/.test(arText) && /130/.test(arText), 'arrival sidebar shows wind, speeds, rollout and runway used');
     check(/peak g\s*1\.3\b/i.test(arText) && /flare from\s*48/i.test(arText), 'arrival sidebar shows the peak G and where the flare started');
     await page.locator('.ar-side').screenshot({ path: path.join(OUT, '06f-arrival-sidebar.png') });
-    await page.goto(BASE + '/#flight/arrival'); await page.waitForTimeout(500);
+    await page.goto(BASE + '/#arrival/landing'); await page.waitForTimeout(500);
     await page.evaluate(() => document.querySelector('.appr-chart')?.scrollIntoView());
     await shot('06b-approach');
     // a go-around the EFB missed can be logged by hand
@@ -295,16 +296,16 @@ async function sign(page) {
     check(undone.on === null && undone.landing === null, 'Undo landing clears the landing so the flight continues');
     await sim('on');
     await page.waitForTimeout(400);
-    await page.evaluate(() => { location.hash = 'flight/weather'; });
+    await page.evaluate(() => { location.hash = 'preflight/weather'; });
     await page.waitForSelector('#wx-card .wx-apt');
     const wxText = await page.locator('#wx-card').innerText();
     check(/EGLL/.test(wxText) && /EHAM/.test(wxText) && /240° at 14 kt/.test(wxText) && /gusting 38/.test(wxText) && /Runway \w+/.test(wxText) && /crosswind/i.test(wxText) && /light rain/i.test(wxText),
       'weather briefing decodes the METAR and works out the wind on the runway');
     check(/(Above|Within) the \d+ kt typical limit/.test(wxText), 'weather briefing compares the crosswind with the aircraft limit');
     await page.locator('#sec-weather').screenshot({ path: path.join(OUT, '06d-weather.png') });
-    await page.evaluate(() => { location.hash = 'flight/arrival'; });
+    await page.evaluate(() => { location.hash = 'arrival/landing'; });
     await page.waitForTimeout(300);
-    check(await page.evaluate(() => location.hash) === '#flight/arrival', 'after touchdown the Landing page is shown');
+    check(await page.evaluate(() => location.hash) === '#arrival/landing', 'after touchdown the Arrival page is shown');
     check(/Tracking\s+Landed, waiting for on blocks/.test(await page.locator('#now-card .track-row').innerText()), 'the Flight page shows what the tracking is waiting for');
     await page.click('#now-card .track-row button:has-text("Not right?")');
     await page.click('.modal .phase-opt:has-text("Airborne")');
@@ -318,13 +319,13 @@ async function sign(page) {
     await page.waitForFunction(() => /waiting for on blocks/.test(document.querySelector('#now-card .track-row')?.innerText || ''));
     const pop = await page.locator('.chat-pop .chat').count() ? await page.locator('.chat-pop .chat').innerText() : '';
     check(/fpm/.test(pop) && pop.length > 30, 'a chat message about the landing pops up at touchdown: ' + pop.replace(/\s+/g, ' ').slice(0, 120));
-    check(await page.locator('#sec-arrival .chat').count() === 1 && await page.locator('#now-card .chat').count() === 1, 'the landing chat stays on the Flight page');
+    check(await page.locator('#sec-landing .chat').count() === 1 && await page.locator('#now-card .chat').count() === 1, 'the landing chat stays on the Flight page');
     await page.screenshot({ path: path.join(OUT, '06b-landing-chat.png') });
     const lines = await page.evaluate(() => import('/js/landing-chat.js').then(m => [60, 200, 350, 500, 700, 950].map(rate => m.landingChat({ id: 'x', landing: { rate }, times: { on: 't' } }).tone)));
     check(lines.join() === 'good,good,accent,warn,bad,bad', 'the message matches the landing rate: ' + lines.join());
     await sim('in');
     await page.waitForTimeout(400);
-    check(await page.evaluate(() => location.hash) === '#flight' && /Now\s*Arrived/i.test(await page.locator('#now-card').innerText()), 'on blocks shows the Flight page with the arrival summary');
+    check(/^#arrival/.test(await page.evaluate(() => location.hash)) && /Now\s*Arrived/i.test(await page.locator('#now-card').innerText()), 'on blocks shows the Arrival page with the arrival summary');
     await page.waitForTimeout(300);
 
     await tab('times');
@@ -412,9 +413,9 @@ async function sign(page) {
     await page.waitForFunction(() => location.hash === '#pilot' || location.hash === '#debrief');
     await page.waitForTimeout(300);
     check(await page.locator('.page-head h2:has-text("Landing debrief")').count() === 0, 'the debrief cannot be reopened from the address once hidden');
-    await tab('flight');
+    await tab('pilot');
     await page.waitForTimeout(300);
-    check(await page.locator('.tbl tbody tr:has-text("EHAM")').count() >= 1, 'closed flight appears in the logbook');
+    check(await page.locator('.tbl tbody tr:has-text("EHAM")').count() >= 1, 'closed flight appears in the logbook on the Pilot page');
     const closedSummary = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.history[0]));
     check(closedSummary.paxStars >= 1 && closedSummary.paxStars <= 5 && typeof closedSummary.profit === 'number' && closedSummary.revenue > 0 && closedSummary.approachScore === 71 && closedSummary.stable === false,
       'passenger stars, profit and approach score are saved with the closed flight: ' + JSON.stringify({ s: closedSummary.paxStars, p: closedSummary.profit, a: closedSummary.approachScore }));
@@ -538,7 +539,7 @@ async function sign(page) {
     check(rules[0] === 'hardlanding' && rules[1] === 'fuel' && rules[2] === 0 && rules[3] === 0 && rules[7] === 1, 'hard landing (600 fpm) and an airliner landing below 1,500 kg need a report: ' + JSON.stringify(rules));
     check(rules[4] === 0 && rules[6] === 0 && /planned final reserve of 45 kg/.test(rules[5]), 'light aircraft (general aviation) only need a fuel report below their planned final reserve: ' + JSON.stringify(rules.slice(4, 7)));
     const shortPage = await browser.newPage({ viewport: { width: 1180, height: 700 } });
-    await shortPage.goto(BASE + '/#flight');
+    await shortPage.goto(BASE + '/#pilot');
     await shortPage.waitForSelector('#rail .deck-tab .lbl');
     // 4 groups (Fly, Log, Stats, Settings); the landing debrief is added while it is shown (closed and not yet taken back to the start page).
     // The Cabin IFE is a button of its own in the deck.

@@ -12,11 +12,10 @@ import { chooseFlaps } from '../flaps.js';
 import { flightProgress } from '../progress.js';
 import { flightPhases, phaseLabel } from '../phase.js';
 import { routeMap } from '../route-map.js';
-import { pfd, ndInfo, mcdu } from '../flight-deck.js';
+import { pfd, ndInfo, mcdu, checklistDu } from '../flight-deck.js';
 import { chatBubble } from '../landing-chat.js';
 import { weatherCard } from '../weather.js';
-import { airlineOf, airlineLogoImg } from '../airlines.js';
-import { activeProfile } from '../app.js';
+import { airlineOf, airlineLogoImg, activeProfile } from '../airlines.js';
 import { embed, section, sectionBar, watchSections } from '../sections.js';
 import loads from './loads.js';
 import times from './times.js';
@@ -24,9 +23,9 @@ import landing from './landing.js';
 
 function startCard() {
   return h('div', { class: 'card c12 start-card' },
-    h('h3', null, 'Start a flight'),
+    h('h3', null, 'No flight loaded'),
     h('div', { class: 'stack' },
-      h('p', { class: 'muted' }, 'Load your latest SimBrief plan and NAVDECK EFB fills the NavLog, fuel plan, loads and times. Once the simulator is connected, block times, waypoint times and fuel on board are recorded automatically.'),
+      h('p', { class: 'muted' }, 'Import your flight plan on the Pilot page (or here). NAVDECK EFB fills the NavLog, fuel plan, loads and times, and opens Pre-flight. Once the simulator is connected, block times, waypoint times and fuel on board are recorded automatically.'),
       h('div', { class: 'row' },
         h('button', { class: 'btn primary', onclick: newFromSimbrief }, 'Load SimBrief plan'),
         h('button', { class: 'btn', onclick: newBlank }, 'New flight without SimBrief'))));
@@ -239,7 +238,7 @@ function hero() {
       h('div', { class: 'spacer' }),
       h('span', { class: 'sr-only' }, flightTitle(f))),
     h('div', { class: 'deck-units' },
-      pfd(f, S.sim),
+      !f.times.out && !f.times.off && !f.closed ? checklistDu(f) : pfd(f, S.sim),
       h('div', { class: 'du du-nd' }, map.el, ndInfo(f, S.sim)),
       mcdu(f)),
     h('ol', { class: 'phase-rail' + (ph.closed ? ' closed' : ''), id: 'phase-bar', 'aria-label': 'Phases of the flight' }, ph.list.map((p, i) =>
@@ -247,54 +246,123 @@ function hero() {
         h('i'), h('b', null, p.label), h('small', null, p.at ? fmtT(p.at) + 'z' : i < ph.cur || ph.closed ? 'Done' : i === ph.cur ? 'Now' : '\u00a0')))));
 }
 
-export default {
+// ---------------------------------------------------------------- the Fly pages, one for each phase of the flight
+// Pre-flight, Departure, Cruise (the NavLog page), Descent and Arrival. Each starts with the flight deck and "Now",
+// followed only by what that phase needs. The EFB opens the right one by itself as the flight goes on.
+export function phasePageFor(f = S.flight) {
+  const t = f?.times || {};
+  const nav = f?.navlog || [];
+  if (!f?.dep) return 'preflight';
+  if (f.closed || t.on) return 'arrival';
+  if (nav.find(x => x.type === 'tod')?.ata) return 'descent';
+  if (nav.find(x => x.type === 'toc')?.ata) return 'navlog';
+  if (t.out || t.off) return 'departure';
+  return 'preflight';
+}
+
+// "Now" at the top of every phase page (also used by the Cruise page). The flight deck has a page of its own: Live.
+export function deckTop() {
+  const f = S.flight;
+  return h('div', { class: 'grid deck-top' }, f.closed ? null : nowCard());
+}
+export function deckLive(sim) {
+  const nowEl = document.getElementById('now-card');
+  if (nowEl && !nowEl.contains(document.activeElement)) nowEl.replaceWith(nowCard());
+  moveAircraft?.(sim);
+  document.getElementById('du-pfd')?.replaceWith(pfd(S.flight, sim));
+  document.getElementById('nd-info')?.replaceWith(ndInfo(S.flight, sim));
+}
+
+function banners(f) {
+  const needReason = f.goArounds.some(g => !g.reason);
+  return [
+    f.closed && h('div', { class: 'banner b-good' }, h('div', null, h('b', null, 'Flight closed. '), `Signed by ${f.closed.name} at ${fmtT(f.closed.time)}z.`), h('div', { class: 'spacer' }), h('a', { class: 'btn small', href: '#report' }, 'Open journey log')),
+    !f.closed && needReason && h('div', { class: 'banner' }, h('div', null, h('b', null, (() => { const open = f.goArounds.filter(g => !g.reason); const tg = open.some(g => g.kind === 'touch-and-go'), ga = open.some(g => g.kind !== 'touch-and-go'); return (ga && tg ? 'Go-around and touch-and-go detected. ' : tg ? 'Touch-and-go detected. ' : 'Go-around detected. '); })()), 'The reason must be entered before the flight can be signed and closed.'), h('div', { class: 'spacer' }), h('button', { class: 'btn small', onclick: signAndClose }, 'Enter reason')),
+    f.diversion && h('div', { class: 'banner b-bad' }, h('div', null, h('b', null, `Diverted to ${f.diversion.to}. `), `${fmtT(f.diversion.time)}z  ${f.diversion.reason || ''}`)),
+  ];
+}
+
+const reimport = () => h('button', { class: 'btn small', onclick: newFromSimbrief }, 'Re-import flight plan');
+const PAGES = {
+  preflight: {
+    title: 'Pre-flight',
+    bar: f => [['now', 'Now'], ['weather', 'Weather'], ['loads', 'Loads', f.load?.sheetSig ? { text: '✓', cls: 'good' } : null], ['times', 'Times & slots'], ['crew', 'Crew & aircraft']],
+    actions: () => [reimport(), h('button', { class: 'btn small', onclick: newBlank }, 'New flight')],
+    body: () => [
+      section('weather', 'Weather', 'Departure, arrival and alternate, with the wind on your runway', h('div', { class: 'grid' }, weatherCard())),
+      section('loads', 'Loads', 'Load sheet and LID, signed automatically at pushback', ...embed(loads)),
+      section('times', 'Times & slots', 'Schedule, TSAT and CTOT, boarding', ...embed(times)),
+      section('crew', 'Crew & aircraft', 'Crew on board and aircraft faults', h('div', { class: 'grid' }, crewCard(), safetyCard(), faultsCard()))],
+  },
+  departure: {
+    title: 'Departure',
+    bar: () => [['now', 'Now'], ['times', 'Take-off & times'], ['weather', 'Weather'], ['faults', 'Aircraft']],
+    actions: () => [],
+    body: () => [
+      section('times', 'Take-off & times', 'Off blocks, take-off and the movement message', ...embed(times)),
+      section('weather', 'Weather', 'Departure, arrival and alternate', h('div', { class: 'grid' }, weatherCard())),
+      section('faults', 'Aircraft', 'Faults shown by the aircraft or reported by the crew', h('div', { class: 'grid' }, faultsCard()))],
+  },
+  descent: {
+    title: 'Descent',
+    bar: () => [['now', 'Now'], ['weather', 'Arrival weather'], ['faults', 'Aircraft']],
+    actions: () => [h('a', { class: 'btn small', href: '#navlog' }, 'NavLog')],
+    body: () => [
+      section('weather', 'Arrival weather', 'Destination and alternate, with the wind on your runway', h('div', { class: 'grid' }, weatherCard())),
+      section('faults', 'Aircraft', 'Faults shown by the aircraft or reported by the crew', h('div', { class: 'grid' }, faultsCard()))],
+  },
+  arrival: {
+    title: 'Arrival',
+    bar: f => [['now', 'Now'], ['landing', 'Landing', f.goArounds.some(g => !g.reason) ? { text: '!', cls: 'bad' } : f.times.on ? { text: '✓', cls: 'good' } : null],
+      ['times', 'Block times'], ['crew', 'Reports', requiredReports(f, S.safety?.reports, S.settings).some(x => !x.done) ? { text: '!', cls: 'bad' } : null]],
+    actions: f => [f.closed ? h('button', { class: 'btn small primary', onclick: () => exportPdf(f.id) }, 'Export PDF')
+      : h('button', { class: 'btn small primary', onclick: signAndClose }, 'Sign and close flight')],
+    body: () => [
+      section('landing', 'Landing', 'Landing rate, approach analysis and go-arounds', ...embed(landing)),
+      section('times', 'Block times', 'On blocks, punctuality and the arrival message', ...embed(times)),
+      section('crew', 'Reports', 'Safety reports, crew and aircraft faults', h('div', { class: 'grid' }, safetyCard(), crewCard(), faultsCard()))],
+  },
+};
+
+// Live: the flight deck on a page of its own. PFD (or the pre-flight checklist on the ground), ND and MCDU,
+// the phases of the flight, and what matters now.
+export const deck = {
   deps: ['flight', 'settings', 'history', 'safety'],
   render(root) {
     const f = S.flight;
-    stopWatch?.();
-    if (!f.dep) {
-      root.append(h('div', { class: 'page-head' }, h('h2', null, 'Flight')), h('div', { class: 'grid' }, startCard(), historyCard()));
-      return;
-    }
-    const t = f.times;
-    const needReason = f.goArounds.some(g => !g.reason);
-    const required = requiredReports(f, S.safety?.reports, S.settings).filter(x => !x.done).length;
-    const faults = (f.faults || []).length;
-    root.append(
-      sectionBar('flight', [
-        ['now', 'Now'],
-        ['weather', 'Weather'],
-        ['loads', 'Loads', f.load?.sheetSig ? { text: '✓', cls: 'good' } : null],
-        ['times', 'Times'],
-        ['arrival', 'Arrival', needReason ? { text: '!', cls: 'bad' } : t.on ? { text: '✓', cls: 'good' } : null],
-        ['crew', 'Crew & aircraft', required || faults ? { text: String(required + faults), cls: required ? 'bad' : 'warn' } : null],
-        ['logbook', 'Logbook'],
-      ],
-        h('button', { class: 'btn small', onclick: newFromSimbrief }, 'Load SimBrief plan'),
-        h('button', { class: 'btn small', onclick: newBlank }, 'New flight'),
-        f.closed ? h('button', { class: 'btn small primary', onclick: () => exportPdf(f.id) }, 'Export PDF')
-          : h('button', { class: 'btn small primary', onclick: signAndClose }, 'Sign and close flight')),
-      f.closed && h('div', { class: 'banner b-good' }, h('div', null, h('b', null, 'Flight closed. '), `Signed by ${f.closed.name} at ${fmtT(f.closed.time)}z.`), h('div', { class: 'spacer' }), h('a', { class: 'btn small', href: '#report' }, 'Open journey log')),
-      !f.closed && needReason && h('div', { class: 'banner' }, h('div', null, h('b', null, (() => { const open = f.goArounds.filter(g => !g.reason); const tg = open.some(g => g.kind === 'touch-and-go'), ga = open.some(g => g.kind !== 'touch-and-go'); return (ga && tg ? 'Go-around and touch-and-go detected. ' : tg ? 'Touch-and-go detected. ' : 'Go-around detected. '); })()), 'The reason must be entered before the flight can be signed and closed.'), h('div', { class: 'spacer' }), h('button', { class: 'btn small', onclick: signAndClose }, 'Enter reason')),
-      f.diversion && h('div', { class: 'banner b-bad' }, h('div', null, h('b', null, `Diverted to ${f.diversion.to}. `), `${fmtT(f.diversion.time)}z  ${f.diversion.reason || ''}`)),
-      section('now', null, null, h('div', { class: 'grid' }, hero(), !f.closed && nowCard())),
-      section('weather', 'Weather', 'Departure, arrival and alternate, with the wind on your runway', h('div', { class: 'grid' }, weatherCard())),
-      section('loads', 'Loads', 'Load sheet and LID, signed automatically at pushback', ...embed(loads)),
-      section('times', 'Takeoff and times', 'Block times, slots and movement messages', ...embed(times)),
-      section('arrival', 'Arrival', 'Landing rate, approach analysis and go-arounds', ...embed(landing)),
-      section('crew', 'Crew & aircraft', 'Crew, safety reports and aircraft faults', h('div', { class: 'grid' }, crewCard(), safetyCard(), faultsCard())),
-      section('logbook', 'Logbook', 'Your closed flights', h('div', { class: 'grid' }, historyCard())));
-    times.tick?.();
-    stopWatch = watchSections(root);
+    if (!f.dep) { root.append(h('div', { class: 'page-head' }, h('h2', null, 'Live')), h('div', { class: 'grid' }, startCard())); return; }
+    root.append(h('div', { class: 'grid live-deck' }, hero(), !f.closed && nowCard()));
   },
-  unmount() { stopWatch?.(); stopWatch = null; },
-  tick() { times.tick?.(); },
-  live(sim) {
-    const nowEl = document.getElementById('now-card');
-    if (nowEl && !nowEl.contains(document.activeElement)) nowEl.replaceWith(nowCard());
-    moveAircraft?.(sim);
-    document.getElementById('du-pfd')?.replaceWith(pfd(S.flight, sim));
-    document.getElementById('nd-info')?.replaceWith(ndInfo(S.flight, sim));
-  },
+  live: deckLive,
 };
+
 let stopWatch = null;
+function phasePage(id) {
+  const P = PAGES[id];
+  return {
+    deps: ['flight', 'settings', 'history', 'safety'],
+    render(root) {
+      const f = S.flight;
+      stopWatch?.();
+      if (!f.dep) {
+        root.append(h('div', { class: 'page-head' }, h('h2', null, P.title)), h('div', { class: 'grid' }, startCard()));
+        return;
+      }
+      root.append(
+        sectionBar(id, P.bar(f), ...P.actions(f)),
+        banners(f),
+        section('now', null, null, deckTop()),
+        P.body());
+      times.tick?.();
+      stopWatch = watchSections(root);
+    },
+    unmount() { stopWatch?.(); stopWatch = null; },
+    tick() { times.tick?.(); },
+    live: deckLive,
+  };
+}
+export const preflight = phasePage('preflight');
+export const departure = phasePage('departure');
+export const descent = phasePage('descent');
+export const arrival = phasePage('arrival');
+export { historyCard, faultsCard };
