@@ -583,10 +583,10 @@ internal static class SelfTest
                     mon.Update(R(true), "f1", airborne: true, engineRunning: true, t0);
                     Check(mon.Update(R(true), "f1", true, true, t0.AddSeconds(2)).Count == 0 && mon.Update(R(true), "f1", true, true, t0.AddSeconds(4)).Count == 0,
                         "a master caution light on its own is not reported");
-                    var f1 = mon.Update(R(false, fire: true), "f1", true, true, t0.AddSeconds(6));
-                    var f2 = mon.Update(R(false, fire: true), "f1", true, true, t0.AddSeconds(8));
-                    var f3 = mon.Update(R(false, fire: true), "f1", true, true, t0.AddSeconds(10));
-                    Check(f1.Count == 0 && f2.Count == 1 && f2[0].Label == "Engine 1 fire" && f2[0].Technical && f3.Count == 0, "an engine fire is reported once it stays on, and only once");
+                    var fire1 = mon.Update(R(false, fire: true), "f1", true, true, t0.AddSeconds(6));
+                    var fire2 = mon.Update(R(false, fire: true), "f1", true, true, t0.AddSeconds(8));
+                    var fire3 = mon.Update(R(false, fire: true), "f1", true, true, t0.AddSeconds(10));
+                    Check(fire1.Count == 0 && fire2.Count == 1 && fire2[0].Label == "Engine 1 fire" && fire2[0].Technical && fire3.Count == 0, "an engine fire is reported once it stays on, and only once");
                     mon.Update(R(false), "f1", true, true, t0.AddSeconds(12));
                     mon.Update(R(false, fire: true), "f1", true, true, t0.AddSeconds(14));
                     Check(mon.Update(R(false, fire: true), "f1", true, true, t0.AddSeconds(16)).Count == 0, "the same fault is not reported again within 10 minutes");

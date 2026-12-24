@@ -49,17 +49,14 @@ internal static class FaultProfiles
             S("fire2", "Engine 2 fire", FaultLevel.Warning, false, "switch_6992_73X"),
             S("hydpump", "Hydraulic pump low pressure", FaultLevel.Fault, true, "switch_161_73X", "switch_162_73X", "switch_163_73X", "switch_164_73X"),
         }),
-        new("FlyByWire A32NX", a => a.Contains("flybywire") || a.Contains("a32nx"), new[]
-        {
-        }),
+        // the A32NX only shares its master lights, so only the simulator's own engine failures are reported for it
+        new("FlyByWire A32NX", a => a.Contains("flybywire") || a.Contains("a32nx"), Array.Empty<FaultSignal>()),
         new("Aerosoft CRJ", a => a.Contains("crj"), new[]
         {
             S("fire", "Engine fire", FaultLevel.Warning, false, "ASCRJ_GSC_ENG_FIRE_ON", "ASCRJ_GSF_ENG_FIRE_ON"),
         }),
-        // Asobo / default aircraft, and any other add-on that drives the simulator's generic warning lights.
-        new("Simulator default", _ => true, new[]
-        {
-        }),
+        // Asobo / default aircraft and other add-ons: the simulator's own engine failures.
+        new("Simulator default", _ => true, Array.Empty<FaultSignal>()),
     };
 
     public static FaultProfile For(string aircraftTitle, string aircraftPath)
