@@ -12,7 +12,7 @@
  *
  * Leaderboard (NAVDECK V2): each closed flight's summary is added to the Google Sheet "NAVDECK Leaderboard"
  * (made by this script in the flight reports folder the first time). ?board=1 returns the leaderboard.
- * AI debrief (NAVDECK V2.2): the EFB sends the numbers of a closed flight here and the script asks Groq for a training
+ * AI debrief (NAVDECK V3): the EFB sends the numbers of a closed flight here and the script asks Groq for a training
  * captain's debrief, so pilots need no key of their own. Make a free key at https://console.groq.com/keys, then in this
  * script: Project Settings (gear) > Script properties > Add script property: GROQ_API_KEY = your key.
  * Optional: GROQ_MODEL (default openai/gpt-oss-120b), AI_DAILY_LIMIT (all pilots, default 300 a day) and
