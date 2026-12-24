@@ -181,7 +181,6 @@ async function sign(page) {
     await tab('occ');
     check(await page.locator('.msg').count() >= 2, 'company messages arrive automatically');
     await page.click('.msg .btn.primary >> nth=0');
-    await page.click('.step .check >> nth=0');
     await page.click('text=Add delay');
     await page.fill('.modal input[type=number]', '12');
     await page.click('.modal-foot .btn.primary');
@@ -395,6 +394,8 @@ async function sign(page) {
     await tab('flight');
     check(await page.locator('.tag.bad:has-text("Required")').count() === 0, 'requirement cleared once the report is closed');
     check(await page.locator('#rail a[href="#debrief"]').count() === 0, 'landing debrief is hidden until the flight is closed');
+    // the AI debrief: an Ollama server (here a stand-in) rates the flight on the debrief
+    await post('/api/patch', { doc: 'settings', ops: [{ op: 'set', path: ['aiOn'], value: true }, { op: 'set', path: ['aiUrl'], value: BASE + '/dev/ai' }, { op: 'set', path: ['aiModel'], value: 'llama3.1:8b' }] });
     await page.click('button:has-text("Sign and close flight")');
     await page.waitForSelector('.sig-canvas');
     await sign(page);
@@ -404,6 +405,9 @@ async function sign(page) {
     await page.waitForTimeout(400);
     check(await page.locator('#rail a[href="#debrief"]').count() === 1, 'landing debrief is in the sidebar once closed');
     check(await page.locator('.debrief-actions button:has-text("Export PDF")').count() === 1, 'PDF export offered on the debrief');
+    await page.waitForSelector('#ai-card .ai-score', { timeout: 15000 }).catch(() => {});
+    const ai = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.flight.aiDebrief));
+    check(ai?.score === 8 && /Smooth and well flown/i.test(await page.locator('#ai-card').innerText()), 'the AI rates the flight on the debrief and the rating is saved with it: ' + JSON.stringify(ai && { score: ai.score, verdict: ai.verdict }));
     check(await page.locator('.page-head h2:has-text("Landing debrief")').count() === 1 && await page.locator('.card:has-text("Safety reports for this flight")').count() === 1, 'debrief shows the safety reports for the flight');
     await shot('10-closed');
     await page.click('.debrief-actions button:has-text("Back to start page")');
@@ -576,22 +580,6 @@ async function sign(page) {
     check(/British Airways \(BA \/ BAW\)/.test(text), 'journey log names the airline from the flight');
     check(/SR-\d{4}-0001/.test(text), 'journey log lists the flight\'s safety reports');
     check(/Flaps\s+T\/O 1\+F\s+·\s+LDG 3/i.test(text), 'journey log shows the flap settings');
-    await page.evaluate(() => import('/js/core.js').then(m => m.setS(['hoppieLogon'], 'testlogoncode123')));
-    await page.waitForTimeout(300);
-    await page.evaluate(() => { location.hash = 'ops/acars'; });
-    await page.waitForSelector('#acars-card button:has-text("ATIS")');
-    await page.click('#acars-card button:has-text("ATIS") >> nth=1');
-    await page.waitForSelector('#acars-card .acars-msg.up');
-    check(/ATIS INFO K/.test(await page.locator('#acars-card .acars-list').innerText()), 'ACARS: the ATIS request is answered in the message list');
-    await page.click('#acars-card button:has-text("Log on to ATC")');
-    await page.fill('.modal input', 'EGTT');
-    await page.click('.modal-foot .btn.primary');
-    await page.waitForSelector('#acars-card .acars-answers button:has-text("WILCO")');
-    check(/logged on to EGTT/i.test(await page.locator('#acars-card').innerText()), 'ACARS: CPDLC logon accepted and the station shown');
-    await page.click('#acars-card .acars-answers button:has-text("WILCO")');
-    await page.waitForFunction(() => /WILCO/.test(document.querySelector('#acars-card .acars-list')?.innerText || '') && !document.querySelector('#acars-card .acars-answers'));
-    check(true, 'ACARS: a CPDLC instruction is answered with WILCO');
-    await page.locator('#sec-acars').screenshot({ path: path.join(OUT, '08c-acars.png') });
     // stream overlays for OBS: every style follows the live flight on a transparent page
     const ov = await ctx.newPage({ viewport: { width: 1920, height: 1080 } });
     ov.on('pageerror', e => errors.push('overlay pageerror: ' + e.message));

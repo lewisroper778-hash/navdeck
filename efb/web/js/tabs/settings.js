@@ -2,6 +2,7 @@
 import { S, h, setS, uid, api } from '../core.js';
 import { modal, confirmBox, toast } from '../widgets.js';
 import { activeTabs } from '../app.js';
+import { testAi } from '../ai-debrief.js';
 import { allAirlines, airlineByIcao, airlineOf } from '../airlines.js';
 
 let topic = 'general', query = '';
@@ -190,13 +191,20 @@ function topics() {
     { id: 'overlay', label: 'Stream overlay', rows: [
       { ...row('Stream overlays for OBS', 'Show your flight on stream. Pick a style, copy its address, and in OBS or Streamlabs add a Browser source with it (1920 × 1080). The background is transparent and it follows the simulator live.', overlayControl()), wide: true },
     ] },
-    { id: 'acars', label: 'ACARS', rows: [
-      row('Hoppie logon code', 'Your own code for the Hoppie ACARS network (free, from hoppie.nl). Used for ATIS, departure clearance and CPDLC with VATSIM and IVAO controllers on the Ops page. Keep it to yourself.',
-        h('input', { class: 'input mono', type: 'password', autocomplete: 'off', value: st.hoppieLogon || '', placeholder: 'Logon code', 'aria-label': 'Hoppie logon code',
-          onchange: e => setS(['hoppieLogon'], e.target.value.trim()) })),
-      row('Get a logon code', 'Registering is free and takes a minute.', h('a', { class: 'btn small', href: 'https://www.hoppie.nl/acars/system/register.html', target: '_blank', rel: 'noopener' }, 'Open hoppie.nl')),
+    { id: 'ai', label: 'AI debrief', rows: [
+      row('Rate my flights with AI', 'When a flight is closed, the landing debrief asks your own Ollama server to rate it and say what went well and what to work on. Only the numbers of the flight are sent.', toggle(['aiOn'], !!st.aiOn, 'Rate my flights with AI')),
+      row('Server address', 'At home, for example http://truenas.local:11434. For friends, the address of your tunnel (Tailscale Funnel or Cloudflare Tunnel), for example https://navdeck-ai.example.ts.net.',
+        h('input', { class: 'input', type: 'url', value: st.aiUrl || '', placeholder: 'http://truenas.local:11434', onchange: e => setS(['aiUrl'], e.target.value.trim()) })),
+      row('Model', 'The Ollama model to use, as shown by "ollama list".', h('input', { class: 'input', type: 'text', value: st.aiModel || '', placeholder: 'llama3.1:8b', onchange: e => setS(['aiModel'], e.target.value.trim()) })),
+      row('Access key', 'Only needed when the server is behind a tunnel that checks a key. Sent as "Authorization: Bearer".', h('input', { class: 'input', type: 'password', autocomplete: 'off', value: st.aiKey || '', placeholder: 'Optional', onchange: e => setS(['aiKey'], e.target.value.trim()) })),
+      row('Check the connection', 'Asks the server which models it has.', h('button', { class: 'btn small', onclick: async e => {
+        const b = e.currentTarget; b.disabled = true; b.textContent = 'Checking…';
+        try { const m = await testAi(); toast(m.length ? 'Models: ' + m.join(', ') : 'Connected, but no models are installed.', 'good', 'AI server reached'); }
+        catch (err) { toast(/fetch|NetworkError|Load failed/.test(err.message) ? 'Not reachable. Check the address, and that Ollama allows this app (OLLAMA_ORIGINS=*).' : err.message, 'bad', 'AI server'); }
+        finally { b.disabled = false; b.textContent = 'Check'; } } }, 'Check')),
     ] },
     { id: 'reports', label: 'Journey logs', rows: [
+      row('Journey log colours', 'The PDF and the printable log: dark like the app in dark mode, or always one of them.', seg(['logTheme'], [['app', 'Follow the app'], ['light', 'Always light'], ['dark', 'Always dark']], st.logTheme || 'app')),
       row('Post journey logs to the NAVDECK Discord', S.info.reportsAvailable === false
         ? 'Not available in this version of the app.'
         : 'When you sign and close a flight, its journey log PDF and a short summary are posted automatically to the NAVDECK Discord server. The PDF includes the flight, times, fuel, crew names and signatures.',

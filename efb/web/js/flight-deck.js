@@ -7,7 +7,6 @@ import { S, h, fmtT, fmtW, fmtDur, num, wUnit } from './core.js';
 import { navTimes } from './tabs/navlog.js';
 import { phaseLabel } from './phase.js';
 import { chooseFlaps } from './flaps.js';
-import { flightSteps } from './steps.js';
 
 const live = sim => !!(sim?.connected && sim.hasPosition);
 const z = iso => (iso ? fmtT(iso) + 'z' : '--:--');
@@ -102,17 +101,3 @@ export function mcdu(f = S.flight) {
     h('span', { class: 'du-id' }, 'MCDU'));
 }
 
-// On the ground before departure the left screen is the pre-flight checklist: every step, done, automatic or to do.
-export function checklistDu(f = S.flight) {
-  const steps = flightSteps(f).filter(x => x.id !== 'landing' && x.id !== 'ldgflaps' && x.id !== 'sign' && x.id !== 'ga');
-  const done = steps.filter(x => x.state === 'done').length;
-  const mark = { done: '✓', todo: '!', auto: 'A', later: '·' };
-  return h('div', { class: 'du du-check', id: 'du-check' },
-    h('div', { class: 'ck-title' }, h('b', null, 'PRE-FLIGHT'), h('span', { class: done === steps.length ? 'g' : 'c' }, `${done}/${steps.length} DONE`)),
-    h('ol', { class: 'ck-list' }, steps.map(x => h('li', { class: 'ck ' + x.state, title: x.detail },
-      h('i', null, mark[x.state]), h('b', null, x.title.toUpperCase()), h('span', { class: 'ck-dots' }),
-      x.state === 'todo' && x.action ? h('button', { class: 'ck-do', onclick: x.action.run }, x.action.label.toUpperCase())
-        : h('em', null, x.state === 'done' ? 'DONE' : x.state === 'auto' ? 'AUTO' : '')))),
-    h('div', { class: 'ck-note' }, 'A = recorded automatically from the simulator'),
-    h('span', { class: 'du-id' }, 'ECAM'));
-}

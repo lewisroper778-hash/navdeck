@@ -19,6 +19,16 @@ import { approachSvg } from './approach.js';
 import { passengerScore, economics, onTime, starsText, money, delayText } from './scores.js';
 
 const q = new URLSearchParams(location.search);
+// The journey log follows the app: dark when the EFB is in dark mode (Settings can keep it always light or always dark).
+let DARK = false;
+function pickTheme() {
+  const st = S.settings || {};
+  const forced = q.get('theme') || (st.logTheme && st.logTheme !== 'app' ? st.logTheme : '');
+  let dark = forced ? forced === 'dark' : st.theme !== 'day';
+  if (!forced && st.theme === 'auto') { const hr = new Date().getHours(); dark = !(hr >= 7 && hr < 19); }
+  DARK = dark;
+  document.documentElement.classList.toggle('dark', dark);
+}
 const NAV_ROWS = 20;        // waypoints per page
 const RECEIPT_ROWS = 15;    // receipts per page
 
@@ -217,7 +227,7 @@ function build() {
     const ec = f.scores ? { currency: f.scores.currency, revenue: f.scores.revenueLines || [], costs: f.scores.costLines || [], totalRevenue: f.scores.revenue, totalCost: f.scores.cost, profit: f.scores.profit } : economics(f, st);
     const ot = onTime(f);
     const chart = h('div', { class: 'apchart' });
-    if (ap) chart.innerHTML = approachSvg(ap, { width: 900, height: 205, print: true });
+    if (ap) chart.innerHTML = approachSvg(ap, { width: 900, height: 205, print: !DARK });
     sheet('Approach and service', ap ? `${ap.stable ? 'Stable' : 'Unstable'} approach  ·  score ${ap.score}/100  ·  passengers ${pax.stars} of 5` : `Passengers ${pax.stars} of 5`,
       ap ? h('div', { class: 'blk' }, h('h2', null, 'Approach analysis (last 2,000 ft)'), chart,
         h('div', { class: 'form f4', style: { marginTop: '3mm' } },
@@ -294,7 +304,7 @@ function build() {
   sheets[sheets.length - 1].querySelector('#contents').replaceChildren(...sheets.map((s, i) => h('tr', null, td(h('b', null, s.dataset.title)), td(String(i + 1), 'num'))));
   document.getElementById('page').replaceChildren(...sheets);
   fit();
-  if (l) drawTouchdown(plot, l, { light: true, ratio: 2 });
+  if (l) drawTouchdown(plot, l, { light: !DARK, ratio: 2 });
 }
 
 // ------------------------------------------------------------------ a safety report on one page (report.html?safety=<id>)
@@ -428,6 +438,7 @@ async function start() {
   if (q.get('embed')) document.body.classList.add('embed');
   try {
     await Promise.all([loadState(), airlinesReady]);
+    pickTheme();
     if (q.get('safety')) buildSafety(q.get('safety'));
     else {
       const id = q.get('id');

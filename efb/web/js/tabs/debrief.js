@@ -7,6 +7,7 @@ import { approachCard } from '../approach.js';
 import { paxCard, econCard, otpCard } from '../scorecards.js';
 import { safetyType } from '../safety-types.js';
 import { exportPdf } from '../actions.js';
+import { aiCard } from '../ai-debrief.js';
 
 export const DEBRIEF_TAB = { id: 'debrief', code: 'DBR', label: 'Debrief', icon: 'M5 12l5 5L20 7' };
 
@@ -57,6 +58,7 @@ export default {
             h('div', null, h('span', null, 'Peak G'), h('b', null, l?.peakG != null ? num(l.peakG, 2) + ' G' : '--')),
             h('div', null, h('span', null, 'Block time'), h('b', null, block != null ? Math.floor(block / 60) + ':' + String(block % 60).padStart(2, '0') : '--')),
             h('div', null, h('span', null, 'Go-arounds'), h('b', null, String(f.goArounds?.length || 0))))),
+        aiCard(f),
         h('div', { class: 'card c12' }, h('h3', null, 'Flight'),
           h('div', { class: 'kv' },
             h('div', null, h('span', null, 'Captain'), h('b', null, pic)),

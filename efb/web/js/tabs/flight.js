@@ -12,7 +12,7 @@ import { chooseFlaps } from '../flaps.js';
 import { flightProgress } from '../progress.js';
 import { flightPhases, phaseLabel } from '../phase.js';
 import { routeMap } from '../route-map.js';
-import { pfd, ndInfo, mcdu, checklistDu } from '../flight-deck.js';
+import { pfd, ndInfo, mcdu } from '../flight-deck.js';
 import { chatBubble } from '../landing-chat.js';
 import { weatherCard } from '../weather.js';
 import { airlineOf, airlineLogoImg, activeProfile } from '../airlines.js';
@@ -238,7 +238,7 @@ function hero() {
       h('div', { class: 'spacer' }),
       h('span', { class: 'sr-only' }, flightTitle(f))),
     h('div', { class: 'deck-units' },
-      !f.times.out && !f.times.off && !f.closed ? checklistDu(f) : pfd(f, S.sim),
+      pfd(f, S.sim),
       h('div', { class: 'du du-nd' }, map.el, ndInfo(f, S.sim)),
       mcdu(f)),
     h('ol', { class: 'phase-rail' + (ph.closed ? ' closed' : ''), id: 'phase-bar', 'aria-label': 'Phases of the flight' }, ph.list.map((p, i) =>
@@ -324,7 +324,7 @@ const PAGES = {
   },
 };
 
-// Live: the flight deck on a page of its own. PFD (or the pre-flight checklist on the ground), ND and MCDU,
+// Live: the flight deck on a page of its own. PFD, ND and MCDU,
 // the phases of the flight, and what matters now.
 export const deck = {
   deps: ['flight', 'settings', 'history', 'safety'],

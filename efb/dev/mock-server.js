@@ -379,6 +379,15 @@ http.createServer(async (req, res) => {
       if (req.method === 'PUT') { fs.mkdirSync(path.dirname(full), { recursive: true }); fs.writeFileSync(full, await readBody(req)); return json(res, 200, { ok: true }); }
       if (req.method === 'DELETE') { fs.rmSync(full, { force: true }); return json(res, 200, { ok: true }); }
     }
+    // a stand-in for an Ollama server, for the AI debrief
+    if (p === '/dev/ai/api/tags') return json(res, 200, { models: [{ name: 'llama3.1:8b' }] });
+    if (p === '/dev/ai/api/generate' && req.method === 'POST') {
+      const body = JSON.parse(await readBody(req));
+      const ok = /Touchdown rate \d+ fpm/.test(body.prompt || '') && body.format === 'json' && body.stream === false;
+      return json(res, 200, { model: body.model, done: true, response: JSON.stringify(ok
+        ? { score: 8, verdict: 'Smooth and well flown', summary: 'A gentle touchdown in the zone and a tidy approach. Fuel was close to plan.', good: ['Soft landing', 'On the centreline'], improve: ['Arrive closer to schedule'] }
+        : { score: 1, verdict: 'No data', summary: 'The flight facts were missing.', good: [], improve: [] }) });
+    }
     if (p.startsWith('/dev/sim/')) { simStep(p.slice('/dev/sim/'.length)); return json(res, 200, { ok: true }); }
     const file = p.startsWith('/lib/') ? safe(p.slice(5)) : path.join(WEB, p === '/' ? 'index.html' : p);
     if (file && file.startsWith(p.startsWith('/lib/') ? LIB : WEB) && fs.existsSync(file) && fs.statSync(file).isFile()) {
