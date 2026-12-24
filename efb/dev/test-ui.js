@@ -365,7 +365,7 @@ async function sign(page) {
     await page.click('.modal-foot .btn.primary');
     await page.waitForSelector('.sr-editor');
     const srText = await page.locator('.sr-editor').innerText();
-    check(/SR-\d{4}-0001/.test(srText) && /Open/.test(srText), 'safety report opened with a number');
+    check(/SR-\d{4}-0001/.test(srText) && /Open/i.test(srText), 'safety report opened with a number');
     check(await page.$$eval('.sr-editor input', els => els.some(e => e.value === 'Unstable approach')), 'report filled in from the flight (go-around reason)');
     await page.click('.sr-editor button:has-text("Sign and close")');
     await page.waitForSelector('text=Not ready to close');
@@ -453,7 +453,7 @@ async function sign(page) {
     await tab('docs');
     await page.waitForSelector('.lib-group, .lib-item');
     const groupsText = await page.locator('#view').innerText();
-    check(/Airbus A320 family[\s\S]*This flight/.test(groupsText) && groupsText.indexOf('Airbus A320 family') < groupsText.indexOf('Boeing 737'), 'A320neo flight shows the A320 family QRH and FCOM first');
+    check(/Airbus A320 family[\s\S]*This flight/i.test(groupsText) && groupsText.indexOf('Airbus A320 family') < groupsText.indexOf('Boeing 737'), 'A320neo flight shows the A320 family QRH and FCOM first');
     check(/Boeing 787/.test(groupsText) && /Airbus A350/.test(groupsText), 'manuals for every family are in Documents');
     await page.click('text=Add files');
     await page.fill('.modal input[type=text]', 'QRH');
@@ -524,7 +524,7 @@ async function sign(page) {
     await page.waitForSelector('.sr-editor h3:has-text("Bird strike")');
     await page.waitForTimeout(300);
     check(await page.locator('#rail a[href="#log"] .dot').innerText() === '1', 'sidebar counts the open safety report on the Log group');
-    check((await page.locator('.seg button.on').first().innerText()).startsWith('Open (1)'), 'open and closed reports listed separately');
+    check(/^open \(1\)/i.test(await page.locator('.seg button.on').first().innerText()), 'open and closed reports listed separately');
     await shot('20-safety');
     const rules = await page.evaluate(() => import('/js/safety-types.js').then(m => [
       m.requiredReports({ id: 'a', goArounds: [], landing: { rate: 640 }, fuel: { on: 3000 } }, {}, {}).map(r => r.type).join(','),

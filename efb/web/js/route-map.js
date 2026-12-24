@@ -27,8 +27,8 @@ export function aircraftAt(f, sim) {
 }
 
 // Returns the element and a function that moves the aircraft when the simulator reports a new position.
-export function routeMap(f, sim, progress = 0) {
-  const W = 640, H = 230;
+export function routeMap(f, sim, progress = 0, size = {}) {
+  const W = size.w || 640, H = size.h || 230;
   const nav = (f.navlog || []).filter(x => ok([x.lat, x.lon]));
   const track = (f.track || []).filter(ok);
   const dep = ok(f.depPos) ? f.depPos : null;

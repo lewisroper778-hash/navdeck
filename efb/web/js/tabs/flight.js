@@ -12,6 +12,7 @@ import { chooseFlaps } from '../flaps.js';
 import { flightProgress } from '../progress.js';
 import { flightPhases, phaseLabel } from '../phase.js';
 import { routeMap } from '../route-map.js';
+import { pfd, ndInfo, mcdu } from '../flight-deck.js';
 import { chatBubble } from '../landing-chat.js';
 import { weatherCard } from '../weather.js';
 import { airlineOf, airlineLogoImg } from '../airlines.js';
@@ -219,23 +220,16 @@ function historyCard() {
       : h('div', { class: 'empty' }, 'Closed flights appear here.'));
 }
 
-// The top of the page: the flight, the route display with the aircraft live on it, the phase rail and the facts.
+// The top of the page: the flight deck. PFD, ND (the route with the aircraft live on it) and MCDU side by side,
+// with the phases of the flight along the bottom.
 let moveAircraft = null;
 function hero() {
-  const f = S.flight, t = f.times;
+  const f = S.flight;
   const air = airlineOf(f), prof = activeProfile();
-  const arr = f.diversion?.to || f.arr;
-  const date = new Date(t.std || f.created || Date.now());
-  const live = S.sim.connected && S.sim.hasPosition && !f.closed;
   const ph = flightPhases(f);
-  const map = routeMap(f, S.sim, flightProgress(f));
+  const map = routeMap(f, S.sim, flightProgress(f), { w: 460, h: 330 });
   moveAircraft = map.move;
-  const flapsBtn = phase => h('button', {
-    class: 'tap' + (f.flaps?.[phase] && !f.flaps?.[phase + 'Auto'] ? ' manual' : ''), disabled: !!f.closed,
-    title: f.flaps?.[phase + 'Auto'] ? 'The usual setting for this aircraft. Tap to change it.' : 'Tap to change', onclick: () => chooseFlaps(phase),
-  }, f.flaps?.[phase] || 'Choose');
-  const fact = (label, value) => h('div', null, h('span', null, label), value ? h('b', null, value) : h('b', { class: 'none' }, 'Not set'));
-  const pax = f.load?.final ? String(f.load.final.pax) : f.load ? f.load.booked + ' booked' : null;
+  const date = new Date(f.times.std || f.created || Date.now());
   return h('section', { class: 'c12 hero' + (f.closed ? ' closed' : ''), id: 'hero' },
     h('div', { class: 'hero-head' },
       h('span', { class: 'hero-logo' }, airlineLogoImg(f, prof, S.settings, h)),
@@ -243,23 +237,14 @@ function hero() {
         h('span', null, [f.flightNo || f.callsign, date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }),
           f.callsign && f.flightNo && f.callsign !== f.flightNo ? 'callsign ' + f.callsign : null].filter(Boolean).join(' · '))),
       h('div', { class: 'spacer' }),
-      h('span', { class: 'hero-phase' + (f.closed ? ' closed' : f.diversion && !t.on ? ' warn' : live ? ' live' : ''), id: 'hero-phase' }, phaseLabel(f))),
-    h('div', { class: 'hero-route' },
-      h('div', { class: 'hero-apt' }, h('small', null, 'From'), h('b', null, f.dep || '----'), h('span', null, f.depName || 'Departure'), h('em', null, 'STD ' + (t.std ? fmtT(t.std) + 'z' : '--'))),
-      map.el,
-      h('div', { class: 'hero-apt to' }, h('small', null, f.diversion ? 'Diverting to' : 'To'), h('b', { class: f.diversion ? 'warn' : '' }, arr || '----'),
-        h('span', null, f.diversion ? 'Planned ' + f.arr : f.arrName || 'Arrival'), h('em', null, 'STA ' + (t.sta ? fmtT(t.sta) + 'z' : '--'))),
       h('span', { class: 'sr-only' }, flightTitle(f))),
+    h('div', { class: 'deck-units' },
+      pfd(f, S.sim),
+      h('div', { class: 'du du-nd' }, map.el, ndInfo(f, S.sim)),
+      mcdu(f)),
     h('ol', { class: 'phase-rail' + (ph.closed ? ' closed' : ''), id: 'phase-bar', 'aria-label': 'Phases of the flight' }, ph.list.map((p, i) =>
       h('li', { class: ph.closed || i < ph.cur ? 'done' : i === ph.cur ? 'now' : '', 'aria-current': !ph.closed && i === ph.cur ? 'step' : null },
-        h('i'), h('b', null, p.label), h('small', null, p.at ? fmtT(p.at) + 'z' : i < ph.cur || ph.closed ? 'Done' : i === ph.cur ? 'Now' : '\u00a0')))),
-    h('div', { class: 'hero-facts' },
-      fact('Aircraft', f.type), fact('Registration', f.reg), fact('Alternate', f.altn), fact('Cruise', f.cruiseFl),
-      fact('Block time', t.planBlockMin != null ? fmtDur(t.planBlockMin * 60000) : null), fact('Block fuel', f.fuel?.planRamp != null ? fmtW(f.fuel.planRamp) : null),
-      fact('Passengers', pax),
-      h('div', null, h('span', null, 'Flaps T/O'), h('b', null, flapsBtn('takeoff'))),
-      h('div', null, h('span', null, 'Flaps LDG'), h('b', null, flapsBtn('landing')))),
-    f.route && h('div', { class: 'hero-routeline' }, f.route));
+        h('i'), h('b', null, p.label), h('small', null, p.at ? fmtT(p.at) + 'z' : i < ph.cur || ph.closed ? 'Done' : i === ph.cur ? 'Now' : '\u00a0')))));
 }
 
 export default {
@@ -308,8 +293,8 @@ export default {
     const nowEl = document.getElementById('now-card');
     if (nowEl && !nowEl.contains(document.activeElement)) nowEl.replaceWith(nowCard());
     moveAircraft?.(sim);
-    const ph = document.getElementById('hero-phase');
-    if (ph) ph.classList.toggle('live', !!(sim?.connected && sim.hasPosition && !S.flight.closed && !S.flight.diversion));
+    document.getElementById('du-pfd')?.replaceWith(pfd(S.flight, sim));
+    document.getElementById('nd-info')?.replaceWith(ndInfo(S.flight, sim));
   },
 };
 let stopWatch = null;
