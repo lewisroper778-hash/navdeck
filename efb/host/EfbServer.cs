@@ -444,7 +444,8 @@ internal sealed class EfbServer : IAsyncDisposable
         {
             if (Updater is null) { await Json(ctx, new JsonObject { ["error"] = "Updates are not available in this version." }, 503); return; }
             if (!Updater.SafeNow()) { await Json(ctx, new JsonObject { ["error"] = "Finish the flight first: updates are not installed between pushback and on blocks." }, 409); return; }
-            _ = Task.Run(() => Updater.InstallAsync(CancellationToken.None));
+            var updater = Updater;
+            _ = Task.Run(async () => { await updater.InstallAsync(CancellationToken.None); });   // runs on after this answer
             await Json(ctx, new JsonObject { ["ok"] = true });
         });
 
