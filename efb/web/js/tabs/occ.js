@@ -1,7 +1,7 @@
-// OCC: company messages, turnaround steps and delay codes. Every confirmation raises a notification.
+// OCC: company messages and delay codes. Every confirmation raises a notification.
 import { S, h, fmtT, setF, push, del, nowIso, addNotice, uid } from '../core.js';
 import { modal, promptText } from '../widgets.js';
-import { IATA_DELAYS, TURNAROUND_STEPS } from '../data.js';
+import { IATA_DELAYS } from '../data.js';
 
 function messagesCard() {
   const f = S.flight;
@@ -27,22 +27,6 @@ function messagesCard() {
       : h('div', { class: 'empty' }, 'Messages from operations appear here as the flight progresses.'));
 }
 
-function turnaroundCard() {
-  const f = S.flight;
-  const state = f.occ.turnaround || {};
-  const toggle = async (i, label) => {
-    const done = !state[i]?.done;
-    await setF(['occ', 'turnaround', String(i)], { done, time: done ? nowIso() : null });
-    if (done) addNotice({ title: 'Turnaround', text: `${label} confirmed.`, kind: 'good' });
-  };
-  const doneCount = TURNAROUND_STEPS.filter((_, i) => state[i]?.done).length;
-  return h('div', { class: 'card c5' },
-    h('h3', null, 'Turnaround', h('span', { class: 'spacer' }), h('span', { class: 'tag' + (doneCount === TURNAROUND_STEPS.length ? ' good' : '') }, `${doneCount} / ${TURNAROUND_STEPS.length}`)),
-    h('div', null, TURNAROUND_STEPS.map((label, i) => h('div', { class: 'step' + (state[i]?.done ? ' done' : '') },
-      h('button', { class: 'check', 'aria-label': label, disabled: !!f.closed, onclick: () => toggle(i, label) }, state[i]?.done ? '✓' : ''),
-      h('span', { class: 'label' }, label),
-      h('span', { class: 'mono muted' }, state[i]?.done ? fmtT(state[i].time) + 'z' : '')))));
-}
 
 function delaysCard() {
   const f = S.flight;
@@ -78,6 +62,6 @@ export default {
   deps: ['flight', 'settings'],
   render(root) {
     root.append(h('div', { class: 'page-head' }, h('h2', null, 'OCC')),
-      h('div', { class: 'grid' }, messagesCard(), turnaroundCard(), delaysCard()));
+      h('div', { class: 'grid' }, messagesCard(), delaysCard()));
   },
 };

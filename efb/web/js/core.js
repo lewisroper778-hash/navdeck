@@ -4,9 +4,9 @@ export const S = {
   flight: null, settings: null, library: null, safety: null, history: [],
   sim: { connected: false }, info: {}, notices: [],
 };
-const listeners = { doc: [], sim: [], notify: [] };
+const listeners = { doc: [], sim: [], notify: [], update: [] };
 export const on = (type, fn) => listeners[type].push(fn);
-const emit = (type, arg) => listeners[type].forEach(fn => fn(arg));
+export const emit = (type, arg) => listeners[type].forEach(fn => fn(arg));
 
 // ---------------------------------------------------------------- document operations
 // The same three operations are applied here (instantly), on the host, and on every other device.
@@ -106,6 +106,7 @@ export function connectEvents() {
     else if (msg.t === 'doc') { S[msg.doc] = msg.d; normalize(); emit('doc', msg.doc); }
     else if (msg.t === 'history') { S.history = msg.d; emit('doc', 'history'); }
     else if (msg.t === 'notify') { addNotice(msg.d); }
+    else if (msg.t === 'update') { S.info = { ...S.info, update: msg.d }; emit('update', msg.d); }
   };
   es.onerror = () => { if (S.sim.connected) { S.sim = { connected: false, hostLost: true }; emit('sim', S.sim); } };
 }

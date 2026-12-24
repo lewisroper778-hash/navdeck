@@ -227,6 +227,25 @@ internal sealed class ReportOutbox : IDisposable
         return text;
     }
 
+    // Built-in AI debrief: the flight's numbers go to the NAVDECK Google script, which asks the AI service with the key
+    // kept in the script's own settings (Script properties). The key is never in the app or in GitHub. check=true only
+    // asks whether the script has a key. Returns the script's JSON answer, or null when it did not answer with JSON.
+    public async Task<string?> AiDebriefAsync(string facts, string prompt, string pilot, bool check, CancellationToken token)
+    {
+        if (!DriveAvailable) return null;
+        var body = new JsonObject
+        {
+            ["app"] = "NAVDECK EFB", ["kind"] = "ai", ["check"] = check,
+            ["facts"] = facts.Length > 12000 ? facts[..12000] : facts,
+            ["prompt"] = prompt.Length > 6000 ? prompt[..6000] : prompt,
+            ["pilot"] = pilot.Length > 64 ? pilot[..64] : pilot,
+        };
+        using var content = new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
+        using var response = await Http.PostAsync(_driveUrl, content, token);   // Google redirects to the answer; followed automatically
+        var text = await response.Content.ReadAsStringAsync(token);
+        return text.TrimStart().StartsWith('{') ? text : null;
+    }
+
     // Called when a safety report is closed: queue its PDF for the safety reports folder on Google Drive.
     // Saved as <safety reports folder> / <year> / SR-2026-0001 Bird strike BAW428 EGKK-EGLL.pdf
     public bool EnqueueSafetyDrive(JsonObject report)

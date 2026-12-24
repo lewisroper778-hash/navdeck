@@ -280,7 +280,7 @@ export default {
     mapEl = h('div', { class: 'live-map' }, h('div', { class: 'live-canvas' }), panelEl,
       !window.L && h('div', { class: 'empty' }, 'The map is not available on this device. The list shows everyone online.'));
     root.append(h('div', { class: 'vlive' },
-      h('div', { class: 'live-top' }, h('h2', null, 'Route'), routeTabs('live'), h('span', { class: 'tag' }, 'VATSIM network'), seg, search, h('div', { class: 'spacer' }), headEl),
+      h('div', { class: 'live-top' }, h('h2', null, 'Live traffic'), routeTabs('live'), h('span', { class: 'tag' }, 'VATSIM network'), seg, search, h('div', { class: 'spacer' }), headEl),
       h('div', { class: 'live-body' }, mapEl, listEl)));
     map = null; lastFit = '';
     if (data) renderAll();

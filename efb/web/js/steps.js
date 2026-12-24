@@ -17,7 +17,7 @@ export function flightSteps(f = S.flight) {
   const steps = [];
   const pic = (f.crew || []).find(c => c.role === 'PIC');
   steps.push({ id: 'plan', title: 'Flight plan', detail: `${f.dep}-${f.arr || '?'}${f.type ? ', ' + f.type : ''}`, state: 'done' });
-  steps.push({ id: 'crew', title: 'Crew', detail: pic ? `PIC ${pic.name}` : 'Add the pilot in command.', state: pic ? 'done' : 'todo', action: !pic && { label: 'Open crew', run: go('flight') } });
+  steps.push({ id: 'crew', title: 'Crew', detail: pic ? `PIC ${pic.name}` : 'Add the pilot in command.', state: pic ? 'done' : 'todo', action: !pic && { label: 'Open crew', run: go('preflight/crew') } });
   if (f.load) {
     const signed = f.load.sheetSig;
     steps.push({ id: 'loads', title: 'Load sheet', detail: signed ? `Edition ${f.load.edition}, ${f.load.final?.pax ?? '?'} passengers, signed${signed.auto ? ' automatically at pushback' : ''}.`

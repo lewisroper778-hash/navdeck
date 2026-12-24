@@ -59,5 +59,7 @@ export function arrivalSidebar(f) {
     usedBar(l),
     h('div', { class: 'ar-grid two' },
       stat('Rollout', l.rolloutFt, 'ft'),
-      h('div', { class: 'ar-stat' }, h('span', { class: 'ar-label' }, 'Off centreline'), h('b', { class: 'mono' }, l.offsetFt != null ? lateralText(l.offsetFt) : '--'))));
+      h('div', { class: 'ar-stat' }, h('span', { class: 'ar-label' }, 'Off centreline'), h('b', { class: 'mono' }, l.offsetFt != null ? lateralText(l.offsetFt) : '--')),
+      stat('Peak G', l.peakG, 'G'),
+      stat('Flare from', l.flareFt, 'ft')));
 }

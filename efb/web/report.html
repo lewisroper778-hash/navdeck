@@ -6,7 +6,7 @@
 <title>NAVDECK EFB journey log</title>
 <link rel="icon" type="image/svg+xml" href="img/logo.svg">
 <style>
-  /* Journey log: A4 landscape, one fixed sheet per page, laid out like airline flight paperwork.
+  /* Journey log: A4 portrait, one fixed sheet per page, laid out like airline flight paperwork.
      --brand is the airline profile colour (navy when there is none). */
   @font-face { font-family: "Inter"; src: url(fonts/Inter-Regular.woff) format("woff"); font-weight: 400; }
   @font-face { font-family: "Inter"; src: url(fonts/Inter-Medium.woff) format("woff"); font-weight: 500; }
@@ -19,11 +19,11 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; }
   body { background: #d9dde3; color: var(--ink); font: 9pt/1.4 "Inter", "Segoe UI", system-ui, -apple-system, Arial, sans-serif; font-feature-settings: "tnum", "cv11"; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  @page { size: A4 landscape; margin: 0; }
+  @page { size: A4 portrait; margin: 0; }
 
   .sheets { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 16px 0 24px; }
   @media screen { .sheets { zoom: var(--fit, 1); } }
-  .sheet { width: 297mm; height: 209.8mm; background: var(--paper); position: relative; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 8px 30px rgba(15, 25, 45, .22); break-after: page; page-break-after: always; }
+  .sheet { width: 210mm; height: 296.8mm; background: var(--paper); position: relative; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 8px 30px rgba(15, 25, 45, .22); break-after: page; page-break-after: always; }
   .sheet:last-child { break-after: auto; page-break-after: auto; }
 
   /* running header */
@@ -123,7 +123,74 @@
   .tools { position: sticky; top: 0; background: #11151c; padding: 8px 12px; display: flex; gap: 8px; justify-content: center; z-index: 5; }
   .tools button { font: 600 13px "Inter", "Segoe UI", system-ui, sans-serif; padding: 8px 16px; border-radius: 8px; border: 0; background: #4fd8ff; color: #001520; cursor: pointer; }
   body.embed .tools { display: none; }
-  @media print { body { background: #fff; } .sheets { padding: 0; gap: 0; display: block; } .sheet { box-shadow: none; } .tools { display: none; } }
+
+  /* ===== the flight deck look: display-unit typography, cyan labels, data in tabular display type,
+     a faint aircraft behind every page. html.dark is the dark version (follows the app). ===== */
+  :root { --mono: "Cascadia Mono", "SF Mono", "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace; --label: #00788a; --data: #0a6b38; --route: #b0218f; --amber: #a86100; }
+  .sheet::before { content: ""; position: absolute; right: -26mm; bottom: -30mm; width: 165mm; height: 175mm; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%22-300%20-100%201600%201700%22%3E%3Cg%20transform%3D%22rotate%2832%20500%20600%29%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22ct%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%230d1b2a%22%20stop-opacity%3D%22.55%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%230d1b2a%22%20stop-opacity%3D%220%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath%20d%3D%22M676%20600%20L690%20600%20L740%201500%20L626%201500%20Z%22%20fill%3D%22url%28%23ct%29%22/%3E%3Cpath%20d%3D%22M324%20600%20L310%20600%20L260%201500%20L374%201500%20Z%22%20fill%3D%22url%28%23ct%29%22/%3E%3Cg%20fill%3D%22%230d1b2a%22%3E%3Cpath%20d%3D%22M500%2028%20C519%2028%20536%2046%20544%2080%20C549%20102%20551%20128%20552%20160%20L552%20392%20L930%20574%20C944%20581%20951%20586%20953%20594%20L962%20552%20L968%20553%20L960%20618%20L950%20640%20C946%20642%20941%20642%20936%20641%20L712%20606%20L700%20604%20L560%20572%20L552%20571%20L552%20720%20C552%20762%20547%20800%20540%20828%20L656%20896%20C664%20900%20666%20906%20664%20914%20L662%20922%20L556%20912%20L532%20908%20C526%20936%20515%20962%20500%20978%20Z%22/%3E%3Cpath%20d%3D%22M660%20372%20C660%20362%20669%20356%20682%20356%20C695%20356%20704%20362%20704%20372%20L702%20470%20C702%20478%20696%20482%20688%20482%20L676%20482%20C668%20482%20662%20478%20662%20470%20Z%22/%3E%3Cg%20transform%3D%22matrix%28-1%200%200%201%201000%200%29%22%3E%3Cpath%20d%3D%22M500%2028%20C519%2028%20536%2046%20544%2080%20C549%20102%20551%20128%20552%20160%20L552%20392%20L930%20574%20C944%20581%20951%20586%20953%20594%20L962%20552%20L968%20553%20L960%20618%20L950%20640%20C946%20642%20941%20642%20936%20641%20L712%20606%20L700%20604%20L560%20572%20L552%20571%20L552%20720%20C552%20762%20547%20800%20540%20828%20L656%20896%20C664%20900%20666%20906%20664%20914%20L662%20922%20L556%20912%20L532%20908%20C526%20936%20515%20962%20500%20978%20Z%22/%3E%3Cpath%20d%3D%22M660%20372%20C660%20362%20669%20356%20682%20356%20C695%20356%20704%20362%20704%20372%20L702%20470%20C702%20478%20696%20482%20688%20482%20L676%20482%20C668%20482%20662%20478%20662%20470%20Z%22/%3E%3C/g%3E%3Cpath%20d%3D%22M500%20690%20L506%20700%20L507%20960%20L500%20990%20L493%20960%20L494%20700%20Z%22/%3E%3Crect%20x%3D%22492%22%20y%3D%2270%22%20width%3D%2216%22%20height%3D%22890%22/%3E%3C/g%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M566%20558%20L700%20590%22/%3E%3Cpath%20d%3D%22M712%20594%20L860%20616%22/%3E%3Cpath%20d%3D%22M872%20618%20L930%20627%22/%3E%3Cpath%20d%3D%22M600%20520%20L690%20540%22/%3E%3Cpath%20d%3D%22M720%20548%20L800%20560%22/%3E%3Cpath%20d%3D%22M546%20900%20L650%20916%22/%3E%3C/g%3E%3Cg%20transform%3D%22matrix%28-1%200%200%201%201000%200%29%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M566%20558%20L700%20590%22/%3E%3Cpath%20d%3D%22M712%20594%20L860%20616%22/%3E%3Cpath%20d%3D%22M872%20618%20L930%20627%22/%3E%3Cpath%20d%3D%22M600%20520%20L690%20540%22/%3E%3Cpath%20d%3D%22M720%20548%20L800%20560%22/%3E%3Cpath%20d%3D%22M546%20900%20L650%20916%22/%3E%3C/g%3E%3C/g%3E%3Cpath%20d%3D%22M482%2092%20C488%2084%20512%2084%20518%2092%20L520%20104%20C512%20101%20488%20101%20480%20104%20Z%22%20fill%3D%22%23ffffff%22/%3E%3C/g%3E%3C/svg%3E") no-repeat center / contain; opacity: .055; pointer-events: none; z-index: 0; }
+  .sheet > * { position: relative; z-index: 1; }
+  .head { border-top: 2.2mm solid var(--brand); border-bottom: .35mm solid var(--ink); }
+  .head .title b, .head .name b { font-family: var(--mono); letter-spacing: .12em; }
+  .head .ids { border-radius: 1mm; }
+  .head .ids b { color: var(--data); }
+  .head .ids span, .lbl, th, h2, .kpi small, .foot { font-family: var(--mono); }
+  .head .ids span, .lbl, th { color: var(--label); letter-spacing: .1em; }
+  h2 { color: var(--label); letter-spacing: .14em; }
+  .form b, .kpi b, .num, td { font-family: var(--mono); }
+  .form b { color: var(--ink); }
+  .kpi { border-top-width: .6mm; border-radius: 1mm; }
+  .kpi b { color: var(--data); }
+  .route { background: none; border-radius: 1mm; }
+  .route .apt b { font-family: var(--mono); letter-spacing: .06em; }
+  .route .path::before { border-top: .5mm solid var(--route); }
+  .route .path svg { fill: var(--amber); }
+  .routemap .plan { stroke: var(--route); stroke-dasharray: none; stroke-width: 2; }
+  .flag { font-family: var(--mono); border-radius: .6mm; }
+  .foot .mid { font-family: var(--mono); }
+
+  /* A4 portrait: the header has two rows (airline and flight boxes, then the page title) */
+  .head { grid-template-columns: 1fr auto; row-gap: 3.5mm; padding: 6mm 12mm 4mm; }
+  .head .title { grid-column: 1 / -1; grid-row: 2; text-align: left; display: flex; align-items: baseline; gap: 4mm; border-top: .25mm solid var(--rule); padding-top: 3mm; }
+  .head .title b { font-size: 12.5pt; }
+  .head .title small { margin-top: 0; }
+  .body { gap: 4.5mm; }
+  .kpis { grid-template-columns: repeat(3, 1fr); }
+  .part { display: flex; flex-direction: column; gap: 4.5mm; margin-top: 3mm; padding-top: 4mm; border-top: .35mm solid var(--ink); }
+  .part-head { display: flex; align-items: baseline; gap: 4mm; }
+  .part-head b { font: 800 12.5pt var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+  .part-head small { color: var(--muted); font-size: 7.5pt; letter-spacing: .14em; text-transform: uppercase; }
+  html.dark .part { border-top-color: #2b3a46; }
+  html.dark body { background: #05070a; color: #eef3f6; }
+  html.dark { --ink: #eef3f6; --muted: #8fa6b2; --faint: #3b6c76; --rule: #22303b; --hair: #15202a; --paper: #04070a; --tint: #0a1117; --brand-soft: rgba(79, 214, 232, .06);
+    --label: #4fd6e8; --data: #3dff8f; --route: #ff4fd8; --amber: #ffb547; --good: #3dff8f; --warn: #ffb547; --bad: #ff5a5a;
+    --card: #04070a; --text: #eef3f6; --line: #22303b; --line-soft: #15202a; --accent: #4fd6e8; }
+  html.dark .sheet { background: radial-gradient(120% 90% at 0% 0%, #0a1219, #04070a 60%); box-shadow: 0 8px 30px rgba(0, 0, 0, .6); }
+  html.dark .sheet::before { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%22-300%20-100%201600%201700%22%3E%3Cg%20transform%3D%22rotate%2832%20500%20600%29%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22ct%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%234fd6e8%22%20stop-opacity%3D%22.55%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%234fd6e8%22%20stop-opacity%3D%220%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath%20d%3D%22M676%20600%20L690%20600%20L740%201500%20L626%201500%20Z%22%20fill%3D%22url%28%23ct%29%22/%3E%3Cpath%20d%3D%22M324%20600%20L310%20600%20L260%201500%20L374%201500%20Z%22%20fill%3D%22url%28%23ct%29%22/%3E%3Cg%20fill%3D%22%234fd6e8%22%3E%3Cpath%20d%3D%22M500%2028%20C519%2028%20536%2046%20544%2080%20C549%20102%20551%20128%20552%20160%20L552%20392%20L930%20574%20C944%20581%20951%20586%20953%20594%20L962%20552%20L968%20553%20L960%20618%20L950%20640%20C946%20642%20941%20642%20936%20641%20L712%20606%20L700%20604%20L560%20572%20L552%20571%20L552%20720%20C552%20762%20547%20800%20540%20828%20L656%20896%20C664%20900%20666%20906%20664%20914%20L662%20922%20L556%20912%20L532%20908%20C526%20936%20515%20962%20500%20978%20Z%22/%3E%3Cpath%20d%3D%22M660%20372%20C660%20362%20669%20356%20682%20356%20C695%20356%20704%20362%20704%20372%20L702%20470%20C702%20478%20696%20482%20688%20482%20L676%20482%20C668%20482%20662%20478%20662%20470%20Z%22/%3E%3Cg%20transform%3D%22matrix%28-1%200%200%201%201000%200%29%22%3E%3Cpath%20d%3D%22M500%2028%20C519%2028%20536%2046%20544%2080%20C549%20102%20551%20128%20552%20160%20L552%20392%20L930%20574%20C944%20581%20951%20586%20953%20594%20L962%20552%20L968%20553%20L960%20618%20L950%20640%20C946%20642%20941%20642%20936%20641%20L712%20606%20L700%20604%20L560%20572%20L552%20571%20L552%20720%20C552%20762%20547%20800%20540%20828%20L656%20896%20C664%20900%20666%20906%20664%20914%20L662%20922%20L556%20912%20L532%20908%20C526%20936%20515%20962%20500%20978%20Z%22/%3E%3Cpath%20d%3D%22M660%20372%20C660%20362%20669%20356%20682%20356%20C695%20356%20704%20362%20704%20372%20L702%20470%20C702%20478%20696%20482%20688%20482%20L676%20482%20C668%20482%20662%20478%20662%20470%20Z%22/%3E%3C/g%3E%3Cpath%20d%3D%22M500%20690%20L506%20700%20L507%20960%20L500%20990%20L493%20960%20L494%20700%20Z%22/%3E%3Crect%20x%3D%22492%22%20y%3D%2270%22%20width%3D%2216%22%20height%3D%22890%22/%3E%3C/g%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%2304070a%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M566%20558%20L700%20590%22/%3E%3Cpath%20d%3D%22M712%20594%20L860%20616%22/%3E%3Cpath%20d%3D%22M872%20618%20L930%20627%22/%3E%3Cpath%20d%3D%22M600%20520%20L690%20540%22/%3E%3Cpath%20d%3D%22M720%20548%20L800%20560%22/%3E%3Cpath%20d%3D%22M546%20900%20L650%20916%22/%3E%3C/g%3E%3Cg%20transform%3D%22matrix%28-1%200%200%201%201000%200%29%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%2304070a%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M566%20558%20L700%20590%22/%3E%3Cpath%20d%3D%22M712%20594%20L860%20616%22/%3E%3Cpath%20d%3D%22M872%20618%20L930%20627%22/%3E%3Cpath%20d%3D%22M600%20520%20L690%20540%22/%3E%3Cpath%20d%3D%22M720%20548%20L800%20560%22/%3E%3Cpath%20d%3D%22M546%20900%20L650%20916%22/%3E%3C/g%3E%3C/g%3E%3Cpath%20d%3D%22M482%2092%20C488%2084%20512%2084%20518%2092%20L520%20104%20C512%20101%20488%20101%20480%20104%20Z%22%20fill%3D%22%2304070a%22/%3E%3C/g%3E%3C/svg%3E"); opacity: .07; }
+  html.dark .head { border-bottom-color: #2b3a46; }
+  html.dark .head .ids { border-color: #2b3a46; }
+  html.dark .head .ids div { border-left-color: #22303b; }
+  html.dark .form b { color: #eef3f6; }
+  html.dark th { border-bottom-color: #2b3a46; }
+  html.dark tr.total td { border-top-color: #2b3a46; }
+  html.dark .cert { border-color: #2b3a46; }
+  html.dark .sigline, html.dark .sigs .s img { border-bottom-color: #8fa6b2; }
+  html.dark .sigline img, html.dark .sigs .s img { filter: invert(1) hue-rotate(180deg) brightness(1.4); }
+  html.dark .seal { box-shadow: 0 0 0 1.2mm #04070a inset, 0 0 0 1.5mm var(--good) inset; }
+  html.dark .seal.draft { box-shadow: 0 0 0 1.2mm #04070a inset, 0 0 0 1.5mm var(--bad) inset; }
+  html.dark .head img { background: #fff; border-radius: 1.2mm; padding: .8mm 1.6mm; }
+  html.dark .routemap .sea { fill: #04070a; }
+  html.dark .routemap .grat line, html.dark .profile .grat line { stroke: #15202a; }
+  html.dark .routemap .wpt { fill: #04070a; stroke: #4fd6e8; }
+  html.dark .routemap .wpt-l { fill: #4fd6e8; }
+  html.dark .routemap .apt { stroke: #04070a; fill: #eef3f6; }
+  html.dark .routemap .flown { stroke: #eef3f6; }
+  html.dark .routemap .legend rect { fill: #04070a; }
+  html.dark .profile .pline { stroke: #3dff8f; } html.dark .profile .pfill { fill: rgba(61, 255, 143, .08); }
+  html.dark .apchart, html.dark canvas.plot, html.dark .routemap svg { border-color: #22303b; }
+  html.dark .mvt { background: #000; color: #3dff8f; }
+  html.dark .route .path svg { background: transparent; }
+  @media print { html.dark body { background: #04070a; } }
+  @media print { html:not(.dark) body { background: #fff; } .sheets { padding: 0; gap: 0; display: block; } .sheet { box-shadow: none; } .tools { display: none; } }
 </style>
 </head>
 <body>

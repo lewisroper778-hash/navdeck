@@ -278,14 +278,12 @@ internal static class SelfTest
                 Check(gaFound == 0, "flying level over falling ground is not a go-around");
             }
 
-            // ACARS (Hoppie) replies are read correctly
+            // app updates: only a newer release is offered, and its notes are shown without the install instructions
             {
-                var acarsMsgs = HoppieClient.Parse("ok {EGLL cpdlc {/data2/2/1/NE/LOGON ACCEPTED}} {SERVER info {EGLL ATIS INFO B 1920Z 24014KT}}");
-                Check(acarsMsgs.Count == 2 && acarsMsgs[0].From == "EGLL" && acarsMsgs[0].Type == "cpdlc" && acarsMsgs[1].Type == "info" && acarsMsgs[1].Packet.StartsWith("EGLL ATIS"),
-                    "ACARS poll reply with two messages is read");
-                var cpdlcUp = HoppieClient.ParseCpdlc("/data2/7/3/WU/CLIMB TO @FL350@");
-                Check(cpdlcUp is (7, 3, "WU", "CLIMB TO FL350"), "CPDLC uplink is read (message number, reply to, answer needed, text)");
-                Check(HoppieClient.Parse("error {illegal logon code}").Count == 0 && HoppieClient.Parse("ok").Count == 0, "ACARS errors and empty polls give no messages");
+                Check(Updater.IsNewer("99.0.0", 1) && !Updater.IsNewer("0.0.1", 99999) && !Updater.IsNewer(EfbServer.Version, 0),
+                    "an update is offered only for a newer version (or a newer build of this version)");
+                var notes = Updater.WhatsNew("## NAVDECK EFB\n\n**Download:** run it.\n\n### What's new\n- Replay map\n\nSHA-256: `" + new string('a', 64) + "`");
+                Check(notes.Contains("Replay map") && !notes.Contains("SHA-256") && !notes.Contains("Download"), "the update's notes show what is new, not the install steps");
             }
 
             // tracking always starts cleanly for a newly loaded flight (separate store, so the main flight is untouched)
@@ -581,26 +579,34 @@ internal static class SelfTest
                         new Dictionary<string, bool> { ["I_MIP_MASTER_CAUTION_CAPT"] = mc, ["I_OH_FIRE_ENG1_BUTTON"] = fire }, false, false, engFail);
                     var mon = new FaultMonitor();
                     var t0 = new DateTime(2026, 11, 29, 21, 0, 0, DateTimeKind.Utc);
-                    var mc1 = mon.Update(R(true), "f1", airborne: true, engineRunning: true, t0);
-                    var mc2 = mon.Update(R(true), "f1", true, true, t0.AddSeconds(2));
-                    var mc3 = mon.Update(R(true), "f1", true, true, t0.AddSeconds(4));
-                    Check(mc1.Count == 0 && mc2.Count == 1 && mc2[0].Label == "Master caution" && mc3.Count == 0, "a master caution is reported once it stays on, and only once");
-                    mon.Update(R(false), "f1", true, true, t0.AddSeconds(6));
-                    mon.Update(R(true), "f1", true, true, t0.AddSeconds(8));
-                    Check(mon.Update(R(true), "f1", true, true, t0.AddSeconds(10)).Count == 0, "the same fault is not reported again within 10 minutes");
+                    // a master caution alone (packs off for take-off, autopilot off) is not a technical fault
+                    mon.Update(R(true), "f1", airborne: true, engineRunning: true, t0);
+                    Check(mon.Update(R(true), "f1", true, true, t0.AddSeconds(2)).Count == 0 && mon.Update(R(true), "f1", true, true, t0.AddSeconds(4)).Count == 0,
+                        "a master caution light on its own is not reported");
+                    var fire1 = mon.Update(R(false, fire: true), "f1", true, true, t0.AddSeconds(6));
+                    var fire2 = mon.Update(R(false, fire: true), "f1", true, true, t0.AddSeconds(8));
+                    var fire3 = mon.Update(R(false, fire: true), "f1", true, true, t0.AddSeconds(10));
+                    Check(fire1.Count == 0 && fire2.Count == 1 && fire2[0].Label == "Engine 1 fire" && fire2[0].Technical && fire3.Count == 0, "an engine fire is reported once it stays on, and only once");
+                    mon.Update(R(false), "f1", true, true, t0.AddSeconds(12));
+                    mon.Update(R(false, fire: true), "f1", true, true, t0.AddSeconds(14));
+                    Check(mon.Update(R(false, fire: true), "f1", true, true, t0.AddSeconds(16)).Count == 0, "the same fault is not reported again within 10 minutes");
+                    var stallMon = new FaultMonitor();
+                    stallMon.Update(new FaultReading(fenix, new Dictionary<string, bool>(), true, false, 0), "f4", true, true, t0);
+                    var stall = stallMon.Update(new FaultReading(fenix, new Dictionary<string, bool>(), true, false, 0), "f4", true, true, t0.AddSeconds(2));
+                    Check(stall.Count == 1 && !stall[0].Technical, "a stall warning is kept for the debrief, not posted as an aircraft fault");
                     var ground = new FaultMonitor();
                     ground.Update(R(true, fire: true), "f2", airborne: false, engineRunning: true, t0);
                     var onGround = ground.Update(R(true, fire: true), "f2", false, true, t0.AddSeconds(2));
-                    Check(onGround.Count == 1 && onGround[0].Label == "Engine 1 fire", "on the ground only fires are reported, not cautions");
+                    Check(onGround.Count == 1 && onGround[0].Label == "Engine 1 fire", "on the ground with engines running, a fire is reported");
                     var sim = new FaultMonitor();
                     sim.Update(R(false, engFail: 2), "f3", true, true, t0);
                     Check(sim.Update(R(false, engFail: 2), "f3", true, true, t0.AddSeconds(2)).Any(d => d.Label == "Engine 2 failure"), "a simulator engine failure is reported");
 
                     JsonObject fault;
-                    lock (store.Gate) fault = store.AddFault(new JsonObject { ["key"] = "mc", ["label"] = "Master caution", ["level"] = "caution", ["source"] = "auto", ["profile"] = "Fenix A320 family", ["phase"] = "In flight", ["altFt"] = 35000.0 }, clock);
+                    lock (store.Gate) fault = store.AddFault(new JsonObject { ["key"] = "hyd1", ["label"] = "Engine 1 hydraulic pump fault", ["level"] = "fault", ["source"] = "auto", ["profile"] = "Fenix A320 family", ["phase"] = "In flight", ["altFt"] = 35000.0 }, clock);
                     Check(outbox.EnqueueFault(fault) && outbox.SendDueAsync(ignoreSchedule: true).GetAwaiter().GetResult() == 1, "aircraft fault posted to Discord");
                     lock (bodies) last = bodies.Count > 0 ? bodies[^1] : "";
-                    Check(last.StartsWith("/api/webhooks/789/faults") && last.Contains("Aircraft fault: Master caution") && last.Contains("35,000 ft"), "faults go to their own Discord channel with the flight details");
+                    Check(last.StartsWith("/api/webhooks/789/faults") && last.Contains("Aircraft fault: Engine 1 hydraulic pump fault") && last.Contains("35,000 ft"), "faults go to their own Discord channel with the flight details");
                     bool faultPosted;
                     lock (store.Gate) faultPosted = (store.Flight["faults"] as JsonArray)?.OfType<JsonObject>().Any(x => J.Time(x["discord"]) is not null) == true;
                     Check(faultPosted, "fault marked as posted");

@@ -30,7 +30,9 @@ export function watchSections(view) {
     raf = requestAnimationFrame(() => {
       const secs = [...view.querySelectorAll('.sec')];
       if (!secs.length) return;
-      const top = view.getBoundingClientRect().top + 90;
+      // the section under the deck and the section bar (the page scrolls beneath both) is the one in view
+      const bar = view.querySelector('.secbar');
+      const top = (document.getElementById('deck')?.offsetHeight || 0) + (bar ? bar.offsetHeight : 0) + 30;
       let cur = secs[0];
       for (const s of secs) if (s.getBoundingClientRect().top <= top) cur = s;
       if (view.scrollTop + view.clientHeight >= view.scrollHeight - 4) cur = secs[secs.length - 1];

@@ -46,15 +46,16 @@ internal static class Program
         server.Engine = engine;
         // past flights the leaderboard has not had yet (first start of V2)
         _ = Task.Run(async () => { await Task.Delay(TimeSpan.FromMinutes(1)); if (J.Bool(store.Settings["leaderboard"], true)) outbox.BackfillStats(); });
-        using var hoppie = new HoppieClient(store);
-        hoppie.Start();
-        server.Hoppie = hoppie;
         engine.LiveSink = (ev, info) => { if (J.Bool(store.Settings["liveUpdates"], true)) outbox.EnqueueLive(ev, info); };
         engine.FaultSink = fault => J.Bool(store.Settings["sendReports"], true) && J.Bool(store.Settings["sendFaults"], true) && outbox.EnqueueFault(fault);
         var hidden = args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
         var form = new MainForm(store, server, hidden);
         outbox.PdfRenderer = form.RenderPdfAsync;
         outbox.Start();
+        // app updates from the NAVDECK GitHub releases (see Updater)
+        using var updater = new Updater(store, () => engine.Telemetry) { ExitApp = form.ExitForUpdate };
+        server.Updater = updater;
+        updater.Start();
         Application.Run(form);
 
         poller.Dispose();

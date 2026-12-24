@@ -12,7 +12,7 @@ import { openReport, continueReport } from './tabs/safety.js';
 export async function startFlight(flight) {
   await api('/api/flight/new', { method: 'POST', body: { flight } });
   await loadState();
-  location.hash = '#flight';
+  location.hash = '#preflight';
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
 

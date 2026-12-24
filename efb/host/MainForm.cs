@@ -112,9 +112,9 @@ internal sealed class MainForm : Form
             settings.ShouldPrintBackgrounds = true;
             settings.ShouldPrintHeaderAndFooter = false;
             settings.MarginTop = settings.MarginBottom = settings.MarginLeft = settings.MarginRight = 0;
-            settings.PageWidth = 8.27;      // A4 in inches, turned to landscape: the journey log is A4 landscape
+            settings.PageWidth = 8.27;      // A4 portrait, in inches: the journey log and safety reports are A4 portrait
             settings.PageHeight = 11.69;
-            settings.Orientation = CoreWebView2PrintOrientation.Landscape;
+            settings.Orientation = CoreWebView2PrintOrientation.Portrait;
             if (!await core.PrintToPdfAsync(file, settings))
                 throw new InvalidOperationException("The PDF could not be created.");
             return await File.ReadAllBytesAsync(file);
@@ -150,6 +150,13 @@ internal sealed class MainForm : Form
         _tray.ContextMenuStrip = menu;
         _tray.Visible = true;
         _tray.DoubleClick += (_, _) => ShowWindow();
+    }
+
+    // An update is being installed: close for real (not to the tray), so the installer can replace the files.
+    public void ExitForUpdate()
+    {
+        if (IsDisposed) return;
+        BeginInvoke(() => { _reallyExit = true; _tray.Visible = false; Close(); });
     }
 
     protected override void SetVisibleCore(bool value) => base.SetVisibleCore(_startHidden ? false : value);

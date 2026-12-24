@@ -33,7 +33,6 @@ export function passengerScore(f) {
   // what the passengers felt in the air and on the ground (recorded by the Windows app from version 2.0.5)
   const r = f.ride;
   if (r) {
-    if (r.taxiKt != null) add(r.taxiKt > 40 ? -0.5 : -0.25, 'Taxi', `Fast taxiing, ${Math.round(r.taxiKt)} kt`);
     if (r.takeoffPitch != null || r.takeoffBank != null) {
       const tp = r.takeoffPitch ?? 0, tb = r.takeoffBank ?? 0;
       if (tp > 20) add(-0.5, 'Take-off', `Very steep climb-out, ${Math.round(tp)}° nose up`);
@@ -48,7 +47,7 @@ export function passengerScore(f) {
       else factors.push({ pts: 0, label: 'Ride', text: 'Comfortable ride', good: true });
     }
     if (r.bank != null) {
-      if (r.bank > 35) add(-0.5, 'Turns', `Steep turns, ${Math.round(r.bank)}° bank`);
+      if (r.bank > 37) add(-0.5, 'Turns', `Steep turns, ${Math.round(r.bank)}° bank`);
       else if (r.bank > 30) add(-0.25, 'Turns', `Some steep turns, ${Math.round(r.bank)}° bank`);
       else factors.push({ pts: 0, label: 'Turns', text: 'Gentle turns', good: true });
     }

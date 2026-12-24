@@ -12,6 +12,11 @@
  *
  * Leaderboard (NAVDECK V2): each closed flight's summary is added to the Google Sheet "NAVDECK Leaderboard"
  * (made by this script in the flight reports folder the first time). ?board=1 returns the leaderboard.
+ * AI debrief (NAVDECK V3): the EFB sends the numbers of a closed flight here and the script asks Groq for a training
+ * captain's debrief, so pilots need no key of their own. Make a free key at https://console.groq.com/keys, then in this
+ * script: Project Settings (gear) > Script properties > Add script property: GROQ_API_KEY = your key.
+ * Optional: GROQ_MODEL (default openai/gpt-oss-120b), AI_DAILY_LIMIT (all pilots, default 300 a day) and
+ * AI_PILOT_LIMIT (each pilot, default 20 a day). The key stays in this script; it is never in the app or on GitHub.
  * After pasting a new version: Deploy > Manage deployments > edit (pencil) > Version: New version > Deploy,
  * so the web app link stays the same. Google asks once more for access, now including Sheets.
  */
@@ -24,6 +29,7 @@ function doPost(e) {
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (body.app === 'NAVDECK EFB' && body.kind === 'stats') return saveStats(body.row, lock);
+    if (body.app === 'NAVDECK EFB' && body.kind === 'ai') return aiDebrief(body, lock);
     if (body.app !== 'NAVDECK EFB' || !body.pdf) return answer({ ok: false, error: 'not allowed' });
     const bytes = Utilities.base64Decode(body.pdf);
     if (bytes.length > MAX_BYTES || String.fromCharCode.apply(null, bytes.slice(0, 5)) !== '%PDF-') return answer({ ok: false, error: 'not allowed' });
@@ -52,6 +58,52 @@ function doPost(e) {
 function doGet(e) {
   if (e && e.parameter && e.parameter.board) return answer(leaderboard());
   return answer({ ok: true, service: 'NAVDECK journey logs', leaderboard: true });
+}
+
+// ---------------------------------------------------------------- AI debrief
+const AI_PROMPT = 'You are an experienced airline training captain debriefing a pilot after a flight in a flight simulator. ' +
+  'The user message holds the recorded facts of the flight. Judge it like a training captain: the landing (a touchdown of 60 to 240 fpm ' +
+  'is good, over 600 fpm is a hard landing), the approach, fuel management, punctuality and passenger comfort. Be honest but encouraging, ' +
+  'and only use the facts given. Answer with JSON only, in this shape: {"score": <whole number 1 to 10>, "verdict": "<three to six words>", ' +
+  '"summary": "<two or three sentences>", "good": ["<short point>"], "improve": ["<short point>"]}';
+
+function aiDebrief(body, lock) {
+  const props = PropertiesService.getScriptProperties();
+  const key = String(props.getProperty('GROQ_API_KEY') || '').trim();
+  const model = String(props.getProperty('GROQ_MODEL') || 'openai/gpt-oss-120b').trim();
+  if (body.check) return answer({ ok: !!key, model: model, error: key ? undefined : 'The NAVDECK AI has no key yet (GROQ_API_KEY in Script properties).' });
+  if (!key) return answer({ ok: false, error: 'The NAVDECK AI has no key yet.' });
+  const facts = String(body.facts || '').slice(0, 12000);
+  const prompt = String(body.prompt || '').length > 100 ? String(body.prompt).slice(0, 6000) : AI_PROMPT;
+  if (!facts) return answer({ ok: false, error: 'not allowed' });
+
+  // Daily limits, so one pilot (or someone who found the link) cannot use up the free allowance for everyone.
+  const day = Utilities.formatDate(new Date(), 'UTC', 'yyyy-MM-dd');
+  const pilot = clean(String(body.pilot || 'unknown')).slice(0, 64) || 'unknown';
+  lock.waitLock(10000);
+  const all = 'ai|' + day, mine = 'ai|' + day + '|' + pilot;
+  const usedAll = +props.getProperty(all) || 0, usedMine = +props.getProperty(mine) || 0;
+  if (usedAll >= (+props.getProperty('AI_DAILY_LIMIT') || 300) || usedMine >= (+props.getProperty('AI_PILOT_LIMIT') || 20)) {
+    lock.releaseLock();
+    return answer({ ok: false, error: 'Today\'s AI debriefs have all been used. Try again tomorrow.' });
+  }
+  props.setProperty(all, String(usedAll + 1));
+  props.setProperty(mine, String(usedMine + 1));
+  // yesterday's counters are no longer needed
+  Object.keys(props.getProperties()).forEach(k => { if (/^ai\|\d{4}-/.test(k) && k.slice(3, 13) !== day) props.deleteProperty(k); });
+  lock.releaseLock();
+
+  const ask = m => UrlFetchApp.fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + key },
+    payload: JSON.stringify({ model: m, temperature: 0.4, reasoning_effort: 'medium', max_completion_tokens: 3000,
+      messages: [{ role: 'system', content: prompt }, { role: 'user', content: facts }] }),
+  });
+  let used = model, res = ask(model);
+  if (res.getResponseCode() === 429) { used = 'openai/gpt-oss-20b'; res = ask(used); }   // first model's allowance used: the second one
+  if (res.getResponseCode() !== 200) return answer({ ok: false, error: res.getResponseCode() === 429 ? 'The NAVDECK AI is busy. Try again in a few minutes.' : 'The AI service answered ' + res.getResponseCode() + '.' });
+  const out = JSON.parse(res.getContentText());
+  return answer({ ok: true, model: out.model || used, text: (out.choices && out.choices[0] && out.choices[0].message && out.choices[0].message.content) || '' });
 }
 
 // ---------------------------------------------------------------- leaderboard

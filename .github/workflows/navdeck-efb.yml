@@ -22,10 +22,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: '20'
 
@@ -61,7 +61,7 @@ jobs:
           if (!(Test-Path efb/web/vendor/leaflet/leaflet.js)) { throw 'Leaflet was not bundled' }
 
       - name: Install .NET SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '8.0.x'
 
@@ -76,6 +76,7 @@ jobs:
           EFB_DISCORD_FAULTS_WEBHOOK: ${{ secrets.EFB_DISCORD_FAULTS_WEBHOOK }}
           EFB_GDRIVE_URL: ${{ secrets.EFB_GDRIVE_URL }}
           EFB_DISCORD_LIVE_WEBHOOK: ${{ secrets.EFB_DISCORD_LIVE_WEBHOOK }}
+          EFB_GROQ_KEY: ${{ secrets.EFB_GROQ_KEY }}
         run: |
           $drive = "$env:EFB_GDRIVE_URL".Trim()
           if (-not $drive) { Write-Host 'EFB_GDRIVE_URL is not set: journey logs are not uploaded to Google Drive.' }
@@ -83,6 +84,20 @@ jobs:
           else {
             try { $ping = Invoke-RestMethod -Uri $drive -TimeoutSec 30; if ($ping.service -eq 'NAVDECK journey logs') { Write-Host 'Google Drive upload found and answering: journey logs will be saved to Google Drive.' } else { Write-Host '::warning::The Google Drive link answered, but not like the NAVDECK script. Check the deployment.' } }
             catch { Write-Host '::warning::The Google Drive script did not answer. Check it is deployed with access for Anyone.' }
+          }
+          $groq = "$env:EFB_GROQ_KEY".Trim()
+          if (-not $groq) { Write-Host 'EFB_GROQ_KEY is not set: the AI debrief uses the NAVDECK Google script, or each pilot''s own key.' }
+          else {
+            try { $models = Invoke-RestMethod -Uri 'https://api.groq.com/openai/v1/models' -Headers @{ Authorization = "Bearer $groq" } -TimeoutSec 30; Write-Host "Groq key found and accepted: the AI debrief is built in ($($models.data.Count) models)."
+              # a sample debrief, to see the AI answers in the right shape (only the answer is printed, never the key)
+              $facts = "Flight BAW428 from EGLL to EHAM, aircraft A20N G-TTNA.`nTouchdown rate 164 fpm on runway 18R at EHAM.`nPeak G at touchdown 1.12.`nTouchdown 1,240 ft past the threshold.`nApproach score 86/100, stable at the 1,000 and 500 ft gates.`nNo go-arounds.`nLanding fuel 3,950 kg against 3,800 kg planned (+150 kg).`nArrival 6 min late.`nPassengers rated the flight 5 of 5 stars."
+              $ask = @{ model = 'openai/gpt-oss-120b'; temperature = 0.4; reasoning_effort = 'low'; messages = @(@{ role = 'system'; content = 'You are an airline training captain. Debrief this simulator flight. Answer with JSON only: {"score": 1-10, "verdict": "...", "summary": "...", "good": ["..."], "improve": ["..."]}' }, @{ role = 'user'; content = $facts }) } | ConvertTo-Json -Depth 6
+              try { $r = Invoke-RestMethod -Method Post -Uri 'https://api.groq.com/openai/v1/chat/completions' -Headers @{ Authorization = "Bearer $groq" } -ContentType 'application/json' -Body $ask -TimeoutSec 60
+                $txt = [string]$r.choices[0].message.content; $d = $txt.Substring($txt.IndexOf('{'), $txt.LastIndexOf('}') - $txt.IndexOf('{') + 1) | ConvertFrom-Json
+                if (-not $d.score -or -not $d.verdict) { Write-Host '::warning::The sample AI debrief came back without a score or verdict.' }
+                else { Write-Host "Sample AI debrief: $($d.score)/10, $($d.verdict). $($d.summary)" } }
+              catch { Write-Host "::warning::The sample AI debrief failed ($($_.Exception.Message))." } }
+            catch { Write-Host "::error::EFB_GROQ_KEY was not accepted by Groq ($($_.Exception.Response.StatusCode)). Check the key."; exit 1 }
           }
           $hook = "$env:EFB_DISCORD_WEBHOOK".Trim()
           if (-not $hook) { Write-Host '::warning::EFB_DISCORD_WEBHOOK is not set: this build will not post journey logs to Discord.' }
@@ -104,6 +119,7 @@ jobs:
           EFB_DISCORD_FAULTS_WEBHOOK: ${{ secrets.EFB_DISCORD_FAULTS_WEBHOOK }}
           EFB_GDRIVE_URL: ${{ secrets.EFB_GDRIVE_URL }}
           EFB_DISCORD_LIVE_WEBHOOK: ${{ secrets.EFB_DISCORD_LIVE_WEBHOOK }}
+          EFB_GROQ_KEY: ${{ secrets.EFB_GROQ_KEY }}
         run: >
           dotnet publish efb/host/NavdeckEFB.csproj
           --configuration Release
@@ -122,7 +138,7 @@ jobs:
 
       - name: Upload self-test report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: NAVDECK-EFB-SelfTest
           path: efb-selftest/selftest.txt
@@ -143,7 +159,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload Windows installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: NAVDECK-EFB-Installer-x64
           path: efb-installer/*.exe
@@ -161,8 +177,12 @@ jobs:
           $tag = "efb-v$version-build${{ github.run_number }}"
           $exe = (Get-Item efb-installer/*.exe).FullName
           $hash = (Get-FileHash $exe -Algorithm SHA256).Hash
+          # what is new in this release (shown in the app's update window too): efb/WHATSNEW.md
+          $whatsNew = if (Test-Path efb/WHATSNEW.md) { "### What's new`n" + (Get-Content efb/WHATSNEW.md -Raw).Trim() + "`n" } else { '' }
           $notes = @"
           ## NAVDECK EFB $version for Windows (64-bit)
+
+          $whatsNew
 
           **Download:** NAVDECK-EFB-Setup-x64.exe below, then run it. No administrator rights are needed.
 

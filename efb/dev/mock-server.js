@@ -99,9 +99,9 @@ function sampleOfp() {
     ['EHAM', 'apt', 52.3086, 4.7639, 0, 3300, 5200],
   ];
   return {
-    params: { units: 'kgs' }, general: { icao_airline: 'BAW', flight_number: '428', route: 'DET L6 DVR UL9 KONAN UL607 KOK HELEN SUGOL', route_distance: '231', costindex: '20', initial_altitude: '25000' },
+    params: { units: 'kgs', request_id: 'mock-ofp-1' }, general: { icao_airline: 'BAW', flight_number: '428', route: 'DET L6 DVR UL9 KONAN UL607 KOK HELEN SUGOL', route_distance: '231', costindex: '20', initial_altitude: '25000' },
     atc: { callsign: 'BAW428' }, aircraft: { icaocode: 'A20N', reg: 'G-TTNA', max_passengers: '180' },
-    origin: { icao_code: 'EGLL', iata_code: 'LHR', name: 'London Heathrow', plan_rwy: '27R' }, destination: { icao_code: 'EHAM', iata_code: 'AMS', name: 'Amsterdam Schiphol', plan_rwy: '18R' },
+    origin: { icao_code: 'EGLL', iata_code: 'LHR', name: 'London Heathrow', plan_rwy: '27R', pos_lat: '51.4706', pos_long: '-0.461941' }, destination: { icao_code: 'EHAM', iata_code: 'AMS', name: 'Amsterdam Schiphol', plan_rwy: '18R', pos_lat: '52.308613', pos_long: '4.763889' },
     alternate: { icao_code: 'EHRD', name: 'Rotterdam' },
     times: { sched_out: String(now + 600), sched_in: String(now + 600 + 4800), sched_block: '4800', est_time_enroute: '3300', orig_timezone: '0', dest_timezone: '1' },
     fuel: { plan_ramp: '7600', plan_takeoff: '7400', plan_landing: '5200', taxi: '200', enroute_burn: '2200', alternate_burn: '900', reserve: '1100' },
@@ -168,9 +168,9 @@ function simStep(action) {
   } else if (action === 'fuelcheck') { f.fuelChecks.push({ time: iso, fob: sim.fobKg, plan: sim.fobKg + 120, auto: true }); f.lastFuelCheck = iso; notify('Fuel check', 'Recorded automatically'); pushDoc('flight'); }
   else if (action === 'touchandgo') { f.goArounds.push({ time: iso, raFt: 0, kind: 'touch-and-go', reason: '', remark: '' }); notify('Touch-and-go', 'The flight continues', 'warn'); pushDoc('flight'); }
   else if (action === 'mastercaution') {   // as the host does when the aircraft's master caution stays on in flight
-    const x = { id: Math.random().toString(36).slice(2, 12), time: iso, key: 'mc', label: 'Master caution', level: 'caution', source: 'auto', profile: 'Fenix A320 family', phase: 'In flight', altFt: 25000, discord: 'sending' };
+    const x = { id: Math.random().toString(36).slice(2, 12), time: iso, key: 'hyd1', label: 'Engine 1 hydraulic pump fault', level: 'fault', source: 'auto', profile: 'Fenix A320 family', phase: 'In flight', altFt: 25000, discord: 'sending' };
     (f.faults = f.faults || []).push(x); state.posted = [...(state.posted || []), 'fault:' + x.label];
-    notify('Master caution', 'Reported to the NAVDECK faults channel. Add the ECAM/EICAS message under Flight > Aircraft faults.', 'warn'); pushDoc('flight');
+    notify('Engine 1 hydraulic pump fault', 'Reported to the NAVDECK faults channel.', 'bad'); pushDoc('flight');
     setTimeout(() => { x.discord = new Date().toISOString(); pushDoc('flight'); }, 300);
   }
   else if (action === 'goaround') { f.goArounds.push({ time: iso, raFt: 410, reason: '', remark: '' }); notify('Go-around detected', 'A reason is required before closing', 'warn'); pushDoc('flight'); }
@@ -201,7 +201,7 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = decodeURIComponent(url.pathname);
   try {
-    if (p === '/api/state') return json(res, 200, { flight: state.flight, settings: state.settings, library: state.library, safety: state.safety, history: state.history, sim, info: { urls: ['http://192.168.1.20:' + PORT], version: 'dev' } });
+    if (p === '/api/state') return json(res, 200, { flight: state.flight, settings: state.settings, library: state.library, safety: state.safety, history: state.history, sim, info: { urls: ['http://192.168.1.20:' + PORT], version: 'dev', driveAvailable: true, aiBuiltIn: true, update: state.update || { version: '2.1.4', build: 116 } } });
     if (p === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
       res.write(': ok\n\n'); clients.add(res); req.on('close', () => clients.delete(res)); return;
@@ -239,20 +239,17 @@ http.createServer(async (req, res) => {
       const ids = String(url.searchParams.get('ids') || '').split(',');
       return json(res, 200, { fetched: new Date().toISOString(), airports: Object.fromEntries(ids.map(i => [i, airports[i] || { metar: null, taf: null, runways: [] }])) });
     }
-    if (p === '/api/acars/status') return json(res, 200, { status: state.settings.hoppieLogon ? 'online' : 'off' });
-    if (p === '/api/acars/send' && req.method === 'POST') {
-      const b = JSON.parse(await readBody(req)); const f = state.flight; f.acars = f.acars || [];
-      if (!state.settings.hoppieLogon) return json(res, 400, { error: 'Add your Hoppie logon code in Settings > ACARS first.' });
-      const t = new Date().toISOString(), id = () => Math.random().toString(36).slice(2, 12);
-      const down = (to, type, text) => f.acars.push({ id: id(), dir: 'down', to, type, text, time: t });
-      const up = (from, type, text, extra = {}) => f.acars.push({ id: id(), dir: 'up', from, type, text, time: t, ...extra });
-      if (b.kind === 'inforeq') { down('SERVER', 'inforeq', 'REQUEST ' + b.text.toUpperCase()); up('SERVER', 'info', `${b.text.split(' ')[1]} ATIS INFO K 1950Z EXPECT ILS APPROACH RWY 27L 24014KT 9999 FEW035 07/03 Q1013`); }
-      else if (b.kind === 'cpdlc-logon') { down(b.to.toUpperCase(), 'cpdlc', 'REQUEST LOGON'); up(b.to.toUpperCase(), 'cpdlc', 'LOGON ACCEPTED', { min: 1, mrn: 1, ra: 'NE' }); f.acarsStation = b.to.toUpperCase();
-        up(b.to.toUpperCase(), 'cpdlc', 'CLIMB TO AND MAINTAIN FL250', { min: 2, ra: 'WU' }); }
-      else if (b.kind === 'cpdlc-reply') { const m = f.acars.find(x => x.id === b.replyTo); if (m) m.answered = b.text; down(m?.from || 'ATC', 'cpdlc', b.text); }
-      else if (b.kind === 'pdc') { down(b.to.toUpperCase(), 'telex', `REQUEST PREDEP CLEARANCE ${f.callsign} ${f.type} TO ${f.arr} AT ${f.dep} STAND ${b.stand} ATIS ${b.atis}`); }
-      else down(b.to || '', b.kind, b.text || '');
-      pushDoc('flight'); return json(res, 200, { ok: true });
+    // app updates: /dev/update?on=1 makes a newer release "appear" (as the Windows app sees on GitHub)
+    if (p === '/dev/update') {
+      const at = new Date(Date.now() + (url.searchParams.get('due') === '1' ? -60000 : 86400000)).toISOString();
+      state.update = url.searchParams.get('on') === '1' ? { version: '2.1.4', build: 116, available: { tag: 'efb-v2.2.0-build130', version: '2.2.0', build: 130, title: 'NAVDECK EFB V2 (2.2.0)',
+        notes: "### What's new\n- Flight replay on the debrief\n- AI captain's debrief built in", published: new Date().toISOString(), autoInstall: at }, status: '', progress: 0 } : { version: '2.1.4', build: 116 };
+      send({ t: 'update', d: state.update }); return json(res, 200, state.update);
+    }
+    if (p === '/api/update/check' && req.method === 'POST') return json(res, 200, state.update || { version: '2.1.4', build: 116 });
+    if (p === '/api/update/install' && req.method === 'POST') {
+      if (!state.update?.available) return json(res, 400, { error: 'NAVDECK EFB is up to date.' });
+      state.update.status = 'installing'; state.update.progress = 100; send({ t: 'update', d: state.update }); return json(res, 200, { ok: true });
     }
     if (p === '/api/leaderboard') return json(res, 200, { ok: true, updated: new Date().toISOString(), flights: 184,
       week: [{ pilot: 'Sam Carter', sectors: 9, hours: 21.4, avgRate: 162, best: { rate: 41, flightNo: 'EZY812' }, butter: 4, paxStars: 4.4, otp: 89, profit: 61200, currency: 'EUR' }, { pilot: 'Lewis Roper', sectors: 7, hours: 15.2, avgRate: 188, best: { rate: 64, flightNo: 'BAW428' }, butter: 3, paxStars: 4.7, otp: 100, profit: 48300, currency: 'EUR' },
@@ -378,6 +375,35 @@ http.createServer(async (req, res) => {
       if (!full) return json(res, 400, { error: 'Bad path' });
       if (req.method === 'PUT') { fs.mkdirSync(path.dirname(full), { recursive: true }); fs.writeFileSync(full, await readBody(req)); return json(res, 200, { ok: true }); }
       if (req.method === 'DELETE') { fs.rmSync(full, { force: true }); return json(res, 200, { ok: true }); }
+    }
+    // a stand-in for an Ollama server, for the AI debrief
+    // the built-in NAVDECK AI (the host forwards to the NAVDECK Google script, which answers like this)
+    if (p === '/api/ai/debrief' && req.method === 'POST') {
+      const b = JSON.parse(await readBody(req));
+      if (b.check) return json(res, 200, { ok: true, model: 'llama-3.3-70b-versatile' });
+      const ok = /## Approach/.test(b.facts || '') && /## Touchdown and landing roll/.test(b.facts || '') && /## Fuel/.test(b.facts || '') && /training captain/.test(b.prompt || '') && /^[0-9a-z]+$/.test(b.pilot || '');
+      return json(res, 200, { ok: true, model: 'openai/gpt-oss-120b', text: JSON.stringify(ok
+        ? { score: 9, verdict: 'Textbook arrival', summary: 'The built-in NAVDECK AI rated this flight.',
+          phases: [{ phase: 'Approach', rating: 'good', note: 'Stable at both gates.' }, { phase: 'Punctuality', rating: 'poor', note: 'Arrived late.' }],
+          good: [{ point: 'Soft landing', why: '164 fpm, well inside the 60 to 240 fpm band.' }],
+          improve: [{ point: 'Arrive closer to schedule', cause: 'The pushback was late.', tip: 'Start boarding earlier.' }] }
+        : { score: 1, verdict: 'No data', summary: 'The flight facts were missing.', good: [], improve: [] }) });
+    }
+    if (p === '/dev/ai/v1/models') return json(res, 200, { data: [{ id: 'llama-3.3-70b-versatile' }] });
+    if (p === '/dev/ai/v1/chat/completions' && req.method === 'POST') {
+      const body = JSON.parse(await readBody(req));
+      const ok = /Touchdown rate \d+ fpm/.test(body.messages?.[0]?.content || '') && (req.headers.authorization || '') === 'Bearer test-key';
+      const answer = ok ? { score: 8, verdict: 'Smooth and well flown', summary: 'A gentle touchdown in the zone and a tidy approach. Fuel was close to plan.', good: ['Soft landing', 'On the centreline'], improve: ['Arrive closer to schedule'] }
+        : { score: 1, verdict: 'No data', summary: 'The flight facts or the key were missing.', good: [], improve: [] };
+      return json(res, 200, { model: body.model, choices: [{ message: { role: 'assistant', content: 'Here is the debrief:\n```json\n' + JSON.stringify(answer) + '\n```' } }] });
+    }
+    if (p === '/dev/ai/api/tags') return json(res, 200, { models: [{ name: 'llama3.1:8b' }] });
+    if (p === '/dev/ai/api/generate' && req.method === 'POST') {
+      const body = JSON.parse(await readBody(req));
+      const ok = /Touchdown rate \d+ fpm/.test(body.prompt || '') && body.format === 'json' && body.stream === false;
+      return json(res, 200, { model: body.model, done: true, response: JSON.stringify(ok
+        ? { score: 8, verdict: 'Smooth and well flown', summary: 'A gentle touchdown in the zone and a tidy approach. Fuel was close to plan.', good: ['Soft landing', 'On the centreline'], improve: ['Arrive closer to schedule'] }
+        : { score: 1, verdict: 'No data', summary: 'The flight facts were missing.', good: [], improve: [] }) });
     }
     if (p.startsWith('/dev/sim/')) { simStep(p.slice('/dev/sim/'.length)); return json(res, 200, { ok: true }); }
     const file = p.startsWith('/lib/') ? safe(p.slice(5)) : path.join(WEB, p === '/' ? 'index.html' : p);

@@ -26,9 +26,11 @@ async function sign(page) {
   await new Promise(r => setTimeout(r, 700));
   const browser = await chromium.launch();
   const errors = [];
+  let mainPage = null;   // for a screenshot when the run stops on an error
   try {
     const ctx = await browser.newContext({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 });   // iPad landscape
     const page = await ctx.newPage();
+    mainPage = page;
     // the public airline logo service (no internet here): answer with a small PNG
     const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
     await ctx.route('https://pics.avs.io/**', route => route.fulfill({ contentType: 'image/png', body: tinyPng }));
@@ -48,12 +50,13 @@ async function sign(page) {
     page.on('console', m => { if (m.type() === 'error' && !/pdf\.min\.js|Failed to load resource/.test(m.text())) errors.push('console: ' + m.text()); });
     const shot = name => page.screenshot({ path: path.join(OUT, name + '.png') });
     const tab = async id => {   // old page names (times, landing, occ...) open the section of the page they are part of now
-      if (await page.locator(`#rail a[href="#${id}"]`).count()) await page.click(`#rail a[href="#${id}"]`);
+      if (await page.locator(`#rail a[href="#${id}"]:visible`).count()) await page.click(`#rail a[href="#${id}"]:visible`);
       else await page.evaluate(h => { location.hash = h; }, id);
       await page.waitForTimeout(300);
     };
 
-    await post('/api/patch', { doc: 'settings', ops: [{ op: 'set', path: ['simbriefUser'], value: 'demo' }] });
+    // the check for new SimBrief plans is tested on its own near the end, so its prompt does not cover buttons meanwhile
+    await post('/api/patch', { doc: 'settings', ops: [{ op: 'set', path: ['simbriefUser'], value: 'demo' }, { op: 'set', path: ['simbriefWatch'], value: false }] });
     await page.goto(BASE);
     await page.waitForSelector('#rail a');
     // first start: the pilot must enter their name before using the app
@@ -84,12 +87,12 @@ async function sign(page) {
     await page.reload();
     await page.waitForSelector('#rail a');
     await page.waitForTimeout(300);
-    check(await page.locator('#rail a.pass.active').getAttribute('href') === '#stats' && await page.locator('#rail .rail-sub-link.active').getAttribute('href') === '#pilot' && await page.locator('#rail a.pass').first().getAttribute('href') === '#fly' && await page.locator('.crew-id').count() === 1,
+    check(await page.locator('#rail a.deck-tab.active').getAttribute('href') === '#stats' && await page.locator('#rail .page-tab.active').getAttribute('href') === '#pilot' && await page.locator('#rail a.deck-tab').first().getAttribute('href') === '#fly' && await page.locator('.crew-id').count() === 1,
       'the app opens on the Pilot page, inside the Stats group');
     await page.evaluate(() => { location.hash = 'flight'; });
     await page.waitForTimeout(300);
     await shot('01-start');
-    check(await page.locator('text=Start a flight').count() === 1, 'start screen shown');
+    check(await page.locator('text=No flight loaded').count() >= 1, 'start screen shown');
     check(await page.locator('#rail .brand img[src="img/logo.svg"]').count() === 1, 'logo shown in the app');
     const icon = await page.evaluate(() => fetch(document.querySelector('link[rel=apple-touch-icon]').href).then(r => r.ok && r.headers.get('content-type')));
     check(/image\/png/.test(icon || ''), 'iPad home-screen icon available');
@@ -105,15 +108,16 @@ async function sign(page) {
     await page.click('text=Load SimBrief plan');
     await page.waitForSelector('text=Import a SimBrief file');
     await page.setInputFiles('.modal input[type=file]', xmlFile);
-    await page.waitForSelector('.bpass:has-text("EHRD")');
+    await page.waitForSelector('#fstrip:has-text("EHRD")');
     const nav = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.flight.navlog.length));
     check(nav === 9, 'SimBrief XML file imported with its NavLog');
-    await page.click('button:has-text("Load SimBrief plan")');
+    check(await page.evaluate(() => location.hash) === '#preflight', 'an imported plan opens on the Pre-flight page');
+    await page.click('button:has-text("Re-import flight plan")');   // the plan can be imported again from Pre-flight
     await page.click('.modal-foot button:has-text("Replace")');
     await page.waitForSelector('text=Pull from SimBrief');
     await shot('00-simbrief');
     await page.click('text=Pull latest plan');
-    await page.waitForSelector('.bpass:has-text("EHAM")');
+    await page.waitForSelector('#fstrip:has-text("EHAM")');
     check(true, 'latest SimBrief plan pulled by username');
     await page.waitForTimeout(300);
     const railLogo = await page.locator('#rail .brand img').getAttribute('src');
@@ -177,7 +181,6 @@ async function sign(page) {
     await tab('occ');
     check(await page.locator('.msg').count() >= 2, 'company messages arrive automatically');
     await page.click('.msg .btn.primary >> nth=0');
-    await page.click('.step .check >> nth=0');
     await page.click('text=Add delay');
     await page.fill('.modal input[type=number]', '12');
     await page.click('.modal-foot .btn.primary');
@@ -194,10 +197,10 @@ async function sign(page) {
 
     await sim('refuel'); await sim('out');
     await page.waitForTimeout(400);
-    check(await page.evaluate(() => location.hash) === '#flight' && /Now: Taxi out/i.test(await page.locator('#now-card').innerText()), 'pushback opens the Flight page with the taxi-out information');
+    check(await page.evaluate(() => location.hash) === '#departure' && /Now\s*Taxi out/i.test(await page.locator('#now-card').innerText()), 'pushback opens the Departure page with the taxi-out information');
     await sim('off');
     await page.waitForTimeout(400);
-    check(await page.evaluate(() => location.hash) === '#navlog', 'after takeoff the NavLog is shown');
+    check(await page.evaluate(() => location.hash) === '#departure', 'after take-off the Departure page is shown');
     for (let i = 0; i < 4; i++) await sim('fix');
     await sim('fuelcheck');
     await tab('navlog');
@@ -214,10 +217,10 @@ async function sign(page) {
     check(await page.locator('tr.next td:nth-child(7) .good, tr.next td:nth-child(7) .bad').count() === 1, 'FOB typed on the keypad updates the comparison live');
 
     // aircraft faults: one detected automatically, one reported by the pilot, both posted to the faults channel
-    await sim('mastercaution');
+    await sim('mastercaution');   // the mock aircraft shows a hydraulic pump FAULT light
     await tab('flight');
-    await page.waitForSelector('td:has-text("Master caution")');
-    await page.click('button:has-text("Add message")');
+    await page.waitForSelector('td:has-text("Engine 1 hydraulic pump fault")');
+    await page.click('button:has-text("Report a fault")');
     await page.fill('.modal input.mono', 'HYD G RSVR LO LVL');
     await page.locator('.modal select').nth(0).selectOption('Engineer');
     await page.locator('.modal select').nth(1).selectOption('Hydraulics');
@@ -226,7 +229,7 @@ async function sign(page) {
     await page.waitForTimeout(500);
     check(await page.locator('td:has-text("Reported by Engineer")').count() === 1, 'fault shows who reported it');
     const faultsNow = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.flight.faults.map(x => `${x.label}|${x.message || ''}|${x.system || ''}|${typeof x.discord === 'string' && x.discord.includes('T') ? 'posted' : x.discord}`)));
-    check(faultsNow.length === 2 && faultsNow[0] === 'Master caution|||posted' && faultsNow[1] === 'Pilot report|HYD G RSVR LO LVL|Hydraulics|posted', 'faults detected and reported by hand are both posted: ' + JSON.stringify(faultsNow));
+    check(faultsNow.length === 2 && faultsNow[0] === 'Engine 1 hydraulic pump fault|||posted' && faultsNow[1] === 'Pilot report|HYD G RSVR LO LVL|Hydraulics|posted', 'faults detected and reported by hand are both posted: ' + JSON.stringify(faultsNow));
     await shot('23-faults');
     await sim('goaround');
     await sim('touchandgo');
@@ -249,7 +252,7 @@ async function sign(page) {
     // a touchdown beyond the plotter's touchdown zone needs a safety report before closing
     {
       const patchLanding = v => fetch(BASE + '/api/patch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ doc: 'flight', ops: [{ op: 'set', path: ['landing', 'distFt'], value: v }] }) });
-      await patchLanding(3900); await page.goto(BASE + '/#flight/arrival'); await page.waitForTimeout(700);
+      await patchLanding(3900); await page.goto(BASE + '/#arrival/landing'); await page.waitForTimeout(700);
       const t = await page.locator('#view').innerText();
       check(/Outside the touchdown zone/i.test(t) && /900 ft beyond the touchdown zone/i.test(t) && /Report required/i.test(t), 'landing beyond the touchdown zone asks for a safety report: ' + (t.match(/.{0,60}(Outside the touchdown|Touchdown plotter)[\s\S]{0,200}/i)?.[0] || 'none').replace(/\s+/g, ' '));
       await page.evaluate(() => [...document.querySelectorAll('h3')].find(x => /Outside the touchdown/i.test(x.textContent))?.scrollIntoView({ block: 'center' })); await page.waitForTimeout(300); await shot('06b-tdz');
@@ -262,14 +265,15 @@ async function sign(page) {
       'Pax & profit shows passenger satisfaction, the flight economics and punctuality');
     await shot('06c-pax-profit');
     // arrival sidebar: touchdown figures as the host records them
-    for (const [k, v] of Object.entries({ iasKt: 132, pitch: 3.6, bank: 0.8, windDir: 130, windKt: 5, rolloutFt: 3424, lengthFt: 7267, distFt: 1150, offsetFt: 9, gsKt: 127, rate: -126 })) {
+    for (const [k, v] of Object.entries({ iasKt: 132, pitch: 3.6, bank: 0.8, windDir: 130, windKt: 5, rolloutFt: 3424, lengthFt: 7267, distFt: 1150, offsetFt: 9, gsKt: 127, rate: -126, peakG: 1.3, flareFt: 48 })) {
       await fetch(BASE + '/api/patch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ doc: 'flight', ops: [{ op: 'set', path: ['landing', k], value: v }] }) });
     }
-    await page.goto(BASE + '/#flight/arrival'); await page.waitForTimeout(600);
+    await page.goto(BASE + '/#arrival/landing'); await page.waitForTimeout(600);
     const arText = await page.locator('.ar-side').innerText();
     check(/Rollout/.test(arText) && /Runway used|Before touchdown/.test(arText) && /IAS/.test(arText) && /130/.test(arText), 'arrival sidebar shows wind, speeds, rollout and runway used');
+    check(/peak g\s*1\.3\b/i.test(arText) && /flare from\s*48/i.test(arText), 'arrival sidebar shows the peak G and where the flare started');
     await page.locator('.ar-side').screenshot({ path: path.join(OUT, '06f-arrival-sidebar.png') });
-    await page.goto(BASE + '/#flight/arrival'); await page.waitForTimeout(500);
+    await page.goto(BASE + '/#arrival/landing'); await page.waitForTimeout(500);
     await page.evaluate(() => document.querySelector('.appr-chart')?.scrollIntoView());
     await shot('06b-approach');
     // a go-around the EFB missed can be logged by hand
@@ -291,16 +295,16 @@ async function sign(page) {
     check(undone.on === null && undone.landing === null, 'Undo landing clears the landing so the flight continues');
     await sim('on');
     await page.waitForTimeout(400);
-    await page.evaluate(() => { location.hash = 'flight/weather'; });
+    await page.evaluate(() => { location.hash = 'preflight/weather'; });
     await page.waitForSelector('#wx-card .wx-apt');
     const wxText = await page.locator('#wx-card').innerText();
     check(/EGLL/.test(wxText) && /EHAM/.test(wxText) && /240° at 14 kt/.test(wxText) && /gusting 38/.test(wxText) && /Runway \w+/.test(wxText) && /crosswind/i.test(wxText) && /light rain/i.test(wxText),
       'weather briefing decodes the METAR and works out the wind on the runway');
     check(/(Above|Within) the \d+ kt typical limit/.test(wxText), 'weather briefing compares the crosswind with the aircraft limit');
     await page.locator('#sec-weather').screenshot({ path: path.join(OUT, '06d-weather.png') });
-    await page.evaluate(() => { location.hash = 'flight/arrival'; });
+    await page.evaluate(() => { location.hash = 'arrival/landing'; });
     await page.waitForTimeout(300);
-    check(await page.evaluate(() => location.hash) === '#flight/arrival', 'after touchdown the Landing page is shown');
+    check(await page.evaluate(() => location.hash) === '#arrival/landing', 'after touchdown the Arrival page is shown');
     check(/Tracking\s+Landed, waiting for on blocks/.test(await page.locator('#now-card .track-row').innerText()), 'the Flight page shows what the tracking is waiting for');
     await page.click('#now-card .track-row button:has-text("Not right?")');
     await page.click('.modal .phase-opt:has-text("Airborne")');
@@ -314,13 +318,13 @@ async function sign(page) {
     await page.waitForFunction(() => /waiting for on blocks/.test(document.querySelector('#now-card .track-row')?.innerText || ''));
     const pop = await page.locator('.chat-pop .chat').count() ? await page.locator('.chat-pop .chat').innerText() : '';
     check(/fpm/.test(pop) && pop.length > 30, 'a chat message about the landing pops up at touchdown: ' + pop.replace(/\s+/g, ' ').slice(0, 120));
-    check(await page.locator('#sec-arrival .chat').count() === 1 && await page.locator('#now-card .chat').count() === 1, 'the landing chat stays on the Flight page');
+    check(await page.locator('#sec-landing .chat').count() === 1 && await page.locator('#now-card .chat').count() === 1, 'the landing chat stays on the Flight page');
     await page.screenshot({ path: path.join(OUT, '06b-landing-chat.png') });
     const lines = await page.evaluate(() => import('/js/landing-chat.js').then(m => [60, 200, 350, 500, 700, 950].map(rate => m.landingChat({ id: 'x', landing: { rate }, times: { on: 't' } }).tone)));
     check(lines.join() === 'good,good,accent,warn,bad,bad', 'the message matches the landing rate: ' + lines.join());
     await sim('in');
     await page.waitForTimeout(400);
-    check(await page.evaluate(() => location.hash) === '#flight' && /Now: Arrived/i.test(await page.locator('#now-card').innerText()), 'on blocks shows the Flight page with the arrival summary');
+    check(/^#arrival/.test(await page.evaluate(() => location.hash)) && /Now\s*Arrived/i.test(await page.locator('#now-card').innerText()), 'on blocks shows the Arrival page with the arrival summary');
     await page.waitForTimeout(300);
 
     await tab('times');
@@ -361,7 +365,7 @@ async function sign(page) {
     await page.click('.modal-foot .btn.primary');
     await page.waitForSelector('.sr-editor');
     const srText = await page.locator('.sr-editor').innerText();
-    check(/SR-\d{4}-0001/.test(srText) && /Open/.test(srText), 'safety report opened with a number');
+    check(/SR-\d{4}-0001/.test(srText) && /Open/i.test(srText), 'safety report opened with a number');
     check(await page.$$eval('.sr-editor input', els => els.some(e => e.value === 'Unstable approach')), 'report filled in from the flight (go-around reason)');
     await page.click('.sr-editor button:has-text("Sign and close")');
     await page.waitForSelector('text=Not ready to close');
@@ -390,6 +394,8 @@ async function sign(page) {
     await tab('flight');
     check(await page.locator('.tag.bad:has-text("Required")').count() === 0, 'requirement cleared once the report is closed');
     check(await page.locator('#rail a[href="#debrief"]').count() === 0, 'landing debrief is hidden until the flight is closed');
+    // the AI debrief: an Ollama server (here a stand-in) rates the flight on the debrief
+    await post('/api/patch', { doc: 'settings', ops: [{ op: 'set', path: ['aiOn'], value: true }, { op: 'set', path: ['aiProvider'], value: 'openai' }, { op: 'set', path: ['aiUrl'], value: BASE + '/dev/ai/v1' }, { op: 'set', path: ['aiKey'], value: 'test-key' }, { op: 'set', path: ['aiModel'], value: 'llama-3.3-70b-versatile' }] });
     await page.click('button:has-text("Sign and close flight")');
     await page.waitForSelector('.sig-canvas');
     await sign(page);
@@ -399,6 +405,39 @@ async function sign(page) {
     await page.waitForTimeout(400);
     check(await page.locator('#rail a[href="#debrief"]').count() === 1, 'landing debrief is in the sidebar once closed');
     check(await page.locator('.debrief-actions button:has-text("Export PDF")').count() === 1, 'PDF export offered on the debrief');
+    await page.waitForSelector('#ai-card .ai-score', { timeout: 15000 }).catch(() => {});
+    const ai = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.flight.aiDebrief));
+    check(ai?.score === 8 && /Smooth and well flown/i.test(await page.locator('#ai-card').innerText()), 'the AI (an online OpenAI-style service, with its key) rates the flight on the debrief and the rating is saved with it: ' + JSON.stringify(ai && { score: ai.score, verdict: ai.verdict }));
+    check(await page.locator('#replay-card .rp-map svg .rp-plane').count() === 1, 'the debrief has a replay of the flight on a moving map');
+    await page.click('#replay-card .seg button:has-text("16×")');
+    await page.click('#replay-card .rp-play');
+    await page.waitForTimeout(1500);
+    const rp = await page.evaluate(() => [document.querySelector('#replay-card .rp-slider').value, document.querySelector('#replay-card .rp-trail').getAttribute('d').length]);
+    check(+rp[0] > 50 && rp[1] > 20, 'the replay plays: the aircraft moves along the track and the line draws in behind it ' + JSON.stringify(rp));
+    await page.locator('#replay-card').screenshot({ path: path.join(OUT, '10b-replay.png') });
+    // app updates: a newer release shows on the top bar, opens what's new, and Update now starts the install
+    await page.evaluate(() => fetch('/dev/update?on=1'));
+    await page.waitForSelector('.upd-btn:not([hidden])', { timeout: 5000 }).catch(() => {});
+    check(/Update 2\.2\.0/i.test(await page.locator('.upd-btn').innerText().catch(() => '')), 'a newer release shows an Update button on the top bar');
+    await page.click('.upd-btn');
+    const updText = await page.locator('.modal').innerText();
+    check(/Flight replay on the debrief/i.test(updText) && /installs by itself after/i.test(updText) && /never installed during a flight/i.test(updText), 'the update window shows what is new and when it installs by itself');
+    await page.screenshot({ path: path.join(OUT, '10d-update.png') });
+    await page.click('.modal button:has-text("Update now")');
+    await page.waitForFunction(() => /Installing/i.test(document.querySelector('.upd-btn')?.textContent || ''), null, { timeout: 5000 }).catch(() => {});
+    check(/Installing/i.test(await page.locator('.upd-btn').innerText()), 'Update now starts the install, shown on every screen');
+    await page.evaluate(() => fetch('/dev/update?on=0'));
+    await page.waitForTimeout(300);
+    check(await page.locator('.upd-btn').isHidden(), 'when up to date there is no Update button');
+    // the built-in NAVDECK AI: the standard choice, no key; "Ask again" goes through the EFB to the NAVDECK script
+    await post('/api/patch', { doc: 'settings', ops: [{ op: 'del', path: ['aiProvider'] }, { op: 'del', path: ['aiKey'] }, { op: 'del', path: ['aiUrl'] }, { op: 'del', path: ['aiOn'] }] });
+    await page.waitForTimeout(400);
+    await page.click('#ai-card button:has-text("Ask again")');
+    await page.waitForFunction(() => /Textbook arrival/i.test(document.querySelector('#ai-card')?.innerText || ''), null, { timeout: 15000 }).catch(() => {});
+    check(/Textbook arrival/i.test(await page.locator('#ai-card').innerText()), 'with no key and nothing set up, the built-in NAVDECK AI rates the flight (it is on as standard), from the whole flight');
+    check(await page.locator('#ai-card .ai-phase.good').count() === 1 && /Likely cause:\s*The pushback was late/i.test(await page.locator('#ai-card').innerText()) && /Next time:\s*Start boarding earlier/i.test(await page.locator('#ai-card').innerText()),
+      'the AI debrief shows each phase, and for each point to work on the likely cause and a tip');
+    await page.locator('#ai-card').screenshot({ path: path.join(OUT, '10c-ai-debrief.png') });
     check(await page.locator('.page-head h2:has-text("Landing debrief")').count() === 1 && await page.locator('.card:has-text("Safety reports for this flight")').count() === 1, 'debrief shows the safety reports for the flight');
     await shot('10-closed');
     await page.click('.debrief-actions button:has-text("Back to start page")');
@@ -408,9 +447,9 @@ async function sign(page) {
     await page.waitForFunction(() => location.hash === '#pilot' || location.hash === '#debrief');
     await page.waitForTimeout(300);
     check(await page.locator('.page-head h2:has-text("Landing debrief")').count() === 0, 'the debrief cannot be reopened from the address once hidden');
-    await tab('flight');
+    await tab('pilot');
     await page.waitForTimeout(300);
-    check(await page.locator('.tbl tbody tr:has-text("EHAM")').count() >= 1, 'closed flight appears in the logbook');
+    check(await page.locator('.tbl tbody tr:has-text("EHAM")').count() >= 1, 'closed flight appears in the logbook on the Pilot page');
     const closedSummary = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.history[0]));
     check(closedSummary.paxStars >= 1 && closedSummary.paxStars <= 5 && typeof closedSummary.profit === 'number' && closedSummary.revenue > 0 && closedSummary.approachScore === 71 && closedSummary.stable === false,
       'passenger stars, profit and approach score are saved with the closed flight: ' + JSON.stringify({ s: closedSummary.paxStars, p: closedSummary.profit, a: closedSummary.approachScore }));
@@ -449,7 +488,7 @@ async function sign(page) {
     await tab('docs');
     await page.waitForSelector('.lib-group, .lib-item');
     const groupsText = await page.locator('#view').innerText();
-    check(/Airbus A320 family[\s\S]*This flight/.test(groupsText) && groupsText.indexOf('Airbus A320 family') < groupsText.indexOf('Boeing 737'), 'A320neo flight shows the A320 family QRH and FCOM first');
+    check(/Airbus A320 family[\s\S]*This flight/i.test(groupsText) && groupsText.indexOf('Airbus A320 family') < groupsText.indexOf('Boeing 737'), 'A320neo flight shows the A320 family QRH and FCOM first');
     check(/Boeing 787/.test(groupsText) && /Airbus A350/.test(groupsText), 'manuals for every family are in Documents');
     await page.click('text=Add files');
     await page.fill('.modal input[type=text]', 'QRH');
@@ -520,7 +559,7 @@ async function sign(page) {
     await page.waitForSelector('.sr-editor h3:has-text("Bird strike")');
     await page.waitForTimeout(300);
     check(await page.locator('#rail a[href="#log"] .dot').innerText() === '1', 'sidebar counts the open safety report on the Log group');
-    check((await page.locator('.seg button.on').first().innerText()).startsWith('Open (1)'), 'open and closed reports listed separately');
+    check(/^open \(1\)/i.test(await page.locator('.seg button.on').first().innerText()), 'open and closed reports listed separately');
     await shot('20-safety');
     const rules = await page.evaluate(() => import('/js/safety-types.js').then(m => [
       m.requiredReports({ id: 'a', goArounds: [], landing: { rate: 640 }, fuel: { on: 3000 } }, {}, {}).map(r => r.type).join(','),
@@ -534,21 +573,26 @@ async function sign(page) {
     check(rules[0] === 'hardlanding' && rules[1] === 'fuel' && rules[2] === 0 && rules[3] === 0 && rules[7] === 1, 'hard landing (600 fpm) and an airliner landing below 1,500 kg need a report: ' + JSON.stringify(rules));
     check(rules[4] === 0 && rules[6] === 0 && /planned final reserve of 45 kg/.test(rules[5]), 'light aircraft (general aviation) only need a fuel report below their planned final reserve: ' + JSON.stringify(rules.slice(4, 7)));
     const shortPage = await browser.newPage({ viewport: { width: 1180, height: 700 } });
-    await shortPage.goto(BASE + '/#flight');
-    await shortPage.waitForSelector('#rail .lbl');
-    // 4 groups (Fly, Log, Stats, Settings) plus the Cabin IFE; the landing debrief is added while it is shown (closed and not yet taken back to the start page)
+    await shortPage.goto(BASE + '/#pilot');
+    await shortPage.waitForSelector('#rail .deck-tab .lbl');
+    // 4 groups (Fly, Log, Stats, Settings); the landing debrief is added while it is shown (closed and not yet taken back to the start page).
+    // The Cabin IFE is a button of its own in the deck.
     const closedNow = await shortPage.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => !!s.flight.closed && !s.flight.debriefDone));
     const railOk = await shortPage.evaluate(closed => {
-      const r = document.getElementById('rail');
-      const labels = [...r.querySelectorAll('a .lbl')];
-      return labels.length === (closed ? 6 : 5) && labels.every(l => l.offsetWidth > 0) && r.scrollHeight <= r.clientHeight + 1;
+      const tabs = document.querySelector('#rail .deck-tabs');
+      const labels = [...tabs.querySelectorAll('a.deck-tab .lbl')];
+      return labels.length === (closed ? 5 : 4) && labels.every(l => l.offsetWidth > 0) && tabs.scrollWidth <= tabs.clientWidth + 1 && !!document.querySelector('#deck a.ife-link[href^="ife.html"]');
     }, closedNow);
-    check(railOk, 'sidebar shows every section name and fits a short screen without scrolling');
-    await shortPage.screenshot({ path: path.join(OUT, '22-sidebar-short.png') });
+    check(railOk, 'the deck shows every group by name without scrolling, with the Cabin IFE beside it');
+    await shortPage.screenshot({ path: path.join(OUT, '22-deck-short.png') });
     await shortPage.goto(BASE + '/#times');
     await shortPage.waitForTimeout(500);
-    const viewScroll = await shortPage.evaluate(() => { const v = document.getElementById('view'); v.scrollTop = 99999; return [v.scrollTop, v.clientHeight, window.innerHeight]; });
-    check(viewScroll[0] > 0 && viewScroll[1] < viewScroll[2], 'pages scroll to show the rest of the information on a short screen: ' + JSON.stringify(viewScroll));
+    // the page scrolls under the deck and the flight strip, and leaves room so its first and last lines are not hidden behind them
+    const viewScroll = await shortPage.evaluate(() => {
+      const v = document.getElementById('view'), cs = getComputedStyle(v); v.scrollTop = 99999;
+      return [v.scrollTop, Math.round(parseFloat(cs.paddingTop) - document.getElementById('deck').offsetHeight), Math.round(parseFloat(cs.paddingBottom) - document.getElementById('fstrip').offsetHeight)];
+    });
+    check(viewScroll[0] > 0 && viewScroll[1] >= 0 && viewScroll[2] >= 0, 'pages scroll to show the rest of the information on a short screen: ' + JSON.stringify(viewScroll));
     await shortPage.close();
     await page.click('.seg button:has-text("Closed")');
     await page.waitForTimeout(200);
@@ -566,22 +610,6 @@ async function sign(page) {
     check(/British Airways \(BA \/ BAW\)/.test(text), 'journey log names the airline from the flight');
     check(/SR-\d{4}-0001/.test(text), 'journey log lists the flight\'s safety reports');
     check(/Flaps\s+T\/O 1\+F\s+·\s+LDG 3/i.test(text), 'journey log shows the flap settings');
-    await page.evaluate(() => import('/js/core.js').then(m => m.setS(['hoppieLogon'], 'testlogoncode123')));
-    await page.waitForTimeout(300);
-    await page.evaluate(() => { location.hash = 'ops/acars'; });
-    await page.waitForSelector('#acars-card button:has-text("ATIS")');
-    await page.click('#acars-card button:has-text("ATIS") >> nth=1');
-    await page.waitForSelector('#acars-card .acars-msg.up');
-    check(/ATIS INFO K/.test(await page.locator('#acars-card .acars-list').innerText()), 'ACARS: the ATIS request is answered in the message list');
-    await page.click('#acars-card button:has-text("Log on to ATC")');
-    await page.fill('.modal input', 'EGTT');
-    await page.click('.modal-foot .btn.primary');
-    await page.waitForSelector('#acars-card .acars-answers button:has-text("WILCO")');
-    check(/logged on to EGTT/i.test(await page.locator('#acars-card').innerText()), 'ACARS: CPDLC logon accepted and the station shown');
-    await page.click('#acars-card .acars-answers button:has-text("WILCO")');
-    await page.waitForFunction(() => /WILCO/.test(document.querySelector('#acars-card .acars-list')?.innerText || '') && !document.querySelector('#acars-card .acars-answers'));
-    check(true, 'ACARS: a CPDLC instruction is answered with WILCO');
-    await page.locator('#sec-acars').screenshot({ path: path.join(OUT, '08c-acars.png') });
     // stream overlays for OBS: every style follows the live flight on a transparent page
     const ov = await ctx.newPage({ viewport: { width: 1920, height: 1080 } });
     ov.on('pageerror', e => errors.push('overlay pageerror: ' + e.message));
@@ -629,10 +657,10 @@ async function sign(page) {
     check(/Sam Carter/.test(await page.locator('#board-card tbody tr').first().innerText()), 'leaderboard can be ranked by profit');
     check(/Smoothest landing this week/i.test(await page.locator('#board-card').innerText()) && await page.locator('#board-card tbody tr').count() === 4, 'the community leaderboard shows the week and the smoothest landing');
     await tab('report');
-    const pages = await report.$$eval('.sheet', els => els.map(e => ({ title: e.dataset.title, w: e.offsetWidth, h: e.offsetHeight, over: e.querySelector('.body').scrollHeight > e.querySelector('.body').clientHeight + 2, tables: e.querySelectorAll('table').length })));
-    const titles = pages.map(p => p.title);
-    check(pages.every(p => p.w > p.h), 'journey log pages are landscape: ' + titles.join(' | '));
-    check(titles[0] === 'Flight summary' && titles[1] === 'Load and fuel' && titles[2] === 'Navigation log' && titles[titles.length - 1] === "Commander's certification", 'journey log goes page by page: ' + titles.join(' | '));
+    const pages = await report.$$eval('.sheet', els => els.map(e => ({ title: e.dataset.title, w: e.offsetWidth, h: e.offsetHeight, over: e.querySelector('.body').scrollHeight > e.querySelector('.body').clientHeight + 2, tables: e.querySelectorAll('table').length, parts: [...e.querySelectorAll('.part')].map(x => x.dataset.title) })));
+    const titles = pages.flatMap(p => [p.title, ...p.parts]);
+    check(pages.every(p => p.h > p.w), 'journey log pages are A4 portrait: ' + titles.join(' | '));
+    check(titles[0] === 'Flight summary' && titles[1] === 'Load and fuel' && titles[2] === 'Navigation log' && titles[titles.length - 1] === "Commander's certification", 'journey log goes page by page (short parts share a sheet when they fit): ' + titles.join(' | '));
     check(pages.filter(p => p.title === 'Navigation log').every(p => p.tables === 1), 'the waypoints are on their own page');
     check(titles.includes('Route flown') && await report.locator('.routemap svg path.flown').count() === 1 && await report.locator('.routemap svg path.plan').count() === 1 && await report.locator('.profile svg path.pline').count() === 1,
       'journey log has a map of the planned and flown route with a height profile');
@@ -640,19 +668,19 @@ async function sign(page) {
       'journey log has the approach analysis, passenger satisfaction, punctuality and economics page');
     check(pages.every(p => !p.over), 'no page is overfilled: ' + pages.filter(p => p.over).map(p => p.title).join(', '));
     check(/Page 1 of \d/.test(text), 'pages are numbered');
-    check(/HYD G RSVR LO LVL/.test(text) && /Master caution/.test(text), 'journey log lists the aircraft faults');
+    check(/HYD G RSVR LO LVL/.test(text) && /Engine 1 hydraulic pump fault/.test(text), 'journey log lists the aircraft faults');
     check(await report.locator('.band img.airline').count() === 1, 'journey log carries the airline logo from the profile');
     const guess = await report.evaluate(() => import('/js/airlines.js').then(m => [m.airlineOf({ flightNo: 'EZY45TK' })?.name, m.airlineOf({ callsign: 'U22041' })?.name, m.airlineOf({ flightNo: 'FR1234' })?.name, m.airlineOf({ flightNo: 'XYZ1' })]));
     check(guess[0] === 'easyJet' && guess[1] === 'easyJet' && guess[2] === 'Ryanair' && guess[3] === null, 'airline recognised from ICAO or IATA flight numbers: ' + JSON.stringify(guess));
     check(/GSX RECEIPTS/i.test(text) && /Signed and closed/.test(text), 'journey log ends with GSX receipts and carries the PIC signature');
-    await report.pdf({ path: path.join(OUT, 'journey-log.pdf'), format: 'A4', landscape: true, printBackground: true });
+    await report.pdf({ path: path.join(OUT, 'journey-log.pdf'), format: 'A4', landscape: false, printBackground: true });
     await report.screenshot({ path: path.join(OUT, '17-journey-log.png'), fullPage: true });
     const srId = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => Object.values(s.safety.reports).find(r => r.status === 'closed')?.id));
     await report.goto(`${BASE}/report.html?embed=1&safety=${srId}`);
     await report.waitForFunction(() => window.reportReady === true);
     const srPdfText = await report.locator('#page').innerText();
     check(/SR-\d{4}-\d{4}/.test(srPdfText) && /What happened/i.test(srPdfText) && /closed/i.test(srPdfText) && await report.locator('.sheet').count() === 1, 'a closed safety report prints as a one-page PDF for the safety reports folder');
-    await report.pdf({ path: path.join(OUT, 'safety-report.pdf'), format: 'A4', landscape: true, printBackground: true });
+    await report.pdf({ path: path.join(OUT, 'safety-report.pdf'), format: 'A4', landscape: false, printBackground: true });
 
     // phone-width sanity check
     const small = await browser.newContext({ viewport: { width: 820, height: 1180 } });
@@ -660,6 +688,18 @@ async function sign(page) {
     await sp.goto(BASE + '/#navlog');
     await sp.waitForSelector('.tbl');
     await sp.screenshot({ path: path.join(OUT, '18-ipad-portrait.png') });
+    // a plan generated in SimBrief after this one is offered once, a few seconds after the EFB opens (not while flying)
+    {
+      await post('/api/patch', { doc: 'settings', ops: [{ op: 'set', path: ['simbriefWatch'], value: true }] });
+      const wp = await browser.newPage({ viewport: { width: 1180, height: 820 } });
+      await wp.goto(BASE + '/#pilot');
+      const offer = await wp.waitForSelector('.toast.action:has-text("New SimBrief plan")', { timeout: 15000 }).then(() => wp.locator('.toast.action').innerText()).catch(() => '');
+      check(/BAW432 EGLL-EHAM is ready in SimBrief/.test(offer), 'a newer SimBrief plan is offered: ' + JSON.stringify(offer));
+      await wp.screenshot({ path: path.join(OUT, '26-new-simbrief-plan.png') });
+      await wp.click('.toast.action button:has-text("Not now")');
+      check(await wp.locator('.toast.action').count() === 0, 'the offer can be put off');
+      await wp.close();
+    }
     // IFE: orders from the passenger screen go to the live updates channel (meal, drinks, duty free)
     {
       const ife = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -683,6 +723,7 @@ async function sign(page) {
     check(errors.length === 0, 'no script errors' + (errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''));
   } catch (e) {
     check(false, 'test run aborted: ' + e.message.split('\n').slice(0, 3).join(' | '));
+    await mainPage?.screenshot({ path: path.join(OUT, 'zz-aborted.png') }).catch(() => {});
     if (errors.length) results.push('      errors: ' + errors.slice(0, 5).join(' | '));
   } finally {
     await browser.close();

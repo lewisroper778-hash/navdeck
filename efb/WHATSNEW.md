@@ -1,0 +1,9 @@
+- A brand-new flight deck look, with one page for each phase of the flight: Pre-flight, Departure, Cruise, Descent and Arrival. NAVDECK moves between them by itself.
+- Import your flight plan from the Pilot page and it opens straight on Pre-flight.
+- A Live page with the PFD, navigation display and MCDU.
+- AI captain's debrief when you close a flight: a score, what went well, what to work on, the likely cause and a tip for next time. Built in, nothing to set up.
+- Flight replay on the debrief: watch your flight again on a moving map with the height profile.
+- The journey log PDF is back to portrait, with dark mode when the app is dark.
+- App updates: NAVDECK tells you when a new version is out and installs it from inside the app. If you don't, it installs by itself a day later, never during a flight.
+- Removed the checklists, the turnaround checklist and ACARS.
+- Fast taxiing no longer costs passenger points (the take-off roll was counted as taxiing).

@@ -1,5 +1,6 @@
 // Airline lookup: works out the airline of a flight from its SimBrief airline code, flight number or callsign.
 // The list of codes and names is in data/airlines.json (also read by the Windows host for Discord posts).
+import { S } from './core.js';
 let list = [];
 const byIcao = new Map(), byIata = new Map();
 
@@ -57,4 +58,12 @@ export function airlineLogoImg(f, profile, settings, h, fallback = 'img/logo.svg
     else { img.classList.remove('airline'); img.src = fallback; }
   });
   return img;
+}
+
+// The airline profile (Settings) that goes with the flight: chosen for it, matching its airline, or the default one.
+export function activeProfile() {
+  const list = S.settings.profiles || [];
+  return list.find(p => p.id === S.flight.profile)
+    || list.find(p => p.icao && airlineCode(S.flight) && p.icao.toUpperCase() === airlineCode(S.flight))
+    || list.find(p => p.id === S.settings.activeProfile) || null;
 }

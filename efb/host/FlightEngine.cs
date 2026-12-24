@@ -495,6 +495,15 @@ internal sealed class FlightEngine
             if (fresh.Count == 0) return;
             foreach (var d in fresh)
             {
+                if (!d.Technical)
+                {
+                    // a stall or overspeed warning: counted with the flight for the debrief, not posted as a fault
+                    var ride = Obj(f, "ride");
+                    var k = d.Key == "stall" ? "stallWarnings" : "overspeeds";
+                    ride[k] = (J.Num(ride[k]) ?? 0) + 1;
+                    _store.Touch("flight");
+                    continue;
+                }
                 var item = _store.AddFault(new JsonObject
                 {
                     ["key"] = d.Key,
@@ -506,8 +515,7 @@ internal sealed class FlightEngine
                     ["phase"] = PhaseName(),
                     ["altFt"] = _lastSample is { } s ? Math.Round(s.AltFt / 10) * 10 : null,
                 }, now);
-                var hint = d.Key is "mc" or "mw" ? " Add the ECAM/EICAS message under Flight > Aircraft faults." : "";
-                _store.Notify(d.Label, $"Reported to the NAVDECK faults channel.{hint}", d.Level == FaultLevel.Caution ? "warn" : "bad");
+                _store.Notify(d.Label, "Reported to the NAVDECK faults channel.", d.Level == FaultLevel.Caution ? "warn" : "bad");
                 _store.MarkFault(J.Str(item["id"]), FaultSink?.Invoke(item) == true ? "sending" : "off");
             }
         }
@@ -685,10 +693,9 @@ internal sealed class FlightEngine
 
     // ---------------------------------------------------------------- landing
 
-    // What the passengers feel, recorded for their satisfaction score: the take-off, taxi speed, turns,
+    // What the passengers feel, recorded for their satisfaction score: the take-off, turns,
     // bumps (G force) and steep climbs or descents. Kept as the worst value of each in f.ride.
-    private DateTime? _airborneSince, _fastTaxiSince;
-    private double _fastTaxiMax;
+    private DateTime? _airborneSince;
     private void Ride(JsonObject f, Sample s, DateTime now)
     {
         var stage = _tracker.Stage;
@@ -698,15 +705,7 @@ internal sealed class FlightEngine
         void Min(string k, double v) { if (double.IsFinite(v) && (J.Num(r[k]) is not { } old || v < old)) r[k] = Math.Round(v, 2); }
         if (s.OnGround)
         {
-            _airborneSince = null;
-            // fast taxiing: 30 to 60 kt for 20 seconds or more (a take-off or landing roll passes through that range quickly)
-            if (s.GroundSpeedKt is > 30 and < 60)
-            {
-                _fastTaxiSince ??= now;
-                _fastTaxiMax = Math.Max(_fastTaxiMax, s.GroundSpeedKt);
-                if ((now - _fastTaxiSince.Value).TotalSeconds >= 20) Max("taxiKt", _fastTaxiMax);
-            }
-            else { _fastTaxiSince = null; _fastTaxiMax = 0; }
+            _airborneSince = null;     // taxi speed is not scored: a take-off roll looked like fast taxiing
             return;
         }
         _airborneSince ??= now;
@@ -755,6 +754,8 @@ internal sealed class FlightEngine
             ["gsKt"] = _tracker.TouchdownGroundSpeedKt is { } gs ? Math.Round(gs) : null,
             ["iasKt"] = _tracker.TouchdownIasKt is { } ias ? Math.Round(ias) : null,
             ["pitch"] = _tracker.TouchdownPitchDeg is { } pitch ? Math.Round(pitch, 1) : null,
+            ["peakG"] = _tracker.TouchdownPeakG is { } peakG ? Math.Round(peakG, 2) : null,
+            ["flareFt"] = _tracker.TouchdownFlareFt is { } flareFt ? Math.Round(flareFt) : null,
             ["bank"] = _tracker.TouchdownBankDeg is { } bank ? Math.Round(bank, 1) : null,
             ["windDir"] = _tracker.TouchdownWindDeg is { } wd ? Math.Round(wd) : null,
             ["windKt"] = _tracker.TouchdownWindKt is { } wk ? Math.Round(wk) : null,

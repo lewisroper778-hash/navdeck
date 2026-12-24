@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Validate safe deployment shell syntax
         run: bash -n deploy/oracle/deploy.sh
       - name: Validate desktop Oracle routing

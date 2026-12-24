@@ -1,7 +1,9 @@
 // Settings: sorted by topic, searchable. Units, themes, airline profiles, tabs, SimBrief, GSX and devices.
-import { S, h, setS, uid, api } from '../core.js';
+import { S, h, setS, uid, api, emit } from '../core.js';
 import { modal, confirmBox, toast } from '../widgets.js';
 import { activeTabs } from '../app.js';
+import { testAi, AI_SERVICES, aiProvider, aiOn, builtInAi } from '../ai-debrief.js';
+import { showUpdate } from '../update.js';
 import { allAirlines, airlineByIcao, airlineOf } from '../airlines.js';
 
 let topic = 'general', query = '';
@@ -172,10 +174,10 @@ function overlayControl() {
 }
 
 function topics() {
-  const st = S.settings, u = st.units;
+  const st = S.settings, u = st.units, prov = aiProvider(st);
   return [
     { id: 'general', label: 'General', rows: [
-      row('Day and night mode', 'Automatic switches to day between 07:00 and 19:00.', seg(['theme'], [['night', 'Night'], ['day', 'Day'], ['auto', 'Automatic']], st.theme)),
+      row('Appearance', 'Dark is the cockpit at night, Light is a printed chart. Automatic is light between 07:00 and 19:00.', seg(['theme'], [['night', 'Dark'], ['day', 'Light'], ['auto', 'Automatic']], st.theme)),
       row('Follow the flight', 'Switch pages by themselves as the flight goes on: Flight page at pushback, Route after takeoff, the Arrival part of the Flight page after touchdown, Flight page on blocks.',
         toggle(['followFlight'], st.followFlight !== false, 'Switch pages automatically during the flight')),
       row('Simulator connection', `How NAVDECK reads the simulator. Automatic uses Microsoft SimConnect (built into MSFS, nothing to install) and falls back to FSUIPC7 if SimConnect cannot connect.${S.sim?.connected && S.sim.link ? ' Connected now through ' + S.sim.link + '.' : ''}`,
@@ -190,13 +192,29 @@ function topics() {
     { id: 'overlay', label: 'Stream overlay', rows: [
       { ...row('Stream overlays for OBS', 'Show your flight on stream. Pick a style, copy its address, and in OBS or Streamlabs add a Browser source with it (1920 × 1080). The background is transparent and it follows the simulator live.', overlayControl()), wide: true },
     ] },
-    { id: 'acars', label: 'ACARS', rows: [
-      row('Hoppie logon code', 'Your own code for the Hoppie ACARS network (free, from hoppie.nl). Used for ATIS, departure clearance and CPDLC with VATSIM and IVAO controllers on the Ops page. Keep it to yourself.',
-        h('input', { class: 'input mono', type: 'password', autocomplete: 'off', value: st.hoppieLogon || '', placeholder: 'Logon code', 'aria-label': 'Hoppie logon code',
-          onchange: e => setS(['hoppieLogon'], e.target.value.trim()) })),
-      row('Get a logon code', 'Registering is free and takes a minute.', h('a', { class: 'btn small', href: 'https://www.hoppie.nl/acars/system/register.html', target: '_blank', rel: 'noopener' }, 'Open hoppie.nl')),
+    { id: 'ai', label: 'AI debrief', rows: [
+      row('Rate my flights with AI', 'When a flight is closed, the landing debrief asks an AI to rate it and say what went well and what to work on. Only the numbers of the flight are sent.', toggle(['aiOn'], aiOn(st), 'Rate my flights with AI')),
+      row('AI service', builtInAi() ? 'NAVDECK AI comes with the EFB: nothing to set up. Or use a free service with your own key, or your own Ollama server.' : 'A free online service needs no server: each pilot makes their own free key on its website. Or use your own Ollama server.',
+        h('select', { class: 'input', onchange: e => setS(['aiProvider'], e.target.value) },
+          [...(builtInAi() || prov === 'navdeck' ? [['navdeck', 'NAVDECK AI (built in, no key)']] : []), ...Object.entries(AI_SERVICES).map(([id, x]) => [id, x.name]), ['ollama', 'My own Ollama server'], ['openai', 'Another OpenAI-compatible service']]
+            .map(([v, label]) => h('option', { value: v, selected: prov === v }, label)))),
+      prov === 'navdeck' ? null : AI_SERVICES[prov]
+        ? row('Free key', 'Paste the key you made on the service\'s website. It is kept in this EFB only.', h('div', { class: 'row', style: { flexWrap: 'nowrap' } },
+          h('input', { class: 'input', type: 'password', autocomplete: 'off', value: st.aiKey || '', placeholder: 'API key', onchange: e => setS(['aiKey'], e.target.value.trim()) }),
+          h('a', { class: 'btn small', href: AI_SERVICES[prov].keyUrl, target: '_blank', rel: 'noopener' }, 'Get a key')))
+        : row('Server address', st.aiProvider === 'openai' ? 'The address up to /v1, for example https://api.example.com/v1.' : 'At home, for example http://truenas.local:11434. For friends, the address of your tunnel (Tailscale Funnel or Cloudflare Tunnel).',
+          h('input', { class: 'input', type: 'url', value: st.aiUrl || '', placeholder: st.aiProvider === 'openai' ? 'https://api.example.com/v1' : 'http://truenas.local:11434', onchange: e => setS(['aiUrl'], e.target.value.trim()) })),
+      prov === 'navdeck' || AI_SERVICES[prov] ? null : row('Access key', 'Only when the server or service checks a key. Sent as "Authorization: Bearer".', h('input', { class: 'input', type: 'password', autocomplete: 'off', value: st.aiKey || '', placeholder: 'Optional', onchange: e => setS(['aiKey'], e.target.value.trim()) })),
+      prov === 'navdeck' ? null : row('Model', 'Leave empty for the usual one' + (AI_SERVICES[prov] ? ` (${AI_SERVICES[prov].model}).` : '.') + ' Check lists the models you can use.',
+        h('input', { class: 'input', type: 'text', value: st.aiModel || '', placeholder: AI_SERVICES[prov]?.model || 'llama3.1:8b', onchange: e => setS(['aiModel'], e.target.value.trim()) })),
+      row('Check the connection', 'Asks the service which models it has.', h('button', { class: 'btn small', onclick: async e => {
+        const b = e.currentTarget; b.disabled = true; b.textContent = 'Checking…';
+        try { const m = await testAi({ ...st, aiProvider: prov }); toast(m.length ? 'Models: ' + m.slice(0, 12).join(', ') + (m.length > 12 ? '…' : '') : 'Connected, but no models are listed.', 'good', 'AI service reached'); }
+        catch (err) { toast(/fetch|NetworkError|Load failed/.test(err.message) ? 'Not reachable. Check the address' + (st.aiProvider === 'ollama' ? ', and that Ollama allows this app (OLLAMA_ORIGINS=*).' : ' and the internet connection.') : err.message, 'bad', 'AI service'); }
+        finally { b.disabled = false; b.textContent = 'Check'; } } }, 'Check')),
     ] },
     { id: 'reports', label: 'Journey logs', rows: [
+      row('Journey log colours', 'The PDF and the printable log: dark like the app in dark mode, or always one of them.', seg(['logTheme'], [['app', 'Follow the app'], ['light', 'Always light'], ['dark', 'Always dark']], st.logTheme || 'app')),
       row('Post journey logs to the NAVDECK Discord', S.info.reportsAvailable === false
         ? 'Not available in this version of the app.'
         : 'When you sign and close a flight, its journey log PDF and a short summary are posted automatically to the NAVDECK Discord server. The PDF includes the flight, times, fuel, crew names and signatures.',
@@ -274,13 +292,23 @@ function topics() {
       row('Open on an iPad or tablet', 'On the same Wi-Fi, open one of these addresses in Safari, then use Share and "Add to Home Screen".', devicesControl()),
       row('Version', '', h('span', { class: 'mono muted' }, 'NAVDECK EFB ' + (S.info.version || 'web'))),
     ] },
+    { id: 'updates', label: 'Updates', rows: [
+      row('App updates', 'NAVDECK checks for a new version every 30 minutes and shows it on the top bar. If you do not update, it installs by itself a day after the release, but never during a flight.',
+        h('div', { class: 'row' }, h('span', { class: 'mono muted' }, 'You have ' + (S.info.update?.version || S.info.version || '?') + (S.info.update?.build ? ' (build ' + S.info.update.build + ')' : '')),
+          h('button', { class: 'btn small', onclick: async e => {
+            const b = e.currentTarget; b.disabled = true; b.textContent = 'Checking…';
+            try { const u = await api('/api/update/check', { method: 'POST', body: {} }); S.info = { ...S.info, update: u }; emit('update', u);
+              if (u.available) showUpdate(); else toast('NAVDECK EFB is up to date.', 'good', 'Updates'); }
+            catch (err) { toast(err.message, 'bad', 'Updates'); }
+            finally { b.disabled = false; b.textContent = 'Check for updates'; } } }, 'Check for updates'))),
+    ] },
   ];
 }
 
 export default {
   deps: ['settings', 'flight'],
   render(root) {
-    const all = topics();
+    const all = topics().map(t => ({ ...t, rows: t.rows.filter(Boolean) }));
     const search = h('input', { class: 'input', type: 'search', placeholder: 'Search settings', value: query, style: { maxWidth: '320px' } });
     const body = h('div', null);
     const nav = h('nav', null);

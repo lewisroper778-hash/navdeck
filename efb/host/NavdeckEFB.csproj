@@ -11,7 +11,7 @@
     <AssemblyName>NavdeckEFB</AssemblyName>
     <RootNamespace>NavdeckEfb</RootNamespace>
     <ApplicationIcon>navdeck-efb.ico</ApplicationIcon>
-    <Version>2.1.4</Version>
+    <Version>3.0.0</Version>
     <Product>NAVDECK EFB</Product>
     <Company>NAVDECK</Company>
     <Authors>NAVDECK</Authors>
@@ -77,6 +77,22 @@
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>DriveUploadUrl</_Parameter1>
       <_Parameter2>$(EFB_GDRIVE_URL)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <!-- The GitHub build number, so the app can tell a newer release of the same version (efb-v2.1.4-build117). -->
+  <ItemGroup Condition="'$(GITHUB_RUN_NUMBER)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BuildNumber</_Parameter1>
+      <_Parameter2>$(GITHUB_RUN_NUMBER)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <!-- Optional built-in AI debrief: the Groq API key (GitHub secret EFB_GROQ_KEY), so pilots need no key of their own. -->
+  <ItemGroup Condition="'$(EFB_GROQ_KEY)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>GroqApiKey</_Parameter1>
+      <_Parameter2>$(EFB_GROQ_KEY)</_Parameter2>
     </AssemblyAttribute>
   </ItemGroup>
 
