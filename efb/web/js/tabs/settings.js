@@ -293,7 +293,7 @@ function topics() {
       row('Version', '', h('span', { class: 'mono muted' }, 'NAVDECK EFB ' + (S.info.version || 'web'))),
     ] },
     { id: 'updates', label: 'Updates', rows: [
-      row('App updates', 'NAVDECK checks for a new version every 30 minutes and shows it on the top bar. If you do not update, it installs by itself a day after the release, but never during a flight.',
+      row('App updates', 'NAVDECK checks for a new version when it opens and every 30 minutes after, and asks you whether to update now or later. If you do not update, it installs by itself a day after the release, but never during a flight.',
         h('div', { class: 'row' }, h('span', { class: 'mono muted' }, 'You have ' + (S.info.update?.version || S.info.version || '?') + (S.info.update?.build ? ' (build ' + S.info.update.build + ')' : '')),
           h('button', { class: 'btn small', onclick: async e => {
             const b = e.currentTarget; b.disabled = true; b.textContent = 'Checking…';

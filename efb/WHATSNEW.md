@@ -1,3 +1,2 @@
-- Journey log: long flight plans carry on over as many pages as they need. No more waypoints cut off the bottom of a page.
-- Journey log: many GSX receipts carry on over pages too.
-- Journey log: passenger satisfaction is now under the ground handling and charges, with what the passengers noticed and how much each cost.
+- Updates: NAVDECK checks for a new version as soon as it opens, and asks you straight away: Update now or Later. Later keeps the Update button on the top bar.
+- Updates never pop up during a flight: the question waits until you are on blocks.
