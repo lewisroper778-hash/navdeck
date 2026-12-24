@@ -8,6 +8,11 @@ namespace NavdeckEfb;
 // can read through its WASM module. Each profile below lists the lights worth reporting for one add-on.
 // Light names come from the community BetterBravoLights project (MIT licence, github.com/RoystonS/BetterBravoLights).
 //
+// Only technical failures are reported: fires, engine failures, and the FAULT lights of hydraulic pumps, generators
+// and packs. The master warning and master caution lights are not: they come on for normal things too (packs off for
+// take-off, the autopilot switched off), so they cannot tell a failure apart. Stall and overspeed warnings are about
+// flying, not the aircraft: they are kept with the flight for the debrief but not posted as faults.
+//
 // A light must stay on for two reads in a row (about 4 seconds) to count, so tests and flickers are ignored.
 // System lights (pumps, packs, generators) are only reported in flight, because many of them are on as a matter
 // of course on the ground. The same fault is not reported again within 10 minutes, and at most 15 per flight.
@@ -27,8 +32,6 @@ internal static class FaultProfiles
     {
         new("Fenix A320 family", a => a.Contains("fenix") || a.Contains("fnx"), new[]
         {
-            S("mw", "Master warning", FaultLevel.Warning, true, "I_MIP_MASTER_WARNING_CAPT"),
-            S("mc", "Master caution", FaultLevel.Caution, true, "I_MIP_MASTER_CAUTION_CAPT"),
             S("fire1", "Engine 1 fire", FaultLevel.Warning, false, "I_OH_FIRE_ENG1_BUTTON"),
             S("fire2", "Engine 2 fire", FaultLevel.Warning, false, "I_OH_FIRE_ENG2_BUTTON"),
             S("fireapu", "APU fire", FaultLevel.Warning, false, "I_OH_FIRE_APU_BUTTON"),
@@ -41,7 +44,6 @@ internal static class FaultProfiles
         }),
         new("PMDG 737", a => a.Contains("pmdg") && a.Contains("737"), new[]
         {
-            S("mc", "Master caution", FaultLevel.Caution, true, "switch_3481_73X", "switch_4381_73X"),
             S("fire1", "Engine 1 fire", FaultLevel.Warning, false, "switch_6972_73X"),
             S("fireapu", "APU fire", FaultLevel.Warning, false, "switch_6982_73X"),
             S("fire2", "Engine 2 fire", FaultLevel.Warning, false, "switch_6992_73X"),
@@ -49,20 +51,14 @@ internal static class FaultProfiles
         }),
         new("FlyByWire A32NX", a => a.Contains("flybywire") || a.Contains("a32nx"), new[]
         {
-            S("mw", "Master warning", FaultLevel.Warning, true, "A32NX_MASTER_WARNING"),
-            S("mc", "Master caution", FaultLevel.Caution, true, "A32NX_MASTER_CAUTION"),
         }),
         new("Aerosoft CRJ", a => a.Contains("crj"), new[]
         {
-            S("mw", "Master warning", FaultLevel.Warning, true, "ASCRJ_GSC_MASTER_WARN_ON"),
-            S("mc", "Master caution", FaultLevel.Caution, true, "ASCRJ_GSC_MASTER_CAUT_ON"),
             S("fire", "Engine fire", FaultLevel.Warning, false, "ASCRJ_GSC_ENG_FIRE_ON", "ASCRJ_GSF_ENG_FIRE_ON"),
         }),
         // Asobo / default aircraft, and any other add-on that drives the simulator's generic warning lights.
         new("Simulator default", _ => true, new[]
         {
-            S("mw", "Master warning", FaultLevel.Warning, true, "Generic_Master_Warning_Active"),
-            S("mc", "Master caution", FaultLevel.Caution, true, "Generic_Master_Caution_Active"),
         }),
     };
 
@@ -77,7 +73,8 @@ internal static class FaultProfiles
 internal sealed record FaultReading(FaultProfile Profile, IReadOnlyDictionary<string, bool> Lights,
     bool StallWarning, bool Overspeed, int EngineFailedMask);
 
-internal sealed record DetectedFault(string Key, string Label, FaultLevel Level);
+// Technical: an aircraft failure (posted to the faults channel). Not technical: a stall or overspeed warning.
+internal sealed record DetectedFault(string Key, string Label, FaultLevel Level, bool Technical = true);
 
 internal sealed class FaultMonitor
 {
@@ -106,6 +103,7 @@ internal sealed class FaultMonitor
         }
 
         var signals = new List<(string Key, string Label, FaultLevel Level, bool On)>();
+        var handling = new HashSet<string> { "stall", "overspeed" };
         foreach (var s in r.Profile.Signals)
         {
             var on = s.LVars.Any(v => r.Lights.TryGetValue(v, out var lit) && lit);
@@ -130,10 +128,11 @@ internal sealed class FaultMonitor
             if (_onCount[key] < 2 || _active.Contains(key)) continue;    // must be steady for two reads
             _active.Add(key);
             if (_lastReported.TryGetValue(key, out var last) && now - last < Repeat) continue;
-            if (_reportedThisFlight >= MaxPerFlight) continue;
+            var technical = !handling.Contains(key);
+            if (technical && _reportedThisFlight >= MaxPerFlight) continue;
             _lastReported[key] = now;
-            _reportedThisFlight++;
-            fresh.Add(new DetectedFault(key, label, level));
+            if (technical) _reportedThisFlight++;
+            fresh.Add(new DetectedFault(key, label, level, technical));
         }
         return fresh;
     }

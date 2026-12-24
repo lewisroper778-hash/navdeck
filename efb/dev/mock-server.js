@@ -168,9 +168,9 @@ function simStep(action) {
   } else if (action === 'fuelcheck') { f.fuelChecks.push({ time: iso, fob: sim.fobKg, plan: sim.fobKg + 120, auto: true }); f.lastFuelCheck = iso; notify('Fuel check', 'Recorded automatically'); pushDoc('flight'); }
   else if (action === 'touchandgo') { f.goArounds.push({ time: iso, raFt: 0, kind: 'touch-and-go', reason: '', remark: '' }); notify('Touch-and-go', 'The flight continues', 'warn'); pushDoc('flight'); }
   else if (action === 'mastercaution') {   // as the host does when the aircraft's master caution stays on in flight
-    const x = { id: Math.random().toString(36).slice(2, 12), time: iso, key: 'mc', label: 'Master caution', level: 'caution', source: 'auto', profile: 'Fenix A320 family', phase: 'In flight', altFt: 25000, discord: 'sending' };
+    const x = { id: Math.random().toString(36).slice(2, 12), time: iso, key: 'hyd1', label: 'Engine 1 hydraulic pump fault', level: 'fault', source: 'auto', profile: 'Fenix A320 family', phase: 'In flight', altFt: 25000, discord: 'sending' };
     (f.faults = f.faults || []).push(x); state.posted = [...(state.posted || []), 'fault:' + x.label];
-    notify('Master caution', 'Reported to the NAVDECK faults channel. Add the ECAM/EICAS message under Flight > Aircraft faults.', 'warn'); pushDoc('flight');
+    notify('Engine 1 hydraulic pump fault', 'Reported to the NAVDECK faults channel.', 'bad'); pushDoc('flight');
     setTimeout(() => { x.discord = new Date().toISOString(); pushDoc('flight'); }, 300);
   }
   else if (action === 'goaround') { f.goArounds.push({ time: iso, raFt: 410, reason: '', remark: '' }); notify('Go-around detected', 'A reason is required before closing', 'warn'); pushDoc('flight'); }

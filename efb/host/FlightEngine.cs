@@ -495,6 +495,15 @@ internal sealed class FlightEngine
             if (fresh.Count == 0) return;
             foreach (var d in fresh)
             {
+                if (!d.Technical)
+                {
+                    // a stall or overspeed warning: counted with the flight for the debrief, not posted as a fault
+                    var ride = Obj(f, "ride");
+                    var k = d.Key == "stall" ? "stallWarnings" : "overspeeds";
+                    ride[k] = (J.Num(ride[k]) ?? 0) + 1;
+                    _store.Touch("flight");
+                    continue;
+                }
                 var item = _store.AddFault(new JsonObject
                 {
                     ["key"] = d.Key,
@@ -506,8 +515,7 @@ internal sealed class FlightEngine
                     ["phase"] = PhaseName(),
                     ["altFt"] = _lastSample is { } s ? Math.Round(s.AltFt / 10) * 10 : null,
                 }, now);
-                var hint = d.Key is "mc" or "mw" ? " Add the ECAM/EICAS message under Flight > Aircraft faults." : "";
-                _store.Notify(d.Label, $"Reported to the NAVDECK faults channel.{hint}", d.Level == FaultLevel.Caution ? "warn" : "bad");
+                _store.Notify(d.Label, "Reported to the NAVDECK faults channel.", d.Level == FaultLevel.Caution ? "warn" : "bad");
                 _store.MarkFault(J.Str(item["id"]), FaultSink?.Invoke(item) == true ? "sending" : "off");
             }
         }

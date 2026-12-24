@@ -217,10 +217,10 @@ async function sign(page) {
     check(await page.locator('tr.next td:nth-child(7) .good, tr.next td:nth-child(7) .bad').count() === 1, 'FOB typed on the keypad updates the comparison live');
 
     // aircraft faults: one detected automatically, one reported by the pilot, both posted to the faults channel
-    await sim('mastercaution');
+    await sim('mastercaution');   // the mock aircraft shows a hydraulic pump FAULT light
     await tab('flight');
-    await page.waitForSelector('td:has-text("Master caution")');
-    await page.click('button:has-text("Add message")');
+    await page.waitForSelector('td:has-text("Engine 1 hydraulic pump fault")');
+    await page.click('button:has-text("Report a fault")');
     await page.fill('.modal input.mono', 'HYD G RSVR LO LVL');
     await page.locator('.modal select').nth(0).selectOption('Engineer');
     await page.locator('.modal select').nth(1).selectOption('Hydraulics');
@@ -229,7 +229,7 @@ async function sign(page) {
     await page.waitForTimeout(500);
     check(await page.locator('td:has-text("Reported by Engineer")').count() === 1, 'fault shows who reported it');
     const faultsNow = await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.flight.faults.map(x => `${x.label}|${x.message || ''}|${x.system || ''}|${typeof x.discord === 'string' && x.discord.includes('T') ? 'posted' : x.discord}`)));
-    check(faultsNow.length === 2 && faultsNow[0] === 'Master caution|||posted' && faultsNow[1] === 'Pilot report|HYD G RSVR LO LVL|Hydraulics|posted', 'faults detected and reported by hand are both posted: ' + JSON.stringify(faultsNow));
+    check(faultsNow.length === 2 && faultsNow[0] === 'Engine 1 hydraulic pump fault|||posted' && faultsNow[1] === 'Pilot report|HYD G RSVR LO LVL|Hydraulics|posted', 'faults detected and reported by hand are both posted: ' + JSON.stringify(faultsNow));
     await shot('23-faults');
     await sim('goaround');
     await sim('touchandgo');
@@ -668,7 +668,7 @@ async function sign(page) {
       'journey log has the approach analysis, passenger satisfaction, punctuality and economics page');
     check(pages.every(p => !p.over), 'no page is overfilled: ' + pages.filter(p => p.over).map(p => p.title).join(', '));
     check(/Page 1 of \d/.test(text), 'pages are numbered');
-    check(/HYD G RSVR LO LVL/.test(text) && /Master caution/.test(text), 'journey log lists the aircraft faults');
+    check(/HYD G RSVR LO LVL/.test(text) && /Engine 1 hydraulic pump fault/.test(text), 'journey log lists the aircraft faults');
     check(await report.locator('.band img.airline').count() === 1, 'journey log carries the airline logo from the profile');
     const guess = await report.evaluate(() => import('/js/airlines.js').then(m => [m.airlineOf({ flightNo: 'EZY45TK' })?.name, m.airlineOf({ callsign: 'U22041' })?.name, m.airlineOf({ flightNo: 'FR1234' })?.name, m.airlineOf({ flightNo: 'XYZ1' })]));
     check(guess[0] === 'easyJet' && guess[1] === 'easyJet' && guess[2] === 'Ryanair' && guess[3] === null, 'airline recognised from ICAO or IATA flight numbers: ' + JSON.stringify(guess));
