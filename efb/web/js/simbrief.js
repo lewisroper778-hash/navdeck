@@ -51,6 +51,9 @@ export function flightFromOfp(ofp) {
   f.dep = s(o.icao_code); f.depName = s(o.name); f.depRwy = s(o.plan_rwy);
   f.arr = s(d.icao_code); f.arrName = s(d.name); f.arrRwy = s(d.plan_rwy);
   f.depIata = s(o.iata_code); f.arrIata = s(d.iata_code);     // three-letter codes, for the passenger IFE
+  // where the two airports are, for the route display on the Flight page
+  f.depPos = n(o.pos_lat) != null && n(o.pos_long) != null ? [n(o.pos_lat), n(o.pos_long)] : null;
+  f.arrPos = n(d.pos_lat) != null && n(d.pos_long) != null ? [n(d.pos_lat), n(d.pos_long)] : null;
   f.altn = s(alt?.icao_code); f.altnName = s(alt?.name);
   f.route = s(g.route);
   f.distanceNm = n(g.route_distance) ?? n(g.air_distance);

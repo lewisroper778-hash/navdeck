@@ -99,9 +99,9 @@ function sampleOfp() {
     ['EHAM', 'apt', 52.3086, 4.7639, 0, 3300, 5200],
   ];
   return {
-    params: { units: 'kgs' }, general: { icao_airline: 'BAW', flight_number: '428', route: 'DET L6 DVR UL9 KONAN UL607 KOK HELEN SUGOL', route_distance: '231', costindex: '20', initial_altitude: '25000' },
+    params: { units: 'kgs', request_id: 'mock-ofp-1' }, general: { icao_airline: 'BAW', flight_number: '428', route: 'DET L6 DVR UL9 KONAN UL607 KOK HELEN SUGOL', route_distance: '231', costindex: '20', initial_altitude: '25000' },
     atc: { callsign: 'BAW428' }, aircraft: { icaocode: 'A20N', reg: 'G-TTNA', max_passengers: '180' },
-    origin: { icao_code: 'EGLL', iata_code: 'LHR', name: 'London Heathrow', plan_rwy: '27R' }, destination: { icao_code: 'EHAM', iata_code: 'AMS', name: 'Amsterdam Schiphol', plan_rwy: '18R' },
+    origin: { icao_code: 'EGLL', iata_code: 'LHR', name: 'London Heathrow', plan_rwy: '27R', pos_lat: '51.4706', pos_long: '-0.461941' }, destination: { icao_code: 'EHAM', iata_code: 'AMS', name: 'Amsterdam Schiphol', plan_rwy: '18R', pos_lat: '52.308613', pos_long: '4.763889' },
     alternate: { icao_code: 'EHRD', name: 'Rotterdam' },
     times: { sched_out: String(now + 600), sched_in: String(now + 600 + 4800), sched_block: '4800', est_time_enroute: '3300', orig_timezone: '0', dest_timezone: '1' },
     fuel: { plan_ramp: '7600', plan_takeoff: '7400', plan_landing: '5200', taxi: '200', enroute_burn: '2200', alternate_burn: '900', reserve: '1100' },

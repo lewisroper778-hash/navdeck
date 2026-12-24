@@ -1,5 +1,5 @@
 // App shell: navigation, top bar, themes, airline profiles, notifications and automatic company messages.
-import { S, on, loadState, connectEvents, h, fmtT, now, usingSimClock, fmtW, fmtAlt, num, stageName, flightTitle, setF, setS, onError, addNotice, nowIso } from './core.js';
+import { S, on, loadState, connectEvents, h, api, fmtT, fmtDur, diffMs, now, usingSimClock, fmtW, fmtAlt, num, flightTitle, setF, setS, onError, addNotice, nowIso } from './core.js';
 import { airlinesReady, airlineCode, airlineOf, airlineLogoImg } from './airlines.js';
 import { nextStep } from './steps.js';
 import { chatBubble } from './landing-chat.js';
@@ -7,10 +7,11 @@ import { loadLatestSimbrief } from './actions.js';
 import { signAndClose } from './actions.js';
 import { ALL_TABS, RAIL, IFE_ICON, OCC_TEMPLATES, PAGE_ALIASES, SUB_PAGES } from './data.js';
 import { flightProgress } from './progress.js';
+import { phaseLabel } from './phase.js';
 import { toast, modal } from './widgets.js';
 import { defaultFlap } from './flaps.js';
 import flight from './tabs/flight.js';
-import navlog from './tabs/navlog.js';
+import navlog, { navTimes } from './tabs/navlog.js';
 import ops from './tabs/ops.js';
 import pilot from './tabs/pilot.js';
 import { docs } from './tabs/library.js';
@@ -23,8 +24,9 @@ import debrief, { DEBRIEF_TAB, debriefVisible } from './tabs/debrief.js';
 
 const TABS = { flight, navlog, live, scores, ops, safety, docs, report, pilot, settings, debrief };
 const view = document.getElementById('view');
-const rail = document.getElementById('rail');
-const topbar = document.getElementById('topbar');
+const rail = document.getElementById('rail');        // the deck: logo, the four groups and the pages of the open group
+const topbar = document.getElementById('topbar');    // the deck: simulator, clock, notifications, day or night, cabin IFE
+const fstrip = document.getElementById('fstrip');    // the flight strip along the bottom: the flight, live values and the next step
 let current = null, currentId = '', dirty = false;
 
 // ---------------------------------------------------------------- navigation
@@ -36,9 +38,6 @@ export function activeTabs() {
   return order.map(t => ({ ...ALL_TABS.find(a => a.id === t.id), on: t.on !== false || t.id === 'settings' }));
 }
 
-// Sidebar: sections (flight, ground and traffic, library) split by thin dividers, Settings pinned at the bottom.
-// Counts show unread OCC messages and open safety reports.
-const RAIL_GROUPS = ['flight', 'ground', 'library'];
 // Follow the flight: when a new stage starts, show the page that matters for it.
 // Off blocks: Flight page. Takeoff: Route (NavLog). Landing: the arrival part of the Flight page. On blocks: Flight page.
 // Only on the change itself, so the pilot can still look at any page in between. Can be switched off in Settings.
@@ -138,49 +137,37 @@ async function askPilotName() {
   askingName = false;
 }
 
-// Sidebar: four groups (Fly, Log, Stats, Settings). Each is a boarding pass; the open group lists its pages under it.
-// Counts show unread OCC messages (on Fly) and open safety reports (on Log).
+// The deck along the top: the four groups (Fly, Log, Stats, Settings). The open group shows its pages beside it,
+// so every page is one tap away. Counts show unread OCC messages (Fly, Ops) and open safety reports (Log, Safety).
 function renderRail() {
   const profile = activeProfile();
   const unread = Object.values(S.flight.occ.messages || {}).filter(m => !m.ack).length;
   const openSafety = Object.values(S.safety?.reports || {}).filter(r => r.status !== 'closed').length;
   const badge = { ops: unread > 0 ? [unread, ''] : null, safety: openSafety > 0 ? [openSafety, 'warn'] : null };
+  const groupBadge = { fly: badge.ops, log: badge.safety };
   const railId = SUB_PAGES[currentId] || currentId;
   const here = RAIL.find(g => g.pages.includes(railId))?.id;
   const tabs = activeTabs().filter(t => t.on);
-  const isOpen = item => item.id === here || item.id === railId;
-  const pass = (item, i, count, href) => h('a', { href, class: 'pass' + (isOpen(item) ? ' active' : ''), title: item.label, 'aria-current': isOpen(item) ? 'page' : null },
-    h('span', { class: 'pass-stub' }, h('span', { class: 'ico', html: `<svg viewBox="0 0 24 24"><path d="${item.icon}"/></svg>` })),
-    h('span', { class: 'pass-body' },
-      h('span', { class: 'pass-code' }, item.code || item.id.slice(0, 3).toUpperCase(), h('i', null, 'GATE ' + String(i + 1).padStart(2, '0'))),
-      h('span', { class: 'lbl' }, item.label),
-      h('span', { class: 'pass-bar', 'aria-hidden': 'true' })),
-    count && h('span', { class: 'dot ' + count[1] }, count[0]));
-  const groupBadge = { fly: badge.ops, log: badge.safety };
   // a group appears when at least one of its pages is on (Settings always is)
   const groups = RAIL.map(g => ({ g, on: g.pages.map(id => tabs.find(t => t.id === id)).filter(Boolean) })).filter(x => x.on.length);
-  const groupEl = ({ g, on }, i) => {
+  const icon = d => h('span', { class: 'ico', html: `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>` });
+  const tab = (item, href, count, active) => h('a', { href, class: 'deck-tab' + (active ? ' active' : ''), title: item.label, 'aria-current': active ? 'page' : null },
+    icon(item.icon), h('span', { class: 'lbl' }, item.label), count && h('span', { class: 'dot ' + count[1] }, count[0]));
+  const group = ({ g, on }) => {
     const open = g.id === here;
-    const sub = open && h('nav', { class: 'rail-sub', 'aria-label': g.label + ' pages' }, on.map(t => h('a', { href: '#' + t.id, class: 'rail-sub-link' + (t.id === railId ? ' active' : ''), 'aria-current': t.id === railId ? 'page' : null },
-      t.label, badge[t.id] && h('span', { class: 'rail-sub-count ' + badge[t.id][1] }, String(badge[t.id][0])))));
-    return h('div', { class: 'rail-group' }, pass(g, i, groupBadge[g.id], '#' + g.id), sub || null);
+    return h('div', { class: 'deck-group' + (open ? ' open' : '') },
+      tab(g, '#' + g.id, groupBadge[g.id], open),
+      open && on.length > 1 && h('nav', { class: 'deck-pages', 'aria-label': g.label + ' pages' }, on.map(t => h('a', {
+        href: '#' + t.id, class: 'page-tab' + (t.id === railId ? ' active' : ''), 'aria-current': t.id === railId ? 'page' : null,
+      }, t.label, badge[t.id] && h('span', { class: 'page-count ' + badge[t.id][1] }, String(badge[t.id][0]))))));
   };
-  const main = groups.filter(x => x.g.id !== 'settings'), foot = groups.filter(x => x.g.id === 'settings');
-  // the landing debrief appears only at the end of a flight (until you go back to the start page), at the top of the main pages
-  const debriefPass = debriefVisible(S.flight) ? [{ ...DEBRIEF_TAB, on: true }] : [];
-  // the passenger IFE: a space of its own, opens full screen in place of the EFB (with a button back to Pilot)
-  const ife = h('a', { href: 'ife.html?from=efb', class: 'pass ife-pass', title: 'Inflight entertainment: opens the passenger screen' },
-    h('span', { class: 'pass-stub' }, h('span', { class: 'ico', html: `<svg viewBox="0 0 24 24"><path d="${IFE_ICON}"/></svg>` })),
-    h('span', { class: 'pass-body' }, h('span', { class: 'pass-code' }, 'IFE', h('i', null, 'CABIN')), h('span', { class: 'lbl' }, 'Cabin IFE'), h('span', { class: 'pass-bar', 'aria-hidden': 'true' })));
+  // the landing debrief appears only at the end of a flight (until you go back to the start page), first in the deck
+  const debrief = debriefVisible(S.flight) && h('div', { class: 'deck-group debrief' + (currentId === 'debrief' ? ' open' : '') }, tab(DEBRIEF_TAB, '#debrief', null, currentId === 'debrief'));
   rail.replaceChildren(
     h('a', { class: 'brand', href: '#pilot', title: profile?.name || airlineOf(S.flight)?.name || 'NAVDECK EFB' },
       airlineLogoImg(S.flight, profile, S.settings, h),
       h('span', { class: 'brand-name' }, (profile?.icao || airlineOf(S.flight)?.icao) || 'NAVDECK')),
-    h('div', { class: 'rail-passes' },
-      debriefPass.map((t, i) => pass(t, i, null, '#' + t.id)),
-      main.map((x, i) => groupEl(x, debriefPass.length + i))),
-    h('div', { class: 'rail-ife' }, ife),
-    h('div', { class: 'rail-foot' }, foot.map((x, i) => groupEl(x, debriefPass.length + main.length + i))));
+    h('div', { class: 'deck-tabs' }, debrief, groups.map(group)));
 }
 
 // Open a page. "page/section" also scrolls to that section; old page names (Times, Landing, OCC...) still work.
@@ -213,10 +200,17 @@ function go(hash) {
   if (section) requestAnimationFrame(() => scrollToSection(section, false));
 }
 
+// How much of the top of the page is covered by the deck and a section bar stuck under it.
+export function coveredTop() {
+  const deck = document.getElementById('deck')?.offsetHeight || 0;
+  const bar = view.querySelector('.secbar');
+  return deck + (bar ? bar.offsetHeight : 0);
+}
 export function scrollToSection(section, smooth = true) {
   const el = section && document.getElementById('sec-' + section);
   if (!el) { if (!section) view.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' }); return; }
-  const top = el.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop - 64;
+  // the page scrolls under the deck and the section bar: stop the section just below them
+  const top = el.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop - coveredTop() - 12;
   view.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' });
 }
 
@@ -259,57 +253,91 @@ function applyTheme() {
   }
 }
 
-// ---------------------------------------------------------------- top bar
+// ---------------------------------------------------------------- deck status and the flight strip
 const clockEl = h('div', { class: 'clock' });
-const liveEl = h('div', { class: 'live' });
 const simChip = h('span', { class: 'chip sim' });
-const phaseChip = h('span', { class: 'chip plain stage' });
-const bell = h('button', { class: 'icon-btn', 'aria-label': 'Notifications', onclick: showNotices, html: '<svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1112 0v5l2 2H4zM10 20a2 2 0 004 0"/></svg>' });
-const identEl = h('div', { class: 'ident' });
-const routeEl = h('div', { class: 'strip' });     // DEP --- plane --- ARR, with how far along the flight is
+const bell = h('button', { class: 'icon-btn', 'aria-label': 'Notifications', title: 'Notifications', onclick: showNotices, html: '<svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1112 0v5l2 2H4zM10 20a2 2 0 004 0"/></svg>' });
 const nextEl = h('button', { class: 'next-step', type: 'button' });   // the next thing to do, on every page
+const PLANE = '<svg viewBox="0 0 24 24"><path d="M21 12l-7-2-4-7H8l2 7-5 1-2-2H2l1 3-1 3h1l2-2 5 1-2 7h2l4-7z"/></svg>';
 
 function buildTopbar() {
-  topbar.replaceChildren(h('div', { class: 'tb-flight' }, identEl, phaseChip), routeEl, nextEl, h('div', { class: 'spacer' }), liveEl, simChip, clockEl, bell,
+  topbar.replaceChildren(simChip, clockEl, bell,
     h('button', {
-      class: 'icon-btn', 'aria-label': 'Day or night mode',
+      class: 'icon-btn', 'aria-label': 'Day or night mode', title: 'Day or night mode',
       onclick: () => setS(['theme'], document.documentElement.dataset.theme === 'day' ? 'night' : 'day'),
       html: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg>',
-    }));
+    }),
+    // the passenger IFE opens full screen in place of the EFB (with a button back)
+    h('a', { class: 'icon-btn ife-link', href: 'ife.html?from=efb', 'aria-label': 'Cabin IFE', title: 'Cabin IFE: opens the passenger screen', html: `<svg viewBox="0 0 24 24"><path d="${IFE_ICON}"/></svg>` }));
+}
+
+// The flight strip: who and where (flight, aircraft, route with how far along it is), the phase, the values that
+// matter for it, and the next thing to do. Tapping the flight opens the Flight page.
+function stripCells() {
+  const f = S.flight, s = S.sim, t = f.times;
+  // p is the priority: when the strip is too narrow, the cells with the highest number go first
+  const cell = (label, value, p, cls = '') => h('div', { class: 'fs-cell ' + cls, 'data-p': p }, h('small', null, label), h('b', null, value ?? '--'));
+  const z = iso => (iso ? fmtT(iso) + 'z' : '--');
+  const live = s.connected && s.hasPosition;
+  const rate = f.landing?.rate != null ? num(f.landing.rate) + ' fpm' : '--';
+  if (f.closed) return [cell('Block', fmtDur(diffMs(t.out, t.in)), 1), cell('Landing', rate, 2), cell('Signed', z(f.closed.time), 3)];
+  if (t.in) return [cell('On blocks', z(t.in), 1), cell('Block', fmtDur(diffMs(t.out, t.in)), 2), cell('Landing', rate, 3)];
+  if (live && !s.onGround) {
+    const times = navTimes(f), dest = times[times.length - 1];
+    const vs = Math.round((s.vsFpm || 0) / 50) * 50;
+    return [cell('ALT', fmtAlt(Math.round(s.altFt / 10) * 10), 1), cell('GS', num(s.gsKt) + ' kt', 2),
+      cell('V/S', (vs > 0 ? '+' : vs < 0 ? '−' : '') + num(Math.abs(vs)), 4, vs > 0 ? 'up' : vs < 0 ? 'down' : ''),
+      cell('ETA', z(dest?.est || dest?.plan || t.sta), 3), cell('FOB', fmtW(s.fobKg), 5)];
+  }
+  if (t.on) return [cell('Landed', z(t.on), 1), cell('Landing', rate, 2), live && cell('GS', num(s.gsKt) + ' kt', 3)];
+  if (t.out) return [cell('Off blocks', z(t.out), 1), cell('CTOT', z(t.ctot), 3), cell('FOB', fmtW(live && s.fobKg > 0 ? s.fobKg : f.fuel.out), 2)];
+  return [cell('STD', z(t.std), 1), cell('STA', z(t.sta), 2), cell('Block fuel', fmtW(f.fuel.planRamp), 3), cell('Cruise', f.cruiseFl || '--', 4)];
+}
+// Too narrow for everything: drop the least important cells until the strip fits.
+function fitStrip() {
+  const cells = [...fstrip.querySelectorAll('[data-p]')].sort((a, b) => b.dataset.p - a.dataset.p);
+  for (const c of cells) { if (fstrip.scrollWidth <= fstrip.clientWidth + 1) break; c.hidden = true; }
 }
 function renderStrip() {
   const f = S.flight;
+  if (!f.dep) {
+    fstrip.replaceChildren(h('div', { class: 'fs-empty' }, h('b', null, 'No flight loaded'), h('span', null, 'Load your SimBrief plan and the flight is tracked from the gate to the gate.')), h('div', { class: 'spacer' }), nextEl);
+    return;
+  }
   const p = flightProgress(f);
   const arr = f.diversion?.to || f.arr;
-  routeEl.hidden = !f.dep;
-  routeEl.title = flightTitle(f) + (f.type ? '  ·  ' + f.type : '') + (f.reg ? '  ·  ' + f.reg : '');
-  routeEl.replaceChildren(h('b', null, f.dep || '----'),
-    h('span', { class: 'strip-line' }, h('span', { class: 'strip-fill', style: { width: (p * 100).toFixed(1) + '%' } }),
-      h('span', { class: 'strip-plane', style: { left: (p * 100).toFixed(1) + '%' }, html: '<svg viewBox="0 0 24 24"><path d="M21 12l-7-2-4-7H8l2 7-5 1-2-2H2l1 3-1 3h1l2-2 5 1-2 7h2l4-7z"/></svg>' })),
-    h('b', { class: f.diversion ? 'warn' : '' }, arr || '----'));
+  const live = S.sim.connected && S.sim.hasPosition && !f.closed;
+  fstrip.replaceChildren(
+    h('a', { class: 'fs-id', href: '#flight', title: 'Open the Flight page' },
+      h('b', null, f.callsign || f.flightNo || 'Flight'), h('small', null, [f.type, f.reg].filter(Boolean).join(' · ') || 'Aircraft not set')),
+    h('a', { class: 'fs-route', href: '#flight', title: flightTitle(f), 'data-p': 6 },
+      h('b', null, f.dep),
+      h('span', { class: 'fs-line' }, h('span', { class: 'fs-fill', style: { width: (p * 100).toFixed(1) + '%' } }),
+        h('span', { class: 'fs-plane', style: { left: (p * 100).toFixed(1) + '%' }, html: PLANE })),
+      h('b', { class: f.diversion ? 'warn' : '' }, arr || '----')),
+    h('div', { class: 'fs-cell fs-phase' + (live ? ' live' : '') + (f.closed ? ' closed' : '') }, h('small', null, live ? 'Live' : 'Phase'), h('b', null, phaseLabel(f))),
+    stripCells(),
+    h('div', { class: 'spacer' }),
+    nextEl);
+  fitStrip();
 }
 function renderTopbar() {
   const f = S.flight;
-  identEl.textContent = f.callsign || f.flightNo || 'No flight';
-  renderStrip();
-  phaseChip.textContent = f.closed ? 'Closed' : f.diversion ? 'Diverting to ' + f.diversion.to : stageName(S.sim.stage);
   const next = f.closed ? null : nextStep(f);
   nextEl.hidden = !next;
   if (next) {
-    nextEl.replaceChildren(h('small', null, 'Next'), h('b', null, next.title), h('span', { class: 'arrow' }, '›'));
+    nextEl.replaceChildren(h('small', null, 'Next'), h('b', null, next.title), h('span', { class: 'arrow', 'aria-hidden': 'true' }, '›'));
     nextEl.title = next.detail;
     nextEl.onclick = () => (next.action ? next.action.run() : (location.hash = 'flight'));
   }
+  renderStrip();
   renderLive();
 }
 function renderLive() {
   const s = S.sim;
   simChip.textContent = s.connected ? 'Simulator connected' : s.hostLost ? 'EFB host not reachable' : 'Waiting for simulator';
+  simChip.title = simChip.textContent;
   simChip.className = 'chip sim ' + (s.connected ? 'c-good' : s.hostLost ? 'c-bad' : 'c-warn');
-  const read = (label, value) => h('span', { class: 'readout' }, h('small', null, label), h('b', null, value));
-  liveEl.replaceChildren(...(s.connected && s.hasPosition ? [
-    read('ALT', fmtAlt(Math.round(s.altFt / 10) * 10)), read('GS', num(s.gsKt) + ' kt'), read('FOB', fmtW(s.fobKg)),
-  ] : []));
 }
 function tickClock() {
   clockEl.replaceChildren(fmtT(now().toISOString(), true) + 'z', usingSimClock() && h('small', null, 'SIM'));
@@ -423,7 +451,7 @@ async function start() {
     if (doc === 'settings' && !activeTabs().some(t => t.on && t.id === (SUB_PAGES[currentId] || currentId))) { const id = currentId; currentId = ''; go(id); }
     refresh(doc);
   });
-  on('sim', sim => { renderLive(); phaseChip.textContent = S.flight.closed ? 'Closed' : S.flight.diversion ? 'Diverting to ' + S.flight.diversion.to : stageName(sim.stage); if (current?.live) current.live(sim); });
+  on('sim', sim => { renderLive(); renderStrip(); if (current?.live) current.live(sim); });
   window.addEventListener('hashchange', () => go(location.hash.slice(1)));
 
   renderTopbar();
@@ -435,6 +463,7 @@ async function start() {
   tickClock();
   setInterval(() => { tickClock(); if (current?.tick) current.tick(); }, 1000);
   setInterval(renderStrip, 15000);
+  window.addEventListener('resize', () => renderStrip());
   setInterval(checkSimbrief, 180000);
   setTimeout(checkSimbrief, 8000);
   setInterval(fuelCheckReminder, 20000);
