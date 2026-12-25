@@ -1,2 +1,5 @@
-- Updates: NAVDECK checks for a new version as soon as it opens, and asks you straight away: Update now or Later. Later keeps the Update button on the top bar.
-- Updates never pop up during a flight: the question waits until you are on blocks.
+- New side bar: the tabs moved from the top to the left. Close it with the arrow on its edge when you want the whole screen, and open it again the same way.
+- New Profile tab at the top of the side bar, to get back to the start page.
+- A small message screen under Settings shows messages like "Waypoint logged" instead of popping up over the page.
+- Passengers only mind turns steeper than 37° of bank.
+- Removed the community leaderboard.
