@@ -4,6 +4,7 @@ import { modal, confirmBox, toast } from '../widgets.js';
 import { activeTabs } from '../app.js';
 import { testAi, AI_SERVICES, aiProvider, aiOn, builtInAi } from '../ai-debrief.js';
 import { showUpdate } from '../update.js';
+import { downloadBackup, chooseFile, backupList, backupNow } from '../backup.js';
 import { allAirlines, airlineByIcao, airlineOf } from '../airlines.js';
 
 let topic = 'general', query = '';
@@ -287,6 +288,15 @@ function topics() {
     { id: 'devices', label: 'Tablets', rows: [
       row('Open on an iPad or tablet', 'On the same Wi-Fi, open one of these addresses in Safari, then use Share and "Add to Home Screen".', devicesControl()),
       row('Version', '', h('span', { class: 'mono muted' }, 'NAVDECK EFB ' + (S.info.version || 'web'))),
+    ] },
+    { id: 'backup', label: 'Backup', rows: [
+      row('Back up my logbook', 'Saves every flight, your hours, safety reports, settings, airline profiles and documents in one file. Keep it somewhere safe (OneDrive, Google Drive or a USB stick) so you can get it all back after resetting Windows or on a new PC.' + (st.lastBackup ? ' Last downloaded: ' + new Date(st.lastBackup).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '.' : ''),
+        h('button', { class: 'btn small primary', onclick: e => downloadBackup(e.currentTarget) }, 'Download backup')),
+      row('Automatic backups', 'After every closed flight, NAVDECK saves a backup in your Documents folder (NAVDECK EFB Backups) and keeps the newest 10. On most PCs Documents is kept in OneDrive, so the backups survive a Windows reset.',
+        h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: e => backupNow(e.currentTarget) }, 'Back up now'), toggle(['autoBackup'], st.autoBackup !== false, 'Automatic backups'))),
+      row('Restore from a backup', 'Adds the flights and hours from a backup to this logbook. Flights you already have are skipped, so nothing is counted twice. Choose a backup file, or one of the automatic backups below.',
+        h('button', { class: 'btn small', onclick: chooseFile }, 'Choose a backup file…')),
+      row('Automatic backups on this PC', '', backupList()),
     ] },
     { id: 'updates', label: 'Updates', rows: [
       row('App updates', 'NAVDECK checks for a new version when it opens and every 30 minutes after, and asks you whether to update now or later. If you do not update, it installs by itself a day after the release, but never during a flight.',

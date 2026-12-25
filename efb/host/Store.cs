@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
@@ -595,6 +596,139 @@ internal sealed class Store : IDisposable
             }
         }
         return (added, skipped);
+    }
+
+    // ---------------------------------------------------------------- backup and restore
+    // A backup is one .zip with everything a Windows reset would lose: every closed flight (so the logbook and the
+    // hours), the safety reports, the settings and airline profiles, and the documents library. navdeck-backup.json
+    // says what is in it. The flight in progress is not included.
+    public JsonObject WriteBackup(string zipPath)
+    {
+        Flush();
+        JsonObject manifest;
+        lock (Gate)
+        {
+            var hours = History.OfType<JsonObject>().Sum(x => J.Num(x["blockMs"]) ?? 0) / 3600000.0;
+            manifest = new JsonObject
+            {
+                ["app"] = "NAVDECK EFB", ["kind"] = "backup", ["format"] = 1, ["version"] = EfbServer.Version,
+                ["created"] = J.Iso(DateTime.UtcNow), ["pilot"] = J.Str(Settings["picName"]),
+                ["flights"] = History.Count, ["hours"] = Math.Round(hours, 1),
+            };
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(zipPath)!);
+        var tmp = zipPath + ".tmp";
+        using (var fs = File.Create(tmp))
+        using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
+        {
+            var entry = zip.CreateEntry("navdeck-backup.json", CompressionLevel.Optimal);
+            using (var w = new StreamWriter(entry.Open())) w.Write(manifest.ToJsonString());
+            void Add(string name, string path) { try { zip.CreateEntryFromFile(path, name, CompressionLevel.Optimal); } catch (IOException) { /* in use: next backup */ } }
+            foreach (var f in Directory.EnumerateFiles(_flightsDir, "*.json")) Add("flights/" + Path.GetFileName(f), f);
+            foreach (var doc in new[] { "settings", "safety", "library" })
+                if (File.Exists(Path.Combine(_dir, doc + ".json"))) Add(doc + ".json", Path.Combine(_dir, doc + ".json"));
+            var docs = Path.Combine(LibraryDir, "docs");
+            foreach (var f in Directory.EnumerateFiles(docs, "*", SearchOption.AllDirectories))
+                Add("library/docs/" + Path.GetRelativePath(docs, f).Replace('\\', '/'), f);
+        }
+        File.Move(tmp, zipPath, overwrite: true);
+        return manifest;
+    }
+
+    // What a backup holds, from its navdeck-backup.json (null when the file is not a NAVDECK backup).
+    public static JsonObject? ReadBackupInfo(string zipPath)
+    {
+        try
+        {
+            using var zip = ZipFile.OpenRead(zipPath);
+            return ReadManifest(zip);
+        }
+        catch (Exception) { return null; }
+    }
+
+    private static JsonObject? ReadManifest(ZipArchive zip)
+    {
+        if (zip.GetEntry("navdeck-backup.json") is not { Length: < 100_000 } e) return null;
+        using var r = new StreamReader(e.Open());
+        var m = JsonNode.Parse(r.ReadToEnd()) as JsonObject;
+        return J.Str(m?["app"]) == "NAVDECK EFB" && J.Str(m?["kind"]) == "backup" ? m : null;
+    }
+
+    // Puts a backup back. Flights and safety reports are added to what is here (nothing is overwritten, a flight
+    // already in the logbook is skipped). everything: also the settings and airline profiles (these replace the
+    // current ones) and the documents library (files not already here).
+    public JsonObject RestoreBackup(string zipPath, bool everything)
+    {
+        using var zip = ZipFile.OpenRead(zipPath);
+        if (ReadManifest(zip) is null) return new JsonObject { ["error"] = "This is not a NAVDECK EFB backup." };
+        static string Read(ZipArchiveEntry e) { using var r = new StreamReader(e.Open()); return r.ReadToEnd(); }
+        static JsonObject? Parse(ZipArchiveEntry e) { try { return JsonNode.Parse(Read(e)) as JsonObject; } catch (Exception) { return null; } }
+        int added = 0, skipped = 0, reports = 0, docsAdded = 0;
+        double addedMs = 0;
+        var settingsRestored = false;
+        lock (Gate)
+        {
+            foreach (var e in zip.Entries)
+            {
+                if (!e.FullName.StartsWith("flights/", StringComparison.Ordinal) || !e.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) continue;
+                var id = SafeId(Path.GetFileNameWithoutExtension(e.Name));
+                var path = Path.Combine(_flightsDir, id + ".json");
+                if (id.Length == 0 || e.Length > 20_000_000 || File.Exists(path)) { skipped++; continue; }
+                if (Parse(e) is not JsonObject f || f["closed"] is not JsonObject) { skipped++; continue; }
+                f["id"] = id;
+                WriteAtomic(path, f.ToJsonString());
+                addedMs += J.Num(Summary(f)["blockMs"]) ?? 0;
+                added++;
+            }
+            if (zip.GetEntry("safety.json") is { Length: < 50_000_000 } se && Parse(se) is JsonObject saf && saf["reports"] is JsonObject rs)
+            {
+                foreach (var (k, v) in rs.ToList())
+                    if (v is JsonObject report && SafetyReports[k] is null) { SafetyReports[k] = report.DeepClone(); reports++; }
+                // keep report numbers running on from the highest one used
+                if ((J.Num(saf["seq"]) ?? 0) > (J.Num(Safety["seq"]) ?? 0) && (Safety["seqYear"] is null || J.Str(saf["seqYear"]) == J.Str(Safety["seqYear"])))
+                {
+                    Safety["seq"] = J.Num(saf["seq"]);
+                    Safety["seqYear"] = J.Str(saf["seqYear"]);
+                }
+                if (reports > 0) Touch("safety");
+            }
+            if (everything)
+            {
+                if (zip.GetEntry("settings.json") is { Length: < 50_000_000 } st && Parse(st) is JsonObject ns)
+                {
+                    Settings = ns;
+                    settingsRestored = true;
+                    Touch("settings");
+                }
+                if (zip.GetEntry("library.json") is { Length: < 50_000_000 } le && Parse(le) is JsonObject nl)
+                {
+                    foreach (var (k, v) in nl.ToList())
+                        if (v is not null && Library[k] is null) Library[k] = v.DeepClone();
+                    Touch("library");
+                }
+            }
+            if (added > 0)
+            {
+                LoadHistory();
+                Broadcast(new JsonObject { ["t"] = "history", ["d"] = History.DeepClone() });
+            }
+        }
+        if (everything)
+        {
+            var docs = Path.GetFullPath(Path.Combine(LibraryDir, "docs"));
+            foreach (var e in zip.Entries)
+            {
+                if (!e.FullName.StartsWith("library/docs/", StringComparison.Ordinal) || e.FullName.EndsWith('/')) continue;
+                var target = Path.GetFullPath(Path.Combine(docs, e.FullName["library/docs/".Length..]));
+                if (!target.StartsWith(docs + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || File.Exists(target)) continue;   // never outside the library
+                try { Directory.CreateDirectory(Path.GetDirectoryName(target)!); e.ExtractToFile(target); docsAdded++; } catch (IOException) { }
+            }
+        }
+        return new JsonObject
+        {
+            ["ok"] = true, ["added"] = added, ["skipped"] = skipped, ["hours"] = Math.Round(addedMs / 3600000.0, 1),
+            ["reports"] = reports, ["settings"] = settingsRestored, ["docs"] = docsAdded,
+        };
     }
 
     private static string SafeId(string id) => new(id.Where(char.IsLetterOrDigit).Take(40).ToArray());

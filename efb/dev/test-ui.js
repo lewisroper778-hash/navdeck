@@ -682,6 +682,22 @@ async function sign(page) {
     check(!/twitch/i.test(await page.locator('.settings nav').innerText()), 'no Twitch section in Settings');
     await page.waitForTimeout(1500);
     await shot('25-overlay-settings');
+    // Settings > Backup: download a backup, back up now, and restore one of the automatic backups
+    await page.evaluate(() => fetch('/dev/backups?on=1'));
+    await page.click('.settings nav button:has-text("Backup")');
+    await page.waitForSelector('.bk-items li', { timeout: 5000 }).catch(() => {});
+    const bkText = await page.locator('.settings').innerText();
+    check(/Download backup/i.test(bkText) && /Automatic backups/i.test(bkText) && /Restore from a backup/i.test(bkText) && /12 flights, 24\.5 h/i.test(bkText), 'Settings has a Backup section with download, automatic backups and restore');
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }).catch(() => null), page.click('button:has-text("Download backup")')]);
+    check(!!dl && /NAVDECK EFB backup .*\.zip$/.test(dl.suggestedFilename()), 'Download backup saves one .zip file: ' + (dl && dl.suggestedFilename()));
+    await page.click('.bk-items button:has-text("Restore")');
+    await page.waitForSelector('.modal:has-text("Restore a backup")');
+    check(/12 flights, 24\.5 h/.test(await page.locator('.modal').innerText()) && await page.locator('.modal input[type=checkbox]').isChecked(), 'restoring asks first, says what the backup holds, and offers the settings too');
+    await page.click('.modal button:has-text("Restore")');
+    await page.waitForTimeout(600);
+    check(/12 flights added \(24\.5 h\)/i.test(await page.locator('.msg-screen, #toasts').first().innerText()), 'restoring says how many flights and hours came back');
+    await page.evaluate(() => fetch('/dev/backups?on=0'));
+    await shot('25b-backup-settings');
     await tab('pilot');
     await page.waitForSelector('.crew-id');
     const pilotText = await page.locator('#view').innerText();

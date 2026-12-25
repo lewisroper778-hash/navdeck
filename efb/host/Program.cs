@@ -50,6 +50,8 @@ internal static class Program
         var form = new MainForm(store, server, hidden);
         outbox.PdfRenderer = form.RenderPdfAsync;
         outbox.Start();
+        // a weekly automatic backup if no flight has made one (see AutoBackup)
+        _ = Task.Run(async () => { await Task.Delay(TimeSpan.FromMinutes(2)); await AutoBackup.CheckDueAsync(store); });
         // app updates from the NAVDECK GitHub releases (see Updater)
         using var updater = new Updater(store, () => engine.Telemetry) { ExitApp = form.ExitForUpdate };
         server.Updater = updater;

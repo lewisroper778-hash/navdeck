@@ -10,6 +10,7 @@ import { flightProgress } from './progress.js';
 import { phaseLabel } from './phase.js';
 import { toast, modal, msgScreen } from './widgets.js';
 import { updateButton, watchUpdates } from './update.js';
+import { offerRestore } from './backup.js';
 import { defaultFlap } from './flaps.js';
 import { deck, preflight, departure, descent, arrival, phasePageFor } from './tabs/flight.js';
 import navlog, { navTimes } from './tabs/navlog.js';
@@ -483,7 +484,7 @@ async function start() {
   autoMessages();
   autoFlaps();
   go(location.hash.slice(1) || 'pilot');
-  askPilotName();
+  offerRestore().finally(askPilotName);   // a fresh install with a backup: restore first (it brings the name back too)
   watchUpdates();
   tickClock();
   setInterval(() => { tickClock(); if (current?.tick) current.tick(); }, 1000);
