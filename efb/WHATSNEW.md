@@ -1,5 +1,4 @@
-- New side bar: the tabs moved from the top to the left. Close it with the arrow on its edge when you want the whole screen, and open it again the same way.
-- New Profile tab at the top of the side bar, to get back to the start page.
-- A small message screen under Settings shows messages like "Waypoint logged" instead of popping up over the page.
-- Passengers only mind turns steeper than 37° of bank.
-- Removed the community leaderboard.
+- New Settings > Backup: download a backup of every flight, your hours, safety reports, settings, airline profiles and documents in one file.
+- Automatic backups after every closed flight, in Documents\NAVDECK EFB Backups (the newest 10 are kept). On most PCs Documents is in OneDrive, so they survive a Windows reset.
+- Restore from a backup file or an automatic backup. Flights you already have are skipped, so nothing is counted twice.
+- A fresh install with an empty logbook offers to restore the newest backup it finds.

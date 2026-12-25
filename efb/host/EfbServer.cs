@@ -15,7 +15,7 @@ namespace NavdeckEfb;
 // load the same pages from it and stay in step through /api/events.
 internal sealed class EfbServer : IAsyncDisposable
 {
-    public const string Version = "3.0.4";
+    public const string Version = "3.0.5";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     private readonly Store _store;
     private readonly FlightEngine _engine;
@@ -238,6 +238,7 @@ internal sealed class EfbServer : IAsyncDisposable
         app.MapPost("/api/flight/close", async ctx =>
         {
             var error = _store.CloseFlight();
+            if (error is null) _ = AutoBackup.RunAsync(_store);   // a backup of the logbook with this flight in it
             var sending = false;
             if (error is null && Outbox is not null && J.Bool(_store.Settings["sendReports"], true))
             {
@@ -426,6 +427,53 @@ internal sealed class EfbServer : IAsyncDisposable
 
         // Weather briefing: METAR and TAF from the Aviation Weather Center (aviationweather.gov) plus the runways of
         // each airport for the crosswind. Cached for 10 minutes. ?ids=EGLL,EHAM,EBBR
+        // Backup (Settings > Backup): download one, list the automatic ones, make one now, and restore
+        app.MapGet("/api/backup", async ctx =>
+        {
+            var tmp = Path.Combine(Path.GetTempPath(), "NAVDECK-EFB-backup-" + Guid.NewGuid().ToString("N")[..8] + ".zip");
+            try
+            {
+                var manifest = await Task.Run(() => _store.WriteBackup(tmp));
+                lock (_store.Gate) { _store.Settings["lastBackup"] = J.Iso(DateTime.UtcNow); _store.Touch("settings"); }
+                ctx.Response.ContentType = "application/zip";
+                ctx.Response.Headers.ContentDisposition = $"attachment; filename=\"NAVDECK EFB backup {DateTime.Now:yyyy-MM-dd}.zip\"";
+                ctx.Response.Headers["X-Navdeck-Flights"] = (J.Num(manifest["flights"]) ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                await ctx.Response.SendFileAsync(tmp, ctx.RequestAborted);
+            }
+            finally { try { File.Delete(tmp); } catch (Exception) { } }
+        });
+        app.MapGet("/api/backup/list", async ctx =>
+            await Json(ctx, new JsonObject { ["folder"] = AutoBackup.Folder, ["auto"] = AutoBackup.On(_store), ["backups"] = AutoBackup.List() }));
+        app.MapPost("/api/backup/now", async ctx =>
+        {
+            var m = await AutoBackup.RunAsync(_store, force: true);
+            if (m is null) await Json(ctx, new JsonObject { ["error"] = "The backup could not be made. Is the Documents folder available?" }, 500);
+            else await Json(ctx, m);
+        });
+        // restore: ?file= one of the backups in the folder, or the backup file itself as the request body
+        app.MapPost("/api/backup/restore", async ctx =>
+        {
+            var everything = ctx.Request.Query["everything"] == "1";
+            var name = ctx.Request.Query["file"].ToString();
+            string? path = null, tmp = null;
+            try
+            {
+                if (name.Length > 0) path = AutoBackup.PathOf(name);
+                else
+                {
+                    tmp = Path.Combine(Path.GetTempPath(), "NAVDECK-EFB-restore-" + Guid.NewGuid().ToString("N")[..8] + ".zip");
+                    await using (var fs = File.Create(tmp)) await ctx.Request.Body.CopyToAsync(fs, ctx.RequestAborted);
+                    path = tmp;
+                }
+                if (path is null) { await Json(ctx, new JsonObject { ["error"] = "That backup was not found." }, 404); return; }
+                JsonObject result;
+                try { result = await Task.Run(() => _store.RestoreBackup(path, everything)); }
+                catch (InvalidDataException) { result = new JsonObject { ["error"] = "This file is not a NAVDECK EFB backup, or it is damaged." }; }
+                await Json(ctx, result, result["error"] is null ? 200 : 400);
+            }
+            finally { if (tmp is not null) try { File.Delete(tmp); } catch (Exception) { } }
+        });
+
         // App updates: check now (Settings), and install now (the Update now button)
         app.MapPost("/api/update/check", async ctx =>
         {

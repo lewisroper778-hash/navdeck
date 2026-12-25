@@ -239,6 +239,19 @@ http.createServer(async (req, res) => {
       const ids = String(url.searchParams.get('ids') || '').split(',');
       return json(res, 200, { fetched: new Date().toISOString(), airports: Object.fromEntries(ids.map(i => [i, airports[i] || { metar: null, taf: null, runways: [] }])) });
     }
+    // backups: /dev/backups?on=1 puts one automatic backup in the (pretend) Documents folder
+    if (p === '/dev/backups') { state.backupsOn = url.searchParams.get('on') === '1'; return json(res, 200, { ok: true }); }
+    if (p === '/api/backup') {
+      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="NAVDECK EFB backup.zip"', 'X-Navdeck-Flights': String(state.history.length) });
+      return res.end(Buffer.from('PK\x05\x06' + '\0'.repeat(18), 'binary'));
+    }
+    if (p === '/api/backup/list') return json(res, 200, { folder: 'C:\\Users\\pilot\\Documents\\NAVDECK EFB Backups', auto: true,
+      backups: state.backupsOn ? [{ file: 'NAVDECK EFB backup 2026-12-24 1830.zip', created: '2026-12-24T18:30:00Z', flights: 12, hours: 24.5, pilot: 'Test Pilot', app: 'NAVDECK EFB', kind: 'backup' }] : [] });
+    if (p === '/api/backup/now' && req.method === 'POST') return json(res, 200, { app: 'NAVDECK EFB', kind: 'backup', flights: state.history.length, hours: 3.2, file: 'NAVDECK EFB backup now.zip' });
+    if (p === '/api/backup/restore' && req.method === 'POST') {
+      await readBody(req);
+      return json(res, 200, { ok: true, added: 12, skipped: 0, hours: 24.5, reports: 1, settings: url.searchParams.get('everything') === '1', docs: 0 });
+    }
     // app updates: /dev/update?on=1 makes a newer release "appear" (as the Windows app sees on GitHub)
     if (p === '/dev/update') {
       const at = new Date(Date.now() + (url.searchParams.get('due') === '1' ? -60000 : 86400000)).toISOString();

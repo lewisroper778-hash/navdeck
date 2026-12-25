@@ -230,6 +230,42 @@ internal static class SelfTest
                     "approach analysis: fast, steep and high at 1,000 ft is unstable with reasons");
             }
 
+            // backup and restore: a fresh install gets every flight and the hours back, once; nothing escapes the library
+            {
+                var srcDir = Path.Combine(outDir, "data-backup-src");
+                var dstDir = Path.Combine(outDir, "data-backup-dst");
+                foreach (var d in new[] { srcDir, dstDir }) if (Directory.Exists(d)) Directory.Delete(d, true);
+                var zipPath = Path.Combine(outDir, "backup-test.zip");
+                using (var src = new Store(srcDir))
+                {
+                    src.ImportFlights(new JsonArray(
+                        new JsonObject { ["date"] = "2025-06-01T08:00:00Z", ["flightNo"] = "BAW1", ["dep"] = "EGLL", ["arr"] = "EGPH", ["blockMin"] = 80 },
+                        new JsonObject { ["date"] = "2025-06-02T08:00:00Z", ["flightNo"] = "BAW2", ["dep"] = "EGPH", ["arr"] = "EGLL", ["blockMin"] = 85 }), "Test");
+                    lock (src.Gate) { src.Settings["picName"] = "Test Pilot"; src.Touch("settings"); }
+                    File.WriteAllText(Path.Combine(src.LibraryDir, "docs", "my-notes.txt"), "notes");
+                    src.WriteBackup(zipPath);
+                }
+                var info = Store.ReadBackupInfo(zipPath);
+                Check(info is not null && J.Num(info["flights"]) == 2 && Math.Abs((J.Num(info["hours"]) ?? 0) - 2.8) < 0.11, "a backup says how many flights and hours it holds");
+                using var dst = new Store(dstDir);
+                var r1 = dst.RestoreBackup(zipPath, everything: true);
+                var r2 = dst.RestoreBackup(zipPath, everything: true);
+                Check(J.Num(r1["added"]) == 2 && dst.History.Count == 2 && J.Str(dst.Settings["picName"]) == "Test Pilot" && File.Exists(Path.Combine(dst.LibraryDir, "docs", "my-notes.txt")),
+                    "restoring a backup on a fresh install brings back the flights, the settings and the documents");
+                Check(J.Num(r2["added"]) == 0 && J.Num(r2["skipped"]) == 2 && dst.History.Count == 2, "restoring the same backup again adds nothing twice");
+                var evil = Path.Combine(outDir, "backup-evil.zip");
+                using (var z = System.IO.Compression.ZipFile.Open(evil, System.IO.Compression.ZipArchiveMode.Create))
+                {
+                    using (var w = new StreamWriter(z.CreateEntry("navdeck-backup.json").Open())) w.Write("{\"app\":\"NAVDECK EFB\",\"kind\":\"backup\"}");
+                    using (var w = new StreamWriter(z.CreateEntry("library/docs/../../escaped.txt").Open())) w.Write("x");
+                }
+                dst.RestoreBackup(evil, everything: true);
+                Check(!File.Exists(Path.Combine(dstDir, "escaped.txt")) && !File.Exists(Path.Combine(outDir, "escaped.txt")), "a backup cannot put files outside the documents library");
+                var notBackup = Path.Combine(outDir, "not-backup.zip");
+                using (var z = System.IO.Compression.ZipFile.Open(notBackup, System.IO.Compression.ZipArchiveMode.Create)) z.CreateEntry("hello.txt");
+                Check(dst.RestoreBackup(notBackup, everything: true)["error"] is not null, "a zip that is not a NAVDECK backup is refused");
+            }
+
             // logbook import: past flights are added once and marked imported
             {
                 var impDir = Path.Combine(outDir, "data-import");

@@ -1265,3 +1265,11 @@ textarea.input { font-family: var(--font); color: var(--text); }
 .rail-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 :root[data-theme="day"] .rail-toggle { background: linear-gradient(90deg, #e3e5e0, #fdfdfb); border-color: #a9afab; color: #8a5a00; box-shadow: 3px 0 10px rgba(30, 40, 40, .15); }
 @media (prefers-reduced-motion: reduce) { :root, #deck { transition: none; } }
+
+/* Settings > Backup */
+.bk-list { width: 100%; }
+.bk-list > p { margin: 0 0 8px; font-size: 12.5px; }
+.bk-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.bk-items li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-radius: 4px; background: var(--panel-2); }
+.bk-items li b { display: block; font: 700 13px var(--display); letter-spacing: .04em; }
+.bk-items li small { color: var(--muted); }
