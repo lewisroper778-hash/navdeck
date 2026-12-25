@@ -536,7 +536,7 @@ internal sealed class Store : IDisposable
 
     // Logbook import: past flights from another logbook app (already read from its CSV by the iPad page).
     // Each becomes a closed, read-only flight marked "imported"; the same flight imported twice is skipped.
-    // Imported flights count towards hours and the Pilot page, but never go to the leaderboard.
+    // Imported flights count towards hours and the Pilot page.
     public (int Added, int Skipped) ImportFlights(JsonArray rows, string source)
     {
         int added = 0, skipped = 0;

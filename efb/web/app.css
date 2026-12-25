@@ -729,32 +729,6 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size
 .cl-stamp { padding: 4px 10px; border: 2px solid var(--good); border-radius: 8px; color: var(--good); font: 800 12px var(--display); letter-spacing: .1em; }
 .cl-note { display: block; margin-top: 10px; font-size: 12px; }
 
-/* ======================================================================== leaderboard */
-.smoothest { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(241, 215, 124, .3); background: color-mix(in srgb, #f1d77c 7%, var(--panel-2)); }
-.smoothest small { display: block; font: 600 12px var(--font); color: #e8c766; }
-:root[data-theme="day"] .smoothest small { color: #8a6a0c; }
-.smoothest b { display: block; font: 800 18px var(--display); }
-.smoothest span:not(.badge-medal) { color: var(--muted); font-size: 12.5px; }
-.board .pos { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font: 800 12px var(--display); background: var(--panel-3); }
-.board .pos.p1 { background: radial-gradient(circle at 35% 30%, #fff3c4, #e8c766 45%, #a88324); color: #2a2208; }
-.board .pos.p2 { background: radial-gradient(circle at 35% 30%, #fff, #c9ced6 45%, #8a919c); color: #1c1f24; }
-.board .pos.p3 { background: radial-gradient(circle at 35% 30%, #ffd9b0, #cd8a4b 45%, #8d5527); color: #2a1406; }
-.board tr.me td { background: var(--accent-dim); }
-
-/* ======================================================================== ACARS */
-.acars-actions { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-bottom: 14px; }
-.acars-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.acars-group > small { width: 100%; font: 500 12.5px var(--font); color: var(--muted); }
-.acars-list { display: flex; flex-direction: column; gap: 8px; max-height: 460px; overflow-y: auto; padding-right: 4px; }
-.acars-msg { max-width: 82%; padding: 10px 13px; border-radius: 4px 14px 14px 14px; background: var(--panel-2); border: 1px solid var(--line-soft); }
-.acars-msg.down { align-self: flex-end; border-radius: 14px 4px 14px 14px; background: var(--accent-dim); border-color: color-mix(in srgb, var(--accent) 28%, transparent); }
-.acars-meta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 4px; font-size: 12px; color: var(--muted); }
-.acars-meta b { color: var(--text); font-size: 12.5px; }
-.acars-text { font: 13px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; color: #9ff7c8; }
-:root[data-theme="day"] .acars-text { color: #0b6b43; }
-.acars-msg.down .acars-text { color: var(--text); }
-.acars-answers { display: flex; gap: 6px; margin-top: 8px; }
-
 /* ======================================================================== approach, passengers, economics */
 .appr-chart { padding: 10px 6px 4px; border-radius: 12px; background: var(--well); border: 1px solid var(--line-soft); }
 .pax-card .stars { font-size: 32px; letter-spacing: 3px; color: #ffc94d; }
@@ -830,26 +804,13 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size
 
 /* ======================================================================== the frame on smaller screens */
 #fstrip [hidden] { display: none !important; }
-@media (max-width: 1180px) {
-  .chip.sim { font-size: 0; gap: 0; width: 30px; padding: 0; justify-content: center; }
-  #rail .brand-name { display: none; }
-  #rail .brand { padding-right: 10px; }
-}
 @media (max-width: 980px) {
-  .deck-tab:not(.active) .lbl { display: none; }
-  .deck-group.open .deck-pages ~ * , .deck-group.open:has(.deck-pages) .deck-tab .lbl { display: none; }
-  .page-tab { padding: 0 10px; }
-  .clock { font-size: 15.5px; padding: 0 2px; }
-  #topbar { gap: 4px; }
-  .deck-tab { padding: 0 11px; }
   .fs-line { width: 70px; }
   .next-step small { display: none; }
   .next-step { max-width: 230px; }
 }
 @media (max-width: 760px) {
   :root { --gutter: 16px; }
-  .clock { font-size: 15px; }
-  .deck-tab .lbl { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -969,7 +930,7 @@ textarea.input { font-family: var(--font); color: var(--text); }
 :root[data-theme="day"] .toast, :root[data-theme="day"] .chat-pop .chat { background: rgba(251, 251, 248, .96); }
 .toast b { font: 700 12px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--tone); }
 .toast::before { border-radius: 1px; }
-.msg, .wx-apt, .ticket, .sr-type, .hold, .factors li, .fp-type, .sr-closed, .track-row, .acars-msg, .chat { border-radius: 4px; background: var(--panel-2); }
+.msg, .wx-apt, .ticket, .sr-type, .hold, .factors li, .fp-type, .sr-closed, .track-row, .chat { border-radius: 4px; background: var(--panel-2); }
 .msg .meta { font-family: var(--display); color: var(--label); }
 
 /* ---- the glareshield: groups and pages as lit push-buttons */
@@ -1151,32 +1112,11 @@ textarea.input { font-family: var(--font); color: var(--text); }
 }
 @media (max-width: 700px) { .deck-units { grid-template-columns: 1fr; } }
 
-@media (max-width: 980px) {
-  .deck-tab { padding: 0 9px; }
-  .deck-pages .page-tab { padding: 0 8px; letter-spacing: .04em; }
-  #rail { gap: 8px; }
-}
-@media (max-width: 860px) { #rail .brand { display: none; } }
-
-/* the Fly group has six pages: the other groups become icon keys so it all fits */
-@media (max-width: 1500px) { .deck-tabs.busy .deck-group:not(.open) .deck-tab .lbl { display: none; } .deck-tabs.busy .deck-group:not(.open) .deck-tab { padding: 0 11px; } }
-@media (max-width: 1300px) { .deck-tabs.busy .page-tab { padding: 0 9px; letter-spacing: .03em; } .deck-tabs.busy .deck-group.open .deck-tab .lbl { display: none; } }
 
 /* Live: the flight deck fills the page */
 .live-deck .du-nd { min-height: 380px; }
 .live-deck .deck-units { grid-template-columns: minmax(270px, 1fr) minmax(0, 1.6fr) minmax(270px, 1fr); }
 @media (max-width: 1100px) { .live-deck .deck-units { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 1300px) { .deck-tabs.busy .page-tab { padding: 0 8px; font-size: 11.5px; } }
-/* iPad portrait: the Fly pages get a row of their own under the glareshield */
-@media (max-width: 1000px) {
-  :root:has(.deck-tabs.busy) { --deck-h: calc(108px + env(safe-area-inset-top)); }
-  :root:has(.deck-tabs.busy) #deck { align-items: flex-start; padding-top: calc(env(safe-area-inset-top) + 10px); }
-  .deck-tabs.busy .deck-pages { position: absolute; left: 0; right: 0; top: calc(60px + env(safe-area-inset-top)); height: 48px; margin: 0; padding: 0 12px; gap: 4px;
-    border-left: 0; border-top: 1px solid #000; background: linear-gradient(180deg, #11161a, #0c1013); overflow-x: auto; scrollbar-width: none; }
-  :root[data-theme="day"] .deck-tabs.busy .deck-pages { background: linear-gradient(180deg, #d3d6d2, #c9cdca); border-top-color: #a9afab; }
-  .deck-tabs.busy .deck-pages .page-tab { flex: none; padding: 0 12px; font-size: 12px; }
-  .deck-tabs.busy .deck-group.open .deck-tab .lbl { display: inline; }
-}
 /* AI captain's debrief */
 .ai-body { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 22px; align-items: start; }
 .ai-score { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 110px; border-radius: 6px; background: #000; box-shadow: inset 0 0 0 1.5px currentColor; color: var(--data); }
@@ -1237,3 +1177,91 @@ textarea.input { font-family: var(--font); color: var(--text); }
 .upd-notes li { margin-left: 18px; }
 .upd-notes p { margin: 4px 0; }
 @media (max-width: 1000px) { .upd-btn { padding: 0 10px; font-size: 11px; } }
+
+/* ======================================================================== the side bar (V3.0.4)
+   The glareshield moved from the top to a bar down the left: the airline at the top, then Profile, Fly, Log, Stats
+   and Settings with the open group's pages under it, and the clock and status buttons at the bottom. On narrow
+   screens (iPad portrait) it shrinks to icons only, with the pages still listed under the open group. */
+@property --rail-w { syntax: '<length>'; inherits: true; initial-value: 236px; }
+:root { --rail-w: 236px; --deck-h: 0px; transition: --rail-w .22s ease; }
+#deck { top: 0; bottom: 0; left: 0; right: auto; width: var(--rail-w); height: auto; flex-direction: column; align-items: stretch; gap: 12px;
+  padding: calc(env(safe-area-inset-top) + 16px) 12px calc(env(safe-area-inset-bottom) + 14px) max(12px, env(safe-area-inset-left));
+  border-bottom: 0; border-right: 1px solid #000; background: linear-gradient(90deg, #1a2025, #12171b);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, .04), 6px 0 18px rgba(0, 0, 0, .35); }
+:root[data-theme="day"] #deck { background: linear-gradient(90deg, #e7e9e5, #d8dbd7); border-right-color: #a9afab; box-shadow: 4px 0 14px rgba(30, 40, 40, .12); }
+#rail { flex: 1; min-height: 0; flex-direction: column; align-items: stretch; gap: 14px; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
+#rail::-webkit-scrollbar { display: none; }
+#rail .brand { height: auto; padding: 0 4px 14px; border-right: 0; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+:root[data-theme="day"] #rail .brand { border-bottom-color: #b9bdb9; }
+#rail .brand img.airline { max-width: 96px; }
+.deck-tabs { flex: none; flex-direction: column; align-items: stretch; gap: 6px; padding: 0 1px 4px; overflow-x: hidden; overflow-y: auto; }
+.deck-group { flex-direction: column; align-items: stretch; padding: 3px; }
+.deck-tab { justify-content: flex-start; padding: 0 12px; }
+.deck-tab::before { left: 0; right: auto; top: 9px; bottom: 9px; width: 3px; height: auto; }   /* the lit strip runs down the key's left edge */
+.deck-tab .ico, .deck-tab .lbl { margin-top: 0; }
+.deck-tab .dot { margin-left: auto; }
+.deck-pages { flex-direction: column; align-items: stretch; gap: 2px; margin: 3px 0 5px 20px; padding: 0 0 0 10px; border-left: 1px solid #2b3a44; }
+:root[data-theme="day"] .deck-pages { border-left-color: #a9afab; }
+.page-tab { height: 34px; padding: 0 12px; }
+.page-tab .page-count { margin-left: auto; }
+#topbar { flex-wrap: wrap; justify-content: space-between; row-gap: 10px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, .08); }
+:root[data-theme="day"] #topbar { border-top-color: #b9bdb9; }
+#topbar .clock { order: -1; width: 100%; justify-content: center; }
+#topbar .chip.sim { font-size: 0; gap: 0; width: 36px; height: 36px; padding: 0; justify-content: center; }   /* a lit dot: the text is its tooltip */
+#topbar .upd-btn { order: -2; width: 100%; }
+#view { padding: var(--view-gap) var(--gutter) calc(var(--strip-h) + 48px) calc(var(--rail-w) + var(--gutter)); }
+#view.flush { padding: 0 0 var(--strip-h) var(--rail-w); }
+#view::-webkit-scrollbar-track { margin: 4px 0 calc(var(--strip-h) + 4px); }
+#fstrip { left: var(--rail-w); }
+
+/* iPad portrait and other narrow screens: icons only */
+@media (max-width: 1000px) {
+  :root { --rail-w: 76px; }
+  #deck { padding-left: max(10px, env(safe-area-inset-left)); padding-right: 10px; }
+  #rail .brand { justify-content: center; padding: 0 0 12px; }
+  #rail .brand-name, .deck-tab .lbl { display: none; }
+  #rail .brand img.airline { max-width: 52px; }
+  .deck-tab { justify-content: center; padding: 0; }
+  .deck-tab .dot { position: absolute; top: 2px; right: 2px; margin: 0; min-width: 16px; height: 16px; font-size: 10px; line-height: 16px; }
+  .deck-pages { margin: 4px 0; padding: 0; border-left: 0; }
+  .page-tab { justify-content: center; height: 32px; padding: 0 2px; font-size: 0; }
+  .page-tab::after { content: attr(data-code); font: 700 11px var(--display); letter-spacing: .06em; }
+  .msg-screen { display: none; }
+  .page-tab .page-count { display: none; }
+  #topbar { flex-direction: column; flex-wrap: nowrap; align-items: center; gap: 8px; }
+  #topbar .clock { font-size: 11px; padding: 0; }
+  #topbar .upd-btn { padding: 0 4px; font-size: 9px; }
+  .chip.sim { font-size: 0; gap: 0; width: 30px; padding: 0; justify-content: center; }
+}
+
+/* the message screen under Settings: a small black display, newest message at the top */
+.msg-screen { flex: 0 1 auto; min-height: 84px; margin-top: 4px; padding: 10px 11px 8px; border-radius: 6px; background: #000; border: 1px solid #2b3a44;
+  box-shadow: inset 0 0 14px rgba(61, 255, 143, .05), inset 0 1px 3px rgba(0, 0, 0, .9); font-family: var(--display); max-height: 260px; overflow: hidden; }
+:root[data-theme="day"] .msg-screen { background: #fbfcfa; border-color: #a9afab; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .15); }
+.msg-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; color: var(--label); font: 700 10.5px var(--display); letter-spacing: .14em; text-transform: uppercase; }
+.msg-clear { border: 1px solid #2b3a44; background: none; color: var(--muted); font: 700 9.5px var(--display); letter-spacing: .1em; padding: 2px 6px; border-radius: 3px; cursor: pointer; }
+.msg-clear:hover { color: var(--text); }
+.msg-screen ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.msg-screen li { --tone: var(--accent); padding-left: 8px; box-shadow: inset 2px 0 0 var(--tone); line-height: 1.3; }
+.msg-screen li:nth-child(n+3) { opacity: .55; }
+.msg-screen li.k-good { --tone: var(--good); } .msg-screen li.k-warn { --tone: var(--warn); } .msg-screen li.k-bad { --tone: var(--bad); }
+.msg-screen li div { display: flex; justify-content: space-between; gap: 6px; }
+.msg-screen li b { color: var(--tone); font: 700 11px var(--display); letter-spacing: .05em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-screen li time { flex: none; color: var(--muted); font-size: 10px; }
+.msg-screen li span { display: block; color: var(--text); font: 500 11.5px var(--font); }
+.msg-screen li.fresh { animation: msg-in .5s ease-out; }
+@keyframes msg-in { from { background: color-mix(in srgb, var(--tone) 22%, transparent); } }
+.msg-none { margin: 2px 0 0; color: var(--muted); font: 600 11px var(--display); letter-spacing: .08em; text-transform: uppercase; }
+
+/* closing the side bar: it slides away and the page takes the whole width; the arrow stays on the left edge */
+#deck { transition: transform .22s ease; }
+:root.rail-closed { --rail-w: 0px; }
+:root.rail-closed #deck { transform: translateX(-100%); visibility: hidden; transition: transform .22s ease, visibility 0s .22s; }
+.rail-toggle { position: fixed; z-index: 31; top: 50%; left: calc(var(--rail-w) - 1px); width: 22px; height: 64px; margin-top: -32px; padding: 0;
+  display: grid; place-items: center; border: 1px solid #000; border-left: 0; border-radius: 0 8px 8px 0; cursor: pointer;
+  background: linear-gradient(90deg, #171d22, #232b31); color: var(--accent); box-shadow: 4px 0 12px rgba(0, 0, 0, .35); }
+.rail-toggle:hover { color: #fff; background: linear-gradient(90deg, #1b2227, #29323a); }
+.rail-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rail-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+:root[data-theme="day"] .rail-toggle { background: linear-gradient(90deg, #e3e5e0, #fdfdfb); border-color: #a9afab; color: #8a5a00; box-shadow: 3px 0 10px rgba(30, 40, 40, .15); }
+@media (prefers-reduced-motion: reduce) { :root, #deck { transition: none; } }

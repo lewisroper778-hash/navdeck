@@ -170,7 +170,7 @@ export async function importLogbook() {
   const ok = await modal({
     title: 'Import past flights',
     body: h('div', { class: 'stack' },
-      h('p', null, 'The columns were matched by their names. Check them, then import. Imported flights count towards your hours, rank and badges, but are not posted to Discord or the leaderboard. A flight already in the logbook is skipped.'),
+      h('p', null, 'The columns were matched by their names. Check them, then import. Imported flights count towards your hours, rank and badges, but are not posted to Discord. A flight already in the logbook is skipped.'),
       h('label', { class: 'field' }, h('span', null, 'Imported from'), source),
       h('div', { class: 'import-map' }, selects), info),
     buttons: [{ label: 'Cancel', value: false }, { label: 'Import', value: true, primary: true }],

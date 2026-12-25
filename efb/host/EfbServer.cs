@@ -15,7 +15,7 @@ namespace NavdeckEfb;
 // load the same pages from it and stay in step through /api/events.
 internal sealed class EfbServer : IAsyncDisposable
 {
-    public const string Version = "3.0.3";
+    public const string Version = "3.0.4";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     private readonly Store _store;
     private readonly FlightEngine _engine;
@@ -245,12 +245,6 @@ internal sealed class EfbServer : IAsyncDisposable
                 lock (_store.Gate) closed = (JsonObject)_store.Flight.DeepClone();
                 sending = Outbox.Enqueue(closed);
             }
-            if (error is null && Outbox is not null && J.Bool(_store.Settings["leaderboard"], true))
-            {
-                JsonObject? summary;
-                lock (_store.Gate) summary = _store.History.OfType<JsonObject>().FirstOrDefault()?.DeepClone() as JsonObject;
-                if (summary is not null) Outbox.EnqueueStats(summary);
-            }
             if (error is null && Outbox is not null && J.Bool(_store.Settings["driveUpload"], true))
             {
                 JsonObject closed;
@@ -447,16 +441,6 @@ internal sealed class EfbServer : IAsyncDisposable
             var updater = Updater;
             _ = Task.Run(async () => { await updater.InstallAsync(CancellationToken.None); });   // runs on after this answer
             await Json(ctx, new JsonObject { ["ok"] = true });
-        });
-
-        // Community leaderboard (from the NAVDECK Google script)
-        app.MapGet("/api/leaderboard", async ctx =>
-        {
-            string? text = null;
-            try { if (Outbox is not null) text = await Outbox.LeaderboardAsync(ctx.RequestAborted); }
-            catch (Exception ex) when (ex is not OperationCanceledException || !ctx.RequestAborted.IsCancellationRequested) { }
-            if (text is null) await Json(ctx, new JsonObject { ["error"] = Outbox?.DriveAvailable == true ? "The leaderboard is not available right now." : "The leaderboard is not set up in this version." }, 503);
-            else await Text(ctx, text);
         });
 
         // Built-in AI debrief, through the NAVDECK Google script (which holds the AI key, so it is never in the app).

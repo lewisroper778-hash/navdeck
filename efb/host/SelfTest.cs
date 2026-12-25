@@ -230,7 +230,7 @@ internal static class SelfTest
                     "approach analysis: fast, steep and high at 1,000 ft is unstable with reasons");
             }
 
-            // logbook import: past flights are added once, marked imported, and kept off the leaderboard
+            // logbook import: past flights are added once and marked imported
             {
                 var impDir = Path.Combine(outDir, "data-import");
                 if (Directory.Exists(impDir)) Directory.Delete(impDir, true);
@@ -245,8 +245,6 @@ internal static class SelfTest
                 Check(impFirst == (2, 1) && impAgain == (0, 3) && istore.History.Count == 2, "logbook import adds valid flights once and skips repeats and bad rows");
                 Check(impH0 is not null && J.Bool(impH0["imported"], false) && J.Num(impH0["blockMs"]) == 75 * 60000 && J.Num(impH0["airMs"]) == 55 * 60000 && J.Num(impH0["rate"]) == 180 && J.Str(impH0["dep"]) == "EGKK",
                     "imported flight has its block time, air time and landing rate in the logbook");
-                using var impOutbox = new ReportOutbox(istore, useBuiltIn: false, driveUrl: "https://script.google.com/macros/s/test/exec");
-                Check(!impOutbox.EnqueueStats(impH0!), "imported flights are not sent to the leaderboard");
             }
 
             // SimConnect: the native library ships with the app and loads; with no simulator running it just reports "not open"

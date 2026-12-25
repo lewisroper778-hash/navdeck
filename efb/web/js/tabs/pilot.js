@@ -1,8 +1,6 @@
 // Pilot: career totals, rank, records, landing history and badges, from the logbook.
-// The community leaderboard sits at the bottom when it is set up.
 import { S, h, num, fmtDate, fmtDur } from '../core.js';
 import { career, RANKS } from '../career.js';
-import { leaderboardSection } from '../leaderboard.js';
 import { money, starsText } from '../scores.js';
 import { newFromSimbrief } from '../actions.js';
 import { flightProgress } from '../progress.js';
@@ -136,7 +134,7 @@ export default {
   render(root) {
     const c = career(S.history);
     root.append(
-      h('div', { class: 'page-head' }, h('h2', null, 'Pilot')),
-      h('div', { class: 'grid' }, goCard(), idCard(c), kpis(c), landingsCard(c), recordsCard(c), airlineCard(c), punctualityCard(c), badgesCard(c), monthsCard(c), historyCard(), leaderboardSection()));
+      h('div', { class: 'page-head' }, h('h2', null, 'Profile')),
+      h('div', { class: 'grid' }, goCard(), idCard(c), kpis(c), landingsCard(c), recordsCard(c), airlineCard(c), punctualityCard(c), badgesCard(c), monthsCard(c), historyCard()));
   },
 };

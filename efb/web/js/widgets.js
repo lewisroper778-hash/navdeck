@@ -2,7 +2,35 @@
 import { h, num, fmtAlt } from './core.js';
 
 // ---------------------------------------------------------------- toast
+// The message screen in the side bar, under Settings: short messages (waypoint logged, saved, sent...) go here
+// instead of popping up over the page. The newest is at the top; it keeps the last few. On narrow screens (the side
+// bar is icons only) and on pages without the side bar, messages pop up in the corner as before.
+const MSG_KEEP = 5;
+let msgBox = null;
+const msgList = [];
+export function msgScreen() {
+  if (!msgBox) msgBox = h('section', { class: 'msg-screen', 'aria-label': 'Messages', 'aria-live': 'polite' });
+  drawMsgs();
+  return msgBox;
+}
+function drawMsgs() {
+  if (!msgBox) return;
+  const t = iso => new Date(iso).toISOString().slice(11, 16) + 'z';
+  msgBox.replaceChildren(h('div', { class: 'msg-head' }, h('span', null, 'Messages'), msgList.length ? h('button', { class: 'msg-clear', title: 'Clear the messages', onclick: () => { msgList.length = 0; drawMsgs(); } }, 'CLR') : null),
+    msgList.length ? h('ol', null, msgList.map((m, i) => h('li', { class: 'k-' + m.kind + (i === 0 && Date.now() - m.at < 6000 ? ' fresh' : '') },
+      h('div', null, h('b', null, m.title || m.text), h('time', null, t(m.at))), m.title ? h('span', null, m.text) : null)))
+      : h('p', { class: 'msg-none' }, 'No messages'));
+}
+const onScreen = () => msgBox?.isConnected && msgBox.offsetParent !== null && !document.documentElement.classList.contains('rail-closed');
+
 export function toast(text, kind = 'info', title = '') {
+  if (onScreen()) {
+    msgList.unshift({ text, kind, title, at: Date.now() });
+    msgList.length = Math.min(msgList.length, MSG_KEEP);
+    drawMsgs();
+    setTimeout(drawMsgs, 6200);   // the "new" glow fades
+    return;
+  }
   let host = document.getElementById('toasts');
   if (!host) return;
   const el = h('div', { class: 'toast k-' + kind, role: 'status', onclick: () => el.remove() }, title && h('b', null, title), h('span', null, text));

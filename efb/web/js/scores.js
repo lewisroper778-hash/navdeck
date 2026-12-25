@@ -1,6 +1,6 @@
 // Per-flight scores worked out from the flight document: on-time performance, passenger satisfaction
 // (out of 5 stars) and the airline economics (revenue, costs, profit). They are shown live on the Flight page
-// and saved with the flight when it is signed and closed, so the logbook, Pilot page and leaderboard use them.
+// and saved with the flight when it is signed and closed, so the logbook and the Pilot page use them.
 
 const minutes = (a, b) => (a && b ? Math.round((Date.parse(b) - Date.parse(a)) / 60000) : null);
 const ON_TIME_MIN = 15;
@@ -36,7 +36,7 @@ export function passengerScore(f) {
     if (r.takeoffPitch != null || r.takeoffBank != null) {
       const tp = r.takeoffPitch ?? 0, tb = r.takeoffBank ?? 0;
       if (tp > 20) add(-0.5, 'Take-off', `Very steep climb-out, ${Math.round(tp)}° nose up`);
-      else if (tb > 35) add(-0.25, 'Take-off', `Sharp turn straight after take-off, ${Math.round(tb)}° bank`);
+      else if (tb > 37) add(-0.25, 'Take-off', `Sharp turn straight after take-off, ${Math.round(tb)}° bank`);
       else factors.push({ pts: 0, label: 'Take-off', text: 'Smooth take-off', good: true });
     }
     if (r.gMax != null || r.gMin != null) {
@@ -47,8 +47,9 @@ export function passengerScore(f) {
       else factors.push({ pts: 0, label: 'Ride', text: 'Comfortable ride', good: true });
     }
     if (r.bank != null) {
-      if (r.bank > 37) add(-0.5, 'Turns', `Steep turns, ${Math.round(r.bank)}° bank`);
-      else if (r.bank > 30) add(-0.25, 'Turns', `Some steep turns, ${Math.round(r.bank)}° bank`);
+      // passengers only mind turns steeper than 37° of bank; very steep (over 45°) costs more
+      if (r.bank > 45) add(-0.5, 'Turns', `Very steep turns, ${Math.round(r.bank)}° bank`);
+      else if (r.bank > 37) add(-0.25, 'Turns', `Some steep turns, ${Math.round(r.bank)}° bank`);
       else factors.push({ pts: 0, label: 'Turns', text: 'Gentle turns', good: true });
     }
     if (r.descentFpm != null) {

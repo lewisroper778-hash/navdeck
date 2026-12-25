@@ -99,7 +99,7 @@ export function flightFacts(f, st = S.settings, extra = {}) {
     f.depRwy && `Departure runway ${f.depRwy}.`,
     f.flaps?.takeoff && `Take-off flaps ${f.flaps.takeoff}${f.flaps.takeoffAuto ? ' (read from the simulator)' : ''}.`,
     r.takeoffPitch != null && `Highest pitch in the first two minutes after take-off ${num(r.takeoffPitch, 1)}°; highest bank then ${num(r.takeoffBank ?? 0, 1)}°.`,
-    r.bank != null && `Steepest bank in flight ${num(r.bank, 1)}° (passengers notice over 30°).`,
+    r.bank != null && `Steepest bank in flight ${num(r.bank, 1)}° (passengers only mind more than 37°).`,
     (r.gMax != null || r.gMin != null) && `G force in flight from ${num(r.gMin ?? 1, 2)} to ${num(r.gMax ?? 1, 2)} G.`,
     r.descentFpm != null && `Fastest descent above 1,000 ft ${n0(r.descentFpm)} fpm.`,
     r.stallWarnings && `Stall warning ${r.stallWarnings} time${r.stallWarnings > 1 ? 's' : ''} in flight.`,
@@ -156,7 +156,7 @@ How to debrief:
 - Give concrete tips a simulator pilot can use next flight (speeds, heights, technique, planning), not generic advice.
 - Compare with the pilot's recent flights when they are given (getting better, or a pattern that keeps coming back).
 - Be honest but encouraging. Use British English. Do not mention data that was not recorded as if it were bad.
-Typical good values for an airliner: touchdown 60 to 240 fpm, peak G under 1.4, touchdown 1,000 to 2,000 ft past the threshold, within 10 ft of the centreline, stable at 1,000 and 500 ft, bank under 30°, landing fuel close to plan.
+Typical good values for an airliner: touchdown 60 to 240 fpm, peak G under 1.4, touchdown 1,000 to 2,000 ft past the threshold, within 10 ft of the centreline, stable at 1,000 and 500 ft, bank under 37°, landing fuel close to plan.
 
 Answer with JSON only, in exactly this shape:
 {"score": <whole number 1 to 10 for the whole flight>,

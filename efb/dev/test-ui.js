@@ -87,8 +87,8 @@ async function sign(page) {
     await page.reload();
     await page.waitForSelector('#rail a');
     await page.waitForTimeout(300);
-    check(await page.locator('#rail a.deck-tab.active').getAttribute('href') === '#stats' && await page.locator('#rail .page-tab.active').getAttribute('href') === '#pilot' && await page.locator('#rail a.deck-tab').first().getAttribute('href') === '#fly' && await page.locator('.crew-id').count() === 1,
-      'the app opens on the Pilot page, inside the Stats group');
+    check(await page.locator('#rail a.deck-tab.active').getAttribute('href') === '#profile' && await page.locator('#rail a.deck-tab').first().getAttribute('href') === '#profile' && await page.locator('#rail a.deck-tab').nth(1).getAttribute('href') === '#fly' && await page.locator('.crew-id').count() === 1,
+      'the app opens on the Profile page, the first tab in the side bar, above Fly');
     await page.evaluate(() => { location.hash = 'flight'; });
     await page.waitForTimeout(300);
     await shot('01-start');
@@ -589,18 +589,27 @@ async function sign(page) {
     const railOk = await shortPage.evaluate(closed => {
       const tabs = document.querySelector('#rail .deck-tabs');
       const labels = [...tabs.querySelectorAll('a.deck-tab .lbl')];
-      return labels.length === (closed ? 5 : 4) && labels.every(l => l.offsetWidth > 0) && tabs.scrollWidth <= tabs.clientWidth + 1 && !!document.querySelector('#deck a.ife-link[href^="ife.html"]');
+      const deck = document.getElementById('deck').getBoundingClientRect();
+      return labels.length === (closed ? 6 : 5) && labels.every(l => l.offsetWidth > 0 && l.getBoundingClientRect().right <= deck.right) && tabs.scrollWidth <= tabs.clientWidth + 1 && !!document.querySelector('#deck a.ife-link[href^="ife.html"]');
     }, closedNow);
-    check(railOk, 'the deck shows every group by name without scrolling, with the Cabin IFE beside it');
+    check(railOk, 'the side bar shows every group by name, with the Cabin IFE link');
+    // the arrow closes the side bar (the page takes the whole width) and opens it again
+    await shortPage.click('.rail-toggle');
+    await shortPage.waitForTimeout(400);
+    const shut = await shortPage.evaluate(() => [document.documentElement.classList.contains('rail-closed'), Math.round(parseFloat(getComputedStyle(document.getElementById('view')).paddingLeft)), document.querySelector('.rail-toggle').getAttribute('aria-label')]);
+    await shortPage.click('.rail-toggle');
+    await shortPage.waitForTimeout(400);
+    const open = await shortPage.evaluate(() => [document.documentElement.classList.contains('rail-closed'), document.getElementById('deck').getBoundingClientRect().right]);
+    check(shut[0] && shut[1] < 60 && /Show/.test(shut[2]) && !open[0] && open[1] > 60, 'the arrow closes the side bar and opens it again ' + JSON.stringify({ shut, open }));
     await shortPage.screenshot({ path: path.join(OUT, '22-deck-short.png') });
     await shortPage.goto(BASE + '/#times');
     await shortPage.waitForTimeout(500);
     // the page scrolls under the deck and the flight strip, and leaves room so its first and last lines are not hidden behind them
     const viewScroll = await shortPage.evaluate(() => {
       const v = document.getElementById('view'), cs = getComputedStyle(v); v.scrollTop = 99999;
-      return [v.scrollTop, Math.round(parseFloat(cs.paddingTop) - document.getElementById('deck').offsetHeight), Math.round(parseFloat(cs.paddingBottom) - document.getElementById('fstrip').offsetHeight)];
+      return [v.scrollTop, Math.round(parseFloat(cs.paddingLeft) - document.getElementById('deck').getBoundingClientRect().right), Math.round(parseFloat(cs.paddingBottom) - document.getElementById('fstrip').offsetHeight)];
     });
-    check(viewScroll[0] > 0 && viewScroll[1] >= 0 && viewScroll[2] >= 0, 'pages scroll to show the rest of the information on a short screen: ' + JSON.stringify(viewScroll));
+    check(viewScroll[0] > 0 && viewScroll[1] >= 0 && viewScroll[2] >= 0, 'pages scroll to show the rest of the information on a short screen, clear of the side bar and the flight strip: ' + JSON.stringify(viewScroll));
     await shortPage.close();
     await page.click('.seg button:has-text("Closed")');
     await page.waitForTimeout(200);
@@ -680,11 +689,7 @@ async function sign(page) {
       'Pilot page shows rank, career totals and earned badges from the logbook: ' + pilotText.replace(/\s+/g, ' ').slice(0, 200));
     check(/Airline economics/i.test(pilotText) && /Company balance/i.test(pilotText) && /Punctuality/i.test(pilotText) && /Stable approaches/i.test(pilotText) && /Passengers/i.test(pilotText),
       'Pilot page shows the company balance, punctuality, passengers and stable approaches');
-    await page.waitForSelector('#board-card table.board');
-    check(/Profit/i.test(await page.locator('#board-card thead').innerText()) && /On time/i.test(await page.locator('#board-card thead').innerText()), 'leaderboard has profit, passengers and on-time columns');
-    await page.click('#board-card .seg.small button:has-text("Profit")');
-    check(/Sam Carter/.test(await page.locator('#board-card tbody tr').first().innerText()), 'leaderboard can be ranked by profit');
-    check(/Smoothest landing this week/i.test(await page.locator('#board-card').innerText()) && await page.locator('#board-card tbody tr').count() === 4, 'the community leaderboard shows the week and the smoothest landing');
+    check(await page.locator('#board-card').count() === 0 && !/Community leaderboard/i.test(pilotText), 'the community leaderboard has been removed');
     await tab('report');
     const pages = await report.$$eval('.sheet', els => els.map(e => ({ title: e.dataset.title, w: e.offsetWidth, h: e.offsetHeight, over: e.querySelector('.body').scrollHeight > e.querySelector('.body').clientHeight + 2, tables: e.querySelectorAll('table').length, parts: [...e.querySelectorAll('.part')].map(x => x.dataset.title) })));
     const titles = pages.flatMap(p => [p.title, ...p.parts]);

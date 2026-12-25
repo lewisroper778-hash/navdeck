@@ -8,7 +8,7 @@ import { signAndClose } from './actions.js';
 import { ALL_TABS, RAIL, IFE_ICON, OCC_TEMPLATES, PAGE_ALIASES, SUB_PAGES } from './data.js';
 import { flightProgress } from './progress.js';
 import { phaseLabel } from './phase.js';
-import { toast, modal } from './widgets.js';
+import { toast, modal, msgScreen } from './widgets.js';
 import { updateButton, watchUpdates } from './update.js';
 import { defaultFlap } from './flaps.js';
 import { deck, preflight, departure, descent, arrival, phasePageFor } from './tabs/flight.js';
@@ -160,7 +160,7 @@ function renderRail() {
     return h('div', { class: 'deck-group' + (open ? ' open' : '') },
       tab(g, '#' + g.id, groupBadge[g.id], open),
       open && on.length > 1 && h('nav', { class: 'deck-pages', 'aria-label': g.label + ' pages' }, on.map(t => h('a', {
-        href: '#' + t.id, class: 'page-tab' + (t.id === railId ? ' active' : ''), 'aria-current': t.id === railId ? 'page' : null,
+        href: '#' + t.id, class: 'page-tab' + (t.id === railId ? ' active' : ''), 'aria-current': t.id === railId ? 'page' : null, 'data-code': t.code, title: t.label,
       }, t.label, badge[t.id] && h('span', { class: 'page-count ' + badge[t.id][1] }, String(badge[t.id][0]))))));
   };
   // the landing debrief appears only at the end of a flight (until you go back to the start page), first in the deck
@@ -169,7 +169,29 @@ function renderRail() {
     h('a', { class: 'brand', href: '#pilot', title: profile?.name || airlineOf(S.flight)?.name || 'NAVDECK EFB' },
       airlineLogoImg(S.flight, profile, S.settings, h),
       h('span', { class: 'brand-name' }, (profile?.icao || airlineOf(S.flight)?.icao) || 'NAVDECK')),
-    h('div', { class: 'deck-tabs' + ((groups.find(x => x.g.id === here)?.on.length || 0) > 3 ? ' busy' : '') }, debrief, groups.map(group)));
+    h('div', { class: 'deck-tabs' + ((groups.find(x => x.g.id === here)?.on.length || 0) > 3 ? ' busy' : '') }, debrief, groups.map(group)),
+    msgScreen());
+}
+
+// The arrow on the side bar's edge closes it (the page gets the whole width) and opens it again. Each screen remembers.
+const RAIL_KEY = 'navdeck.railClosed';
+function railToggle() {
+  let closed = false;
+  try { closed = localStorage.getItem(RAIL_KEY) === '1'; } catch { /* storage not available: start open */ }
+  const btn = h('button', { class: 'rail-toggle', type: 'button' });
+  const set = c => {
+    closed = c;
+    document.documentElement.classList.toggle('rail-closed', c);
+    btn.setAttribute('aria-label', c ? 'Show the side bar' : 'Hide the side bar');
+    btn.title = btn.getAttribute('aria-label');
+    btn.setAttribute('aria-expanded', String(!c));
+    btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${c ? 'M9 5l7 7-7 7' : 'M15 5l-7 7 7 7'}"/></svg>`;
+    try { localStorage.setItem(RAIL_KEY, c ? '1' : '0'); } catch { /* not remembered */ }
+    setTimeout(() => renderStrip(), 260);   // the flight strip gets wider or narrower
+  };
+  btn.onclick = () => set(!closed);
+  set(closed);
+  document.body.append(btn);
 }
 
 // Open a page. "page/section" also scrolls to that section; old page names (Times, Landing, OCC...) still work.
@@ -439,6 +461,7 @@ async function start() {
   }
   document.getElementById('boot').classList.add('hidden');
   buildTopbar();
+  railToggle();
   applyTheme();
   announceMessages();
   connectEvents();

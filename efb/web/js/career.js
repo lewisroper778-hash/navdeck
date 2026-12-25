@@ -1,5 +1,4 @@
 // Career: totals, records, ranks and badges worked out from the logbook (closed flights).
-// Also used for the community leaderboard, so every pilot is measured the same way.
 
 export const RANKS = [
   { name: 'Cadet', hours: 0, stripes: 0 },

@@ -251,11 +251,6 @@ http.createServer(async (req, res) => {
       if (!state.update?.available) return json(res, 400, { error: 'NAVDECK EFB is up to date.' });
       state.update.status = 'installing'; state.update.progress = 100; send({ t: 'update', d: state.update }); return json(res, 200, { ok: true });
     }
-    if (p === '/api/leaderboard') return json(res, 200, { ok: true, updated: new Date().toISOString(), flights: 184,
-      week: [{ pilot: 'Sam Carter', sectors: 9, hours: 21.4, avgRate: 162, best: { rate: 41, flightNo: 'EZY812' }, butter: 4, paxStars: 4.4, otp: 89, profit: 61200, currency: 'EUR' }, { pilot: 'Lewis Roper', sectors: 7, hours: 15.2, avgRate: 188, best: { rate: 64, flightNo: 'BAW428' }, butter: 3, paxStars: 4.7, otp: 100, profit: 48300, currency: 'EUR' },
-        { pilot: 'Priya Shah', sectors: 5, hours: 12.9, avgRate: 240, best: { rate: 120, flightNo: 'VIR3' }, butter: 0 }, { pilot: 'Tom Hughes', sectors: 3, hours: 4.1, avgRate: 410, best: { rate: 260, flightNo: 'RYR12' }, butter: 0 }],
-      allTime: [{ pilot: 'Lewis Roper', sectors: 46, hours: 192.1, avgRate: 207, best: { rate: 48 }, butter: 14 }, { pilot: 'Sam Carter', sectors: 61, hours: 170.3, avgRate: 175, best: { rate: 22 }, butter: 19 }],
-      weekFlights: 24, smoothest: { pilot: 'Sam Carter', rate: 41, flightNo: 'EZY812', dep: 'EGKK', arr: 'LIRF', type: 'A320' } });
     if (p === '/api/simbrief/latest') return json(res, 200, { id: 'mock-ofp-2', generated: '1796000000', flightNo: 'BAW432', dep: 'EGLL', arr: 'EHAM' });
     if (p === '/api/flight/phase' && req.method === 'POST') {
       const stage = { parked: 0, taxiout: 1, airborne: 2, taxiin: 3 }[JSON.parse(await readBody(req)).phase];
