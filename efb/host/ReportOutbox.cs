@@ -312,7 +312,7 @@ internal sealed class ReportOutbox : IDisposable
                 {
                     Directory.CreateDirectory(_failedDir);
                     File.Move(file, Path.Combine(_failedDir, Path.GetFileName(file)), overwrite: true);
-                    if (live || stats) continue;     // nothing for the pilot to do about these
+                    if (live) continue;     // nothing for the pilot to do about these
                     if (fault) { _store.MarkFault(J.Str(item["faultId"]), "failed"); continue; }
                     if (drive) { _store.Notify("Journey log not saved to Google Drive", $"The NAVDECK Drive did not accept {J.Str(item["flight"])}. Export the PDF from the Journey log page instead.", "bad"); continue; }
                     if (safety) _store.MarkSafety(J.Str(item["reportId"]), "discord", "failed");
