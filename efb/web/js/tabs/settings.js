@@ -226,10 +226,11 @@ function topics() {
         toggle(['liveUpdates'], st.liveUpdates !== false, 'Live flight updates on Discord')),
       row('Tracking log', 'A record of what the automatic tracking saw and did: simulator connection, phases, recorded times, corrections and any errors. Open it and send it if a flight was not tracked properly.',
         h('a', { class: 'btn small', href: '/api/tracking-log', target: '_blank', rel: 'noopener' }, 'Open tracking log')),
-      row('Save journey logs to the NAVDECK Google Drive', S.info.driveAvailable === false
+      // where the PDFs are saved: the NAVDECK TrueNAS (when this version has it) or the NAVDECK Google Drive
+      row(`Save journey logs to the NAVDECK ${S.info.uploadTarget === 'truenas' ? 'TrueNAS' : 'Google Drive'}`, S.info.driveAvailable === false
         ? 'Not set up in this version of the app.'
-        : 'When you sign and close a flight, its journey log PDF is also uploaded to the NAVDECK Google Drive, in a folder with your name and the year.',
-        toggle(['driveUpload'], st.driveUpload !== false, 'Save journey logs to the NAVDECK Google Drive')),
+        : `When you sign and close a flight, its journey log PDF is also saved on the NAVDECK ${S.info.uploadTarget === 'truenas' ? 'TrueNAS server' : 'Google Drive'}, in a folder with your name and the year. Closed safety reports are saved there too.`,
+        toggle(['driveUpload'], st.driveUpload !== false, `Save journey logs to the NAVDECK ${S.info.uploadTarget === 'truenas' ? 'TrueNAS' : 'Google Drive'}`)),
       row('Waiting to be sent', 'Logs are kept and retried automatically when the PC is offline.', h('span', { class: 'mono' }, String(S.info.outbox ?? 0))),
     ] },
     { id: 'faults', label: 'Aircraft faults', rows: [

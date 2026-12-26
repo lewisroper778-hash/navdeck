@@ -1,0 +1,24 @@
+# NAVDECK receiver + Cloudflare tunnel, for TrueNAS: Apps > Discover Apps > ⋮ (top right) > Install via YAML.
+# Replace the three things in CAPITALS:
+#   POOL        your pool's name (Storage shows it), so the paths point at your navdeck dataset
+#   NAVDECK_KEY the long secret key (the same one goes in the GitHub secret EFB_TRUENAS_KEY)
+#   TUNNEL_TOKEN the token Cloudflare shows when you create the tunnel
+# Nothing is opened on your router: the tunnel connects out to Cloudflare, so no static IP is needed.
+services:
+  receiver:
+    image: node:22-alpine
+    command: ["node", "/app/receiver.js"]
+    user: "568:568"                 # the TrueNAS "apps" user: give it Modify on the navdeck dataset
+    environment:
+      NAVDECK_KEY: "PASTE-THE-LONG-SECRET-KEY-HERE"
+      DATA_DIR: /data
+      PORT: "8787"
+    volumes:
+      - /mnt/POOL/navdeck/receiver.js:/app/receiver.js:ro
+      - /mnt/POOL/navdeck/files:/data
+    restart: unless-stopped
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "run", "--token", "PASTE-THE-TUNNEL-TOKEN-HERE"]
+    depends_on: [receiver]
+    restart: unless-stopped

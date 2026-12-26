@@ -77,6 +77,8 @@ jobs:
           EFB_GDRIVE_URL: ${{ secrets.EFB_GDRIVE_URL }}
           EFB_DISCORD_LIVE_WEBHOOK: ${{ secrets.EFB_DISCORD_LIVE_WEBHOOK }}
           EFB_GROQ_KEY: ${{ secrets.EFB_GROQ_KEY }}
+          EFB_TRUENAS_URL: ${{ secrets.EFB_TRUENAS_URL }}
+          EFB_TRUENAS_KEY: ${{ secrets.EFB_TRUENAS_KEY }}
         run: |
           $drive = "$env:EFB_GDRIVE_URL".Trim()
           if (-not $drive) { Write-Host 'EFB_GDRIVE_URL is not set: journey logs are not uploaded to Google Drive.' }
@@ -99,6 +101,14 @@ jobs:
               catch { Write-Host "::warning::The sample AI debrief failed ($($_.Exception.Message))." } }
             catch { Write-Host "::error::EFB_GROQ_KEY was not accepted by Groq ($($_.Exception.Response.StatusCode)). Check the key."; exit 1 }
           }
+          # TrueNAS receiver (journey logs and safety reports): is it reachable, and does it take the key?
+          $nas = "$env:EFB_TRUENAS_URL".Trim()
+          if (-not $nas) { Write-Host 'EFB_TRUENAS_URL is not set: journey logs go to Google Drive (if set up).' }
+          elseif ("$env:EFB_TRUENAS_KEY".Trim().Length -lt 24) { Write-Host '::error::EFB_TRUENAS_KEY must be set (at least 24 characters) when EFB_TRUENAS_URL is.'; exit 1 }
+          else {
+            try { $h = Invoke-RestMethod -Uri ($nas.TrimEnd('/') + '/health') -TimeoutSec 20; Write-Host "TrueNAS receiver found: $($h.app). Journey logs go to TrueNAS." }
+            catch { Write-Host "::warning::The TrueNAS receiver did not answer at its address ($($_.Exception.Message)). Journey logs wait in the app until it does." }
+          }
           $hook = "$env:EFB_DISCORD_WEBHOOK".Trim()
           if (-not $hook) { Write-Host '::warning::EFB_DISCORD_WEBHOOK is not set: this build will not post journey logs to Discord.' }
           elseif ($hook -notmatch '^https://(ptb\.|canary\.)?(discord|discordapp)\.com/api/webhooks/\d+/[\w-]+$') { Write-Host '::error::EFB_DISCORD_WEBHOOK does not look like a Discord webhook link.'; exit 1 }
@@ -120,6 +130,8 @@ jobs:
           EFB_GDRIVE_URL: ${{ secrets.EFB_GDRIVE_URL }}
           EFB_DISCORD_LIVE_WEBHOOK: ${{ secrets.EFB_DISCORD_LIVE_WEBHOOK }}
           EFB_GROQ_KEY: ${{ secrets.EFB_GROQ_KEY }}
+          EFB_TRUENAS_URL: ${{ secrets.EFB_TRUENAS_URL }}
+          EFB_TRUENAS_KEY: ${{ secrets.EFB_TRUENAS_KEY }}
         run: >
           dotnet publish efb/host/NavdeckEFB.csproj
           --configuration Release

@@ -15,7 +15,7 @@ internal sealed class ReportOutbox : IDisposable
 
     private readonly Store _store;
     private readonly string _dir, _failedDir;
-    private readonly string? _webhook, _safetyWebhook, _faultsWebhook, _driveUrl, _liveWebhook;
+    private readonly string? _webhook, _safetyWebhook, _faultsWebhook, _driveUrl, _liveWebhook, _nasUrl, _nasKey;
     private readonly CancellationTokenSource _cts = new();
     private readonly SemaphoreSlim _wake = new(0);
     private readonly SemaphoreSlim _sending = new(1, 1);
@@ -24,9 +24,14 @@ internal sealed class ReportOutbox : IDisposable
     public Func<string, Task<byte[]>>? PdfRenderer { get; set; }
 
     public ReportOutbox(Store store, string? webhookUrl = null, bool useBuiltIn = true, string? safetyWebhookUrl = null, string? faultsWebhookUrl = null,
-        string? driveUrl = null, string? liveWebhookUrl = null)
+        string? driveUrl = null, string? liveWebhookUrl = null, string? nasUrl = null, string? nasKey = null)
     {
         _store = store;
+        // TrueNAS upload: the NAVDECK receiver on the pilot's NAS (GitHub secrets EFB_TRUENAS_URL and EFB_TRUENAS_KEY).
+        // When it is set up, journey logs and safety reports go there instead of Google Drive.
+        _nasUrl = Valid(nasUrl) ? nasUrl : useBuiltIn && Valid(BuiltInWebhook("TrueNasUrl")) ? BuiltInWebhook("TrueNasUrl") : null;
+        _nasKey = nasKey is { Length: >= 24 } ? nasKey : useBuiltIn ? BuiltInWebhook("TrueNasKey") : null;
+        if (_nasKey is not { Length: >= 24 }) _nasUrl = null;
         // Google Drive upload: the private link of the Apps Script web app (GitHub secret EFB_GDRIVE_URL), kept secret like a webhook.
         _driveUrl = Valid(driveUrl) ? driveUrl : useBuiltIn && Valid(BuiltInWebhook("DriveUploadUrl")) ? BuiltInWebhook("DriveUploadUrl") : null;
         // Live flight updates (pushback, airborne, landed, on blocks): only to their own channel (EFB_DISCORD_LIVE_WEBHOOK).
@@ -48,7 +53,12 @@ internal sealed class ReportOutbox : IDisposable
     public bool SafetySeparate => _safetyWebhook is not null && _safetyWebhook != _webhook;
     public bool FaultsAvailable => _faultsWebhook is not null;
     public bool FaultsSeparate => _faultsWebhook is not null && _faultsWebhook != _safetyWebhook && _faultsWebhook != _webhook;
-    public bool DriveAvailable => _driveUrl is not null;
+    // Journey log and safety report PDFs can be saved somewhere: the TrueNAS receiver, or Google Drive.
+    public bool DriveAvailable => _nasUrl is not null || _driveUrl is not null;
+    public bool NasAvailable => _nasUrl is not null;
+    // The NAVDECK Google script (also the fallback for the AI debrief when no AI key is built in).
+    public bool ScriptAvailable => _driveUrl is not null;
+    public string UploadTarget => _nasUrl is not null ? "truenas" : _driveUrl is not null ? "drive" : "";
     public bool LiveAvailable => _liveWebhook is not null;
 
     // A live flight update: "pushback", "takeoff", "landing", "gatein" or an IFE "order", with a snapshot of the flight.
@@ -155,7 +165,7 @@ internal sealed class ReportOutbox : IDisposable
     // asks whether the script has a key. Returns the script's JSON answer, or null when it did not answer with JSON.
     public async Task<string?> AiDebriefAsync(string facts, string prompt, string pilot, bool check, CancellationToken token)
     {
-        if (!DriveAvailable) return null;
+        if (!ScriptAvailable) return null;
         var body = new JsonObject
         {
             ["app"] = "NAVDECK EFB", ["kind"] = "ai", ["check"] = check,
@@ -434,8 +444,12 @@ internal sealed class ReportOutbox : IDisposable
         try
         {
             using var content = new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
-            using var response = await Http.PostAsync(_driveUrl, content, token);   // Google redirects to the answer; followed automatically
+            using var request = new HttpRequestMessage(HttpMethod.Post, _nasUrl ?? _driveUrl) { Content = content };
+            // the TrueNAS receiver takes the same request as the Google script, with its key
+            if (_nasUrl is not null) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _nasKey);
+            using var response = await Http.SendAsync(request, token);   // Google redirects to the answer; followed automatically
             var text = await response.Content.ReadAsStringAsync(token);
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return (Outcome.RetryLater, 3600);   // the key was changed: an update fixes it
             if (!response.IsSuccessStatusCode) return (Outcome.RetryLater, null);
             JsonObject? answer = null;
             try { answer = JsonNode.Parse(text) as JsonObject; } catch (Exception) { /* an HTML error page from Google */ }
