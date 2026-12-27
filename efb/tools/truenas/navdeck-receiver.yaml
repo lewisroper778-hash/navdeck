@@ -7,15 +7,14 @@
 services:
   receiver:
     image: node:22-alpine
-    command: ["node", "/app/receiver.js"]
+    command: ["node", "/data/receiver.js"]
     user: "568:568"                 # the TrueNAS "apps" user: give it Modify on the navdeck dataset
     environment:
       NAVDECK_KEY: "PASTE-THE-LONG-SECRET-KEY-HERE"
       DATA_DIR: /data
       PORT: "8787"
     volumes:
-      - /mnt/POOL/navdeck/receiver.js:/app/receiver.js:ro
-      - /mnt/POOL/navdeck/files:/data
+      - /mnt/POOL/navdeck:/data       # the navdeck dataset: receiver.js in it, and the PDFs are saved in it
     restart: unless-stopped
   tunnel:
     image: cloudflare/cloudflared:latest

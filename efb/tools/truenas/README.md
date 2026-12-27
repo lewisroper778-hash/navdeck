@@ -4,7 +4,7 @@ Every NAVDECK EFB (yours and your friends') sends each signed journey log and ea
 TrueNAS, over the internet, with no static IP and nothing opened on your router:
 
     NAVDECK EFB  ──HTTPS──▶  upload.navdeck.online (Cloudflare)  ──tunnel──▶  NAVDECK receiver on TrueNAS
-                                                                              /mnt/POOL/navdeck/files/
+                                                                              /mnt/POOL/navdeck/
                                                                                 Journey logs/<pilot>/<year>/…pdf
                                                                                 Safety reports/<year>/…pdf
 
@@ -28,7 +28,7 @@ deleted through it.
 
 1. **Datasets**: add a dataset `navdeck` (preset: SMB if you want to open the PDFs from your PC). In its
    permissions, give the user **apps** (568) **Modify**.
-2. Copy `receiver.js` into it (for example over the SMB share), so it is at `/mnt/POOL/navdeck/receiver.js`.
+2. Copy `receiver.js` into it (over the SMB share), so it is at `/mnt/POOL/navdeck/receiver.js`. The PDFs are saved next to it.
 3. **Apps > Discover Apps > ⋮ > Install via YAML**, name it `navdeck-receiver`, paste `navdeck-receiver.yaml` and
    replace POOL, the key and the token. Save.
 4. Open https://upload.navdeck.online/health in a browser: it should say `{"ok":true,"app":"NAVDECK receiver"}`.
