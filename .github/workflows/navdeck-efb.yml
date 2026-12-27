@@ -108,6 +108,14 @@ jobs:
           else {
             try { $h = Invoke-RestMethod -Uri ($nas.TrimEnd('/') + '/health') -TimeoutSec 20; Write-Host "TrueNAS receiver found: $($h.app). Journey logs go to TrueNAS." }
             catch { Write-Host "::warning::The TrueNAS receiver did not answer at its address ($($_.Exception.Message)). Journey logs wait in the app until it does." }
+            # the key: an empty request with the key is turned away as "not allowed" (403) when the key is right, 401 when it is wrong; nothing is saved
+            try { Invoke-RestMethod -Method Post -Uri $nas.TrimEnd('/') -Headers @{ Authorization = "Bearer $($env:EFB_TRUENAS_KEY.Trim())" } -ContentType 'application/json' -Body '{}' -TimeoutSec 20 | Out-Null; Write-Host 'TrueNAS receiver answered.' }
+            catch {
+              $code = [int]$_.Exception.Response.StatusCode
+              if ($code -eq 403 -or $code -eq 400) { Write-Host 'TrueNAS receiver accepted the key.' }
+              elseif ($code -eq 401) { Write-Host '::error::The TrueNAS receiver refused EFB_TRUENAS_KEY: it must match NAVDECK_KEY in the app on TrueNAS.'; exit 1 }
+              else { Write-Host "::warning::Could not check the TrueNAS key ($code)." }
+            }
           }
           $hook = "$env:EFB_DISCORD_WEBHOOK".Trim()
           if (-not $hook) { Write-Host '::warning::EFB_DISCORD_WEBHOOK is not set: this build will not post journey logs to Discord.' }
