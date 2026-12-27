@@ -7,6 +7,10 @@ on:
         description: 'Send a test PDF to the TrueNAS receiver (Journey logs/NAVDECK test)'
         type: boolean
         default: false
+      truenas_safety_test:
+        description: 'Send a test safety report PDF to the TrueNAS receiver (Safety reports)'
+        type: boolean
+        default: false
   pull_request:
     paths:
       - 'efb/**'
@@ -122,7 +126,9 @@ jobs:
               else { Write-Host "::warning::Could not check the TrueNAS key ($code)." }
             }
             # on request (Run workflow > Send a test PDF): a one-page PDF to Journey logs/NAVDECK test
-            if ('${{ github.event.inputs.truenas_test }}' -eq 'true') {
+            $sendJourney = '${{ github.event.inputs.truenas_test }}' -eq 'true'
+            $sendSafety = '${{ github.event.inputs.truenas_safety_test }}' -eq 'true'
+            if ($sendJourney -or $sendSafety) {
               $stamp = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HHmm')
               $text = "NAVDECK EFB connection test $stamp UTC"
               $stream = "BT /F1 24 Tf 60 760 Td ($text) Tj 0 -40 Td /F1 14 Tf (If you can read this on your TrueNAS, journey logs will arrive here.) Tj ET"
@@ -133,10 +139,16 @@ jobs:
               for ($i = 0; $i -lt $objs.Count; $i++) { $offsets += $pdf.Length; $pdf += "$($i + 1) 0 obj`n$($objs[$i])`nendobj`n" }
               $xref = $pdf.Length
               $pdf += "xref`n0 $($objs.Count + 1)`n0000000000 65535 f `n" + (($offsets | ForEach-Object { '{0:D10} 00000 n ' -f $_ }) -join "`n") + "`ntrailer`n<< /Size $($objs.Count + 1) /Root 1 0 R >>`nstartxref`n$xref`n%%EOF"
-              $body = @{ app = 'NAVDECK EFB'; folder = 'flight'; path = "NAVDECK test/NAVDECK connection test $stamp.pdf"; description = 'Connection test'; pdf = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes($pdf)) } | ConvertTo-Json
-              try { $r = Invoke-RestMethod -Method Post -Uri $nas.TrimEnd('/') -Headers @{ Authorization = "Bearer $($env:EFB_TRUENAS_KEY.Trim())" } -ContentType 'application/json' -Body $body -TimeoutSec 30
-                Write-Host "Test PDF saved on TrueNAS: $($r.path)" }
-              catch { Write-Host "::error::The test PDF was not saved ($($_.Exception.Message))."; exit 1 }
+              $b64 = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes($pdf))
+              $tests = @()
+              if ($sendJourney) { $tests += @{ folder = 'flight'; path = "NAVDECK test/NAVDECK connection test $stamp.pdf" } }
+              if ($sendSafety) { $tests += @{ folder = 'safety'; path = "$((Get-Date).ToUniversalTime().Year)/SR-TEST NAVDECK connection test $stamp.pdf" } }
+              foreach ($t in $tests) {
+                $body = @{ app = 'NAVDECK EFB'; folder = $t.folder; path = $t.path; description = 'Connection test'; pdf = $b64 } | ConvertTo-Json
+                try { $r = Invoke-RestMethod -Method Post -Uri $nas.TrimEnd('/') -Headers @{ Authorization = "Bearer $($env:EFB_TRUENAS_KEY.Trim())" } -ContentType 'application/json' -Body $body -TimeoutSec 30
+                  Write-Host "Test PDF saved on TrueNAS: $($r.path)" }
+                catch { Write-Host "::error::The test PDF was not saved ($($_.Exception.Message))."; exit 1 }
+              }
             }
           }
           $hook = "$env:EFB_DISCORD_WEBHOOK".Trim()
