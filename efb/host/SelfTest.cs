@@ -539,6 +539,10 @@ internal static class SelfTest
                     var pdfStub = new Func<string, Task<byte[]>>(_ => Task.FromResult(Encoding.ASCII.GetBytes("%PDF-1.7 drive journey log")));
                     using var noDrive = new ReportOutbox(store, useBuiltIn: false);
                     Check(!noDrive.DriveAvailable && !noDrive.EnqueueDrive(closedFlight), "an app built without the Google Drive link does not queue uploads");
+                    using (var nas = new ReportOutbox(store, useBuiltIn: false, nasUrl: "https://upload.example.test", nasKey: "0123456789abcdefghijklmnop"))
+                        Check(nas.DriveAvailable && nas.NasAvailable && nas.UploadTarget == "truenas" && !nas.ScriptAvailable, "with the TrueNAS receiver set up, journey logs go to TrueNAS");
+                    using (var shortKey = new ReportOutbox(store, useBuiltIn: false, nasUrl: "https://upload.example.test", nasKey: "short"))
+                        Check(!shortKey.NasAvailable, "the TrueNAS receiver is not used without a proper key");
                     using var wrongKey = new ReportOutbox(store, useBuiltIn: false, driveUrl: $"http://localhost:{drivePort}/exec?refuse=1") { PdfRenderer = pdfStub };
                     wrongKey.EnqueueDrive(closedFlight);
                     wrongKey.SendDueAsync(ignoreSchedule: true).GetAwaiter().GetResult();

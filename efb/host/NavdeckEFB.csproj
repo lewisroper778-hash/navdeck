@@ -11,7 +11,7 @@
     <AssemblyName>NavdeckEFB</AssemblyName>
     <RootNamespace>NavdeckEfb</RootNamespace>
     <ApplicationIcon>navdeck-efb.ico</ApplicationIcon>
-    <Version>3.0.5</Version>
+    <Version>3.0.6</Version>
     <Product>NAVDECK EFB</Product>
     <Company>NAVDECK</Company>
     <Authors>NAVDECK</Authors>
@@ -69,6 +69,19 @@
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>DiscordLiveWebhook</_Parameter1>
       <_Parameter2>$(EFB_DISCORD_LIVE_WEBHOOK)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <!-- Optional TrueNAS upload of journey logs and safety reports: the NAVDECK receiver's address and key
+       (GitHub secrets EFB_TRUENAS_URL and EFB_TRUENAS_KEY). When set, it is used instead of Google Drive. -->
+  <ItemGroup Condition="'$(EFB_TRUENAS_URL)' != '' and '$(EFB_TRUENAS_KEY)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>TrueNasUrl</_Parameter1>
+      <_Parameter2>$(EFB_TRUENAS_URL)</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>TrueNasKey</_Parameter1>
+      <_Parameter2>$(EFB_TRUENAS_KEY)</_Parameter2>
     </AssemblyAttribute>
   </ItemGroup>
 

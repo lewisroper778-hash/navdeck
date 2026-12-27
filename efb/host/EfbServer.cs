@@ -15,7 +15,7 @@ namespace NavdeckEfb;
 // load the same pages from it and stay in step through /api/events.
 internal sealed class EfbServer : IAsyncDisposable
 {
-    public const string Version = "3.0.5";
+    public const string Version = "3.0.6";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     private readonly Store _store;
     private readonly FlightEngine _engine;
@@ -136,7 +136,8 @@ internal sealed class EfbServer : IAsyncDisposable
                         ["reportsAvailable"] = Outbox?.Available ?? false,
                         ["driveAvailable"] = Outbox?.DriveAvailable ?? false,
                         ["update"] = Updater?.State(),
-                        ["aiBuiltIn"] = AiDebrief.Available || (Outbox?.DriveAvailable ?? false),
+                        ["aiBuiltIn"] = AiDebrief.Available || (Outbox?.ScriptAvailable ?? false),
+                        ["uploadTarget"] = Outbox?.UploadTarget ?? "",
                         ["liveAvailable"] = Outbox?.LiveAvailable ?? false,
                         ["urls"] = new JsonArray(LanUrls().Select(u => (JsonNode?)JsonValue.Create(u)).ToArray()),
                     },
@@ -508,7 +509,7 @@ internal sealed class EfbServer : IAsyncDisposable
                 await Json(ctx, result);
                 return;
             }
-            if (Outbox?.DriveAvailable != true) { await Json(ctx, new JsonObject { ["error"] = "The built-in AI is not set up in this version." }, 503); return; }
+            if (Outbox?.ScriptAvailable != true) { await Json(ctx, new JsonObject { ["error"] = "The built-in AI is not set up in this version." }, 503); return; }
             string? text = null;
             try { text = await Outbox.AiDebriefAsync(facts, J.Str(body?["prompt"]), J.Str(body?["pilot"]), check, ctx.RequestAborted); }
             catch (Exception ex) when (ex is not OperationCanceledException || !ctx.RequestAborted.IsCancellationRequested) { }

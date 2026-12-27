@@ -697,6 +697,8 @@ async function sign(page) {
     await page.waitForTimeout(600);
     check(/12 flights added \(24\.5 h\)/i.test(await page.locator('.msg-screen, #toasts').first().innerText()), 'restoring says how many flights and hours came back');
     await page.evaluate(() => fetch('/dev/backups?on=0'));
+    await page.click('.settings nav button:has-text("Journey logs")');
+    check(/Save journey logs to the NAVDECK TrueNAS/i.test(await page.locator('.settings').innerText()), 'when this version saves to TrueNAS, Settings says TrueNAS, not Google Drive');
     await shot('25b-backup-settings');
     await tab('pilot');
     await page.waitForSelector('.crew-id');

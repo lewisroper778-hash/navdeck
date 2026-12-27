@@ -1,4 +1,1 @@
-- New Settings > Backup: download a backup of every flight, your hours, safety reports, settings, airline profiles and documents in one file.
-- Automatic backups after every closed flight, in Documents\NAVDECK EFB Backups (the newest 10 are kept). On most PCs Documents is in OneDrive, so they survive a Windows reset.
-- Restore from a backup file or an automatic backup. Flights you already have are skipped, so nothing is counted twice.
-- A fresh install with an empty logbook offers to restore the newest backup it finds.
+- Journey logs and safety reports can be saved on the NAVDECK TrueNAS server instead of Google Drive.
