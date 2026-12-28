@@ -15,7 +15,7 @@ namespace NavdeckEfb;
 // load the same pages from it and stay in step through /api/events.
 internal sealed class EfbServer : IAsyncDisposable
 {
-    public const string Version = "3.0.7";
+    public const string Version = "3.1.0";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     private readonly Store _store;
     private readonly FlightEngine _engine;
@@ -29,6 +29,7 @@ internal sealed class EfbServer : IAsyncDisposable
     public ReportOutbox? Outbox { get; set; }
     private readonly Dictionary<string, DateTime> _ifeOrders = new();
     public Updater? Updater { get; set; }
+    public LiveTraffic? Traffic { get; set; }
     public FlightEngine? Engine { get; set; }
 
     public EfbServer(Store store, FlightEngine engine)
@@ -524,7 +525,10 @@ internal sealed class EfbServer : IAsyncDisposable
             if (ids.Length == 0) { await Json(ctx, new JsonObject { ["error"] = "No airports." }, 400); return; }
             try
             {
-                var result = await WeatherAsync(ids, ctx.RequestAborted);
+                // fresh=1: the pilot pressed Refresh, fetch again now; source=vatsim: the reports VATSIM uses (METAR only)
+                var fresh = ctx.Request.Query["fresh"] == "1";
+                var vatsim = string.Equals(ctx.Request.Query["source"], "vatsim", StringComparison.OrdinalIgnoreCase);
+                var result = vatsim ? await VatsimMetarsAsync(ids, fresh, ctx.RequestAborted) : await WeatherAsync(ids, ctx.RequestAborted, fresh);
                 await Json(ctx, result);
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ctx.RequestAborted.IsCancellationRequested)
@@ -532,6 +536,9 @@ internal sealed class EfbServer : IAsyncDisposable
                 await Json(ctx, new JsonObject { ["error"] = "The weather service is not reachable right now." }, 502);
             }
         });
+
+        // other NAVDECK pilots flying now, for the live map and the dashboard globe
+        app.MapGet("/api/traffic", async ctx => await Json(ctx, Traffic?.Snapshot() ?? new JsonObject { ["available"] = false, ["pilots"] = new JsonArray() }));
 
         app.MapGet("/api/vatsim", async ctx =>
         {
@@ -731,12 +738,48 @@ internal sealed class EfbServer : IAsyncDisposable
     private readonly Dictionary<string, (DateTime At, JsonNode? Metar, JsonNode? Taf)> _wx = new();
     private readonly SemaphoreSlim _wxGate = new(1, 1);
 
-    private async Task<JsonObject> WeatherAsync(string[] ids, CancellationToken token)
+    private readonly Dictionary<string, (DateTime At, string? Raw)> _vatsimWx = new();
+    // VATSIM's weather (metar.vatsim.net): the raw METAR lines, decoded in the app. Kept 5 minutes unless refreshed.
+    private async Task<JsonObject> VatsimMetarsAsync(string[] ids, bool fresh, CancellationToken token)
     {
         await _wxGate.WaitAsync(token);
         try
         {
-            var stale = ids.Where(id => !_wx.TryGetValue(id, out var c) || DateTime.UtcNow - c.At > TimeSpan.FromMinutes(10)).ToArray();
+            var stale = ids.Where(id => fresh || !_vatsimWx.TryGetValue(id, out var c) || DateTime.UtcNow - c.At > TimeSpan.FromMinutes(5)).ToArray();
+            if (stale.Length > 0)
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get, $"https://metar.vatsim.net/{string.Join(",", stale)}");
+                req.Headers.UserAgent.ParseAdd($"NAVDECK-EFB/{Version}");
+                using var res = await Http.SendAsync(req, token);
+                var text = res.IsSuccessStatusCode ? await res.Content.ReadAsStringAsync(token) : "";
+                var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                foreach (var id in stale)
+                    _vatsimWx[id] = (DateTime.UtcNow, lines.FirstOrDefault(l => l.StartsWith(id + " ", StringComparison.Ordinal)));
+            }
+            var db = _engine.Runways;
+            var airports = new JsonObject();
+            foreach (var id in ids)
+            {
+                _vatsimWx.TryGetValue(id, out var c);
+                var rwys = new JsonArray();
+                if (db is not null)
+                    foreach (var r in db.Runways(id)) rwys.Add(new JsonObject { ["id"] = r.Ident, ["hdg"] = r.HeadingTrue, ["lengthM"] = r.LengthM });
+                airports[id] = new JsonObject { ["raw"] = c.Raw, ["runways"] = rwys };
+            }
+            return new JsonObject { ["fetched"] = J.Iso(DateTime.UtcNow), ["source"] = "vatsim", ["airports"] = airports };
+        }
+        finally
+        {
+            _wxGate.Release();
+        }
+    }
+
+    private async Task<JsonObject> WeatherAsync(string[] ids, CancellationToken token, bool fresh = false)
+    {
+        await _wxGate.WaitAsync(token);
+        try
+        {
+            var stale = ids.Where(id => fresh || !_wx.TryGetValue(id, out var c) || DateTime.UtcNow - c.At > TimeSpan.FromMinutes(10)).ToArray();
             if (stale.Length > 0)
             {
                 var list = string.Join(",", stale);

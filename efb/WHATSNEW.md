@@ -1,4 +1,12 @@
-- Fairer landing rates. Close to the ground NAVDECK now reads the simulator on every frame and measures how fast you were coming down in the moment before the wheels touched, the way landing-rate apps do. The simulator's own touchdown value, which can read far harder than the landing really was, is no longer used when the frame-by-frame figure is there.
-- Bounces keep your first touchdown, and a touch-and-go starts again for the next one.
-- The touchdown G is the peak just after the wheels touch.
-- The tracking log shows how each landing rate was worked out, next to the simulator's own figure, so a landing that looks wrong can be checked.
+- A completely new look: calm dark panels, NAVDECK amber, clear numbers, and the new NAVDECK logo.
+- A new side bar: Dashboard, Flight Centre, Live Map, Flight deck, SimBrief, Charts, Weather, Logbook, ASR and Profile.
+- Dashboard: your flight over a globe, with your totals, block hours by month and your recent flights with a score for each.
+- Live Map: your aircraft moving on a dark map with the route, a card with the numbers for each phase, and VATSIM traffic if you want it.
+- See the other NAVDECK pilots who are flying, on the Live Map and the Dashboard globe. You can switch off showing yourself in Settings.
+- SimBrief page: the plan at a glance, with the route, the three airports and runways, and the aircraft and load.
+- Charts through ChartFox: sign in once and open the charts for each airport from inside the app.
+- Weather page: reports and forecasts in plain English, wind on every runway, from the real world, VATSIM or your own sim, with a Refresh button.
+- ASR (was Safety): a full airline-style Air Safety Report with 48 occurrence types, the flight details filled in, a risk matrix and a declaration.
+- The flight along the bottom now shows its height profile.
+- No more pop-up messages or notification screen.
+- The cabin IFE is switched off for this release.

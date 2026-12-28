@@ -47,7 +47,7 @@ export function logoSources(f, profile, settings) {
 }
 
 // An <img> that tries each logo source in turn and falls back to the NAVDECK logo.
-export function airlineLogoImg(f, profile, settings, h, fallback = 'img/logo.svg') {
+export function airlineLogoImg(f, profile, settings, h, fallback = 'img/logo-256.png') {
   const sources = logoSources(f, profile, settings);
   if (!sources.length) return h('img', { src: fallback, alt: 'NAVDECK' });
   let i = 0;

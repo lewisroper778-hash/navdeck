@@ -13,7 +13,6 @@ function bar() {
   return sectionBar('ops', [
     ['occ', 'Company (OCC)', unread ? { text: String(unread), cls: 'bad' } : null],
     ['gsx', 'Ground services', receipts ? { text: String(receipts), cls: '' } : null],
-    ['cabin', 'Cabin & IFE', null],
   ]);
 }
 
@@ -28,14 +27,14 @@ export default {
     gsxEl.querySelector(':scope > .page-head')?.remove();
     el.append(bar(),
       section('occ', 'Company', 'Messages from operations and delay codes', occEl),
-      section('gsx', 'Ground services', 'GSX remote, receipts and airport charges', ...gsxEl.childNodes),
-      section('cabin', 'Cabin & IFE', 'The passenger screen and announcements from the flight deck', cabinEl = h('div', null, cabinCard())));
+      section('gsx', 'Ground services', 'GSX remote, receipts and airport charges', ...gsxEl.childNodes));
+    cabinEl = null;   // 3.1: the cabin IFE is switched off in this release
     stop = watchSections(el);
   },
   update() {
     root.querySelector('.secbar')?.replaceWith(bar());
     occEl.replaceChildren(...embed(occ));
-    if (!(cabinEl.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA')) cabinEl.replaceChildren(cabinCard());
+    if (cabinEl && !(cabinEl.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA')) cabinEl.replaceChildren(cabinCard());
     gsx.update();
     root.dispatchEvent(new Event('scroll'));
   },

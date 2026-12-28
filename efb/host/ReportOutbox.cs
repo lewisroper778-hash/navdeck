@@ -56,6 +56,9 @@ internal sealed class ReportOutbox : IDisposable
     // Journey log and safety report PDFs can be saved somewhere: the TrueNAS receiver, or Google Drive.
     public bool DriveAvailable => _nasUrl is not null || _driveUrl is not null;
     public bool NasAvailable => _nasUrl is not null;
+    // the live pilot map uses the same NAVDECK server and key (LiveTraffic)
+    public string? NasUrl => _nasUrl;
+    public string? NasKey => _nasKey;
     // The NAVDECK Google script (also the fallback for the AI debrief when no AI key is built in).
     public bool ScriptAvailable => _driveUrl is not null;
     public string UploadTarget => _nasUrl is not null ? "truenas" : _driveUrl is not null ? "drive" : "";

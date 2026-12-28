@@ -50,6 +50,9 @@ internal static class Program
         var form = new MainForm(store, server, hidden);
         outbox.PdfRenderer = form.RenderPdfAsync;
         outbox.Start();
+        using var traffic = new LiveTraffic(store, () => engine.Telemetry, outbox.NasUrl, outbox.NasKey);
+        traffic.Start();
+        server.Traffic = traffic;
         // a weekly automatic backup if no flight has made one (see AutoBackup)
         _ = Task.Run(async () => { await Task.Delay(TimeSpan.FromMinutes(2)); await AutoBackup.CheckDueAsync(store); });
         // app updates from the NAVDECK GitHub releases (see Updater)

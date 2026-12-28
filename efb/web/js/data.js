@@ -106,30 +106,41 @@ export const SAFETY_CATEGORIES = ['Bird strike', 'Turbulence', 'TCAS RA', 'Techn
 
 export const CREW_ROLES = ['PIC', 'FO', 'Relief', 'Purser', 'Cabin crew', 'Observer'];
 
-// The sidebar has four groups. Each group lists its pages when it is open.
-// Settings sits at the foot of the sidebar; the IFE has a space of its own above it (see app.js).
+// The side bar (3.1): a plain list of pages. Flight Centre holds the pages of each phase of the flight, Logbook the
+// journey log and passengers and profit. gap: a little space above, to group the list. Settings sits at the foot.
 export const RAIL = [
-  // Profile: the start page (import a flight plan, your career, the logbook)
+  { id: 'dash', code: 'DSH', label: 'Dashboard', icon: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', pages: ['dash'] },
+  { id: 'fc', code: 'FLT', label: 'Flight Centre', icon: 'M3 18h18M5 15l14-7', pages: ['preflight', 'departure', 'navlog', 'descent', 'arrival', 'ops'] },
+  { id: 'map', code: 'MAP', label: 'Live Map', icon: 'M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14', pages: ['map'] },
+  { id: 'flightdeck', code: 'DCK', label: 'Flight deck', icon: 'M3 4h18v16H3zM8 12h8M12 8v8', pages: ['deck'] },
+  { id: 'sb', code: 'OFP', label: 'SimBrief', icon: 'M6 3h9l4 4v14H6zM9 11h7M9 15h7', pages: ['simbrief'], gap: true },
+  { id: 'ch', code: 'CHT', label: 'Charts', icon: 'M4 5c3-1 5-1 8 1 3-2 5-2 8-1v14c-3-1-5-1-8 1-3-2-5-2-8-1zM12 6v14', pages: ['charts'] },
+  { id: 'wx', code: 'WX', label: 'Weather', icon: 'M7 18h10a4 4 0 000-8 6 6 0 00-11 2 3 3 0 001 6z', pages: ['weather'] },
+  { id: 'log', code: 'LOG', label: 'Logbook', icon: 'M4 4v16h16M8 16v-5M12 16V7M16 16v-4', pages: ['logbook', 'report', 'scores'], gap: true },
+  { id: 'asr', code: 'ASR', label: 'ASR', icon: 'M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6zM9 12l2 2 4-4', pages: ['safety'] },
   { id: 'profile', code: 'PRO', label: 'Profile', icon: 'M12 3a4 4 0 100 8 4 4 0 000-8zM4 21c0-4.4 3.6-7 8-7s8 2.6 8 7', pages: ['pilot'] },
-  { id: 'fly', code: 'FLY', label: 'Fly', icon: 'M3 12l18-8-6 16-3-7-9-1z', pages: ['deck', 'preflight', 'departure', 'navlog', 'descent', 'arrival', 'ops'] },
-  { id: 'log', code: 'LOG', label: 'Log', icon: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h3', pages: ['report', 'safety'] },
-  { id: 'stats', code: 'STA', label: 'Stats', icon: 'M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.4 6.8 19.2l1-5.9L3.5 9.2l5.9-.8z', pages: ['scores'] },
-  { id: 'settings', code: 'SYS', label: 'Settings', icon: 'M12 9a3 3 0 100 6 3 3 0 000-6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4', pages: ['settings', 'docs'] },
+  { id: 'settings', code: 'SYS', label: 'Settings', icon: 'M12 9a3 3 0 100 6 3 3 0 000-6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4', pages: ['settings', 'docs'], foot: true },
 ];
 export const IFE_ICON = 'M3 5h18v12H3zM8 21h8M12 17v4M10 9l5 2-5 2z';
 export const ALL_TABS = [
-  { id: 'pilot', code: 'PLT', label: 'Profile', icon: 'M12 3a4 4 0 100 8 4 4 0 000-8zM4 21c0-4.4 3.6-7 8-7s8 2.6 8 7M9 17l3 2 3-2' },
-  { id: 'deck', code: 'LIV', label: 'Live', icon: 'M3 12h4l3-8 4 16 3-8h4' },
+  { id: 'dash', code: 'DSH', label: 'Dashboard', icon: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z' },
+  { id: 'pilot', code: 'PLT', label: 'Profile', icon: 'M12 3a4 4 0 100 8 4 4 0 000-8zM4 21c0-4.4 3.6-7 8-7s8 2.6 8 7' },
+  { id: 'map', code: 'MAP', label: 'Live Map', icon: 'M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14' },
+  { id: 'deck', code: 'DCK', label: 'Flight deck', icon: 'M3 4h18v16H3zM8 12h8M12 8v8' },
   { id: 'preflight', code: 'PRE', label: 'Pre-flight', icon: 'M3 12l18-8-6 16-3-7-9-1z' },
   { id: 'departure', code: 'DEP', label: 'Departure', icon: 'M3 18h18M5 15l14-8' },
-  { id: 'navlog', code: 'CRZ', label: 'Cruise', icon: 'M5 19c3 0 3-5 7-5s4-8 7-8M5 19a2 2 0 100-.1M19 6a2 2 0 100-.1' },
+  { id: 'navlog', code: 'CRZ', label: 'Cruise', icon: 'M5 19c3 0 3-5 7-5s4-8 7-8' },
   { id: 'descent', code: 'DES', label: 'Descent', icon: 'M3 6l18 10M3 20h18' },
   { id: 'arrival', code: 'ARR', label: 'Arrival', icon: 'M3 20h18M6 14l12 2' },
-  { id: 'ops', code: 'OPS', label: 'Ops', icon: 'M4 5h16v11H8l-4 4V5zM8 9h8M8 12h5' },
-  { id: 'scores', code: 'PAX', label: 'Pax & profit', icon: 'M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.4 6.8 19.2l1-5.9L3.5 9.2l5.9-.8z' },
-  { id: 'report', code: 'LOG', label: 'Journey log', icon: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h3' },
+  { id: 'ops', code: 'OPS', label: 'Ops and GSX', icon: 'M4 5h16v11H8l-4 4V5zM8 9h8M8 12h5' },
+  { id: 'simbrief', code: 'OFP', label: 'SimBrief', icon: 'M6 3h9l4 4v14H6zM9 11h7M9 15h7' },
+  { id: 'charts', code: 'CHT', label: 'Charts', icon: 'M4 5c3-1 5-1 8 1 3-2 5-2 8-1v14c-3-1-5-1-8 1-3-2-5-2-8-1zM12 6v14' },
+  { id: 'weather', code: 'WX', label: 'Weather', icon: 'M7 18h10a4 4 0 000-8 6 6 0 00-11 2 3 3 0 001 6z' },
+  { id: 'logbook', code: 'LOG', label: 'Flights', icon: 'M4 4v16h16M8 16v-5M12 16V7M16 16v-4' },
+  { id: 'report', code: 'JLG', label: 'Journey log', icon: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h3' },
+  { id: 'scores', code: 'PAX', label: 'Passengers and profit', icon: 'M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.4 6.8 19.2l1-5.9L3.5 9.2l5.9-.8z' },
+  { id: 'safety', code: 'ASR', label: 'ASR', icon: 'M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6zM9 12l2 2 4-4' },
   { id: 'docs', code: 'DOC', label: 'Documents', icon: 'M6 3h9l4 4v14H6zM15 3v4h4' },
-  { id: 'safety', code: 'SAF', label: 'Safety', icon: 'M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6zM9 12l2 2 4-4' },
   { id: 'settings', code: 'SYS', label: 'Settings', icon: 'M12 9a3 3 0 100 6 3 3 0 000-6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4' },
 ];
 
@@ -138,7 +149,7 @@ export const ALL_TABS = [
 // 2.1.4: the Flight page became one page per phase; "flight" opens the page for the phase the flight is in (see app.js).
 export const PAGE_ALIASES = { times: 'preflight/times', landing: 'arrival/landing', loads: 'preflight/loads', occ: 'ops', gsx: 'ops/gsx' };
 // Pages reached from inside another page, shown as that page in the sidebar.
-export const SUB_PAGES = { live: 'navlog' };
+export const SUB_PAGES = { live: 'map' };
 
 // Company messages sent by "OCC" as the flight progresses. {placeholders} are filled from the flight.
 export const OCC_TEMPLATES = {

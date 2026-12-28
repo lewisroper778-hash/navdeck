@@ -237,6 +237,7 @@ http.createServer(async (req, res) => {
         EBBR: { metar: metar('EBBR', 220, 10, null, 'EBBR 081920Z 22010KT CAVOK 09/04 Q1011'), taf: null, runways: [{ id: '25R', hdg: 245, lengthM: 3638 }, { id: '07L', hdg: 65, lengthM: 3638 }] },
       };
       const ids = String(url.searchParams.get('ids') || '').split(',');
+      if (url.searchParams.get('source') === 'vatsim') return json(res, 200, { fetched: new Date().toISOString(), source: 'vatsim', airports: Object.fromEntries(ids.map(i => [i, { raw: airports[i]?.metar?.rawOb || null, runways: airports[i]?.runways || [] }])) });
       return json(res, 200, { fetched: new Date().toISOString(), airports: Object.fromEntries(ids.map(i => [i, airports[i] || { metar: null, taf: null, runways: [] }])) });
     }
     // backups: /dev/backups?on=1 puts one automatic backup in the (pretend) Documents folder
@@ -370,6 +371,20 @@ http.createServer(async (req, res) => {
     }
     if (p === '/api/simbrief') return json(res, 200, sampleOfp());
     if (p === '/api/vatsim') return json(res, 200, sampleVatsim());
+    // other NAVDECK pilots flying now (from the NAVDECK server in the real app); /dev/traffic?n=0 turns them off
+    if (p === '/dev/traffic') { state.trafficN = +url.searchParams.get('n'); return json(res, 200, { ok: true }); }
+    if (p === '/api/traffic') {
+      const t = new Date(Date.now() - 4000).toISOString();
+      const all = [
+        { id: 'p1', name: 'Sam K', callsign: 'NDK118', aircraft: 'A320', dep: 'EDDF', arr: 'LIRF', lat: 49.6, lon: 8.9, altFt: 34000, gsKt: 452, hdg: 160, time: t },
+        { id: 'p2', name: 'Jordan P', callsign: 'NDK902', aircraft: 'B738', dep: 'LIMC', arr: 'LGAV', lat: 45.2, lon: 12.9, altFt: 37000, gsKt: 470, hdg: 135, time: t },
+        { id: 'p3', name: 'Alex M', callsign: 'NDK441', aircraft: 'A20N', dep: 'EIDW', arr: 'EGLL', lat: 53.1, lon: -4.6, altFt: 28000, gsKt: 430, hdg: 110, time: t },
+        { id: 'p4', name: 'Chris D', callsign: 'NDK577', aircraft: 'A321', dep: 'LEBL', arr: 'EGKK', lat: 42.4, lon: 2.4, altFt: 31000, gsKt: 445, hdg: 5, time: t },
+        { id: 'p5', name: 'Riley T', callsign: 'NDK305', aircraft: 'B789', dep: 'LOWW', arr: 'KJFK', lat: 48.4, lon: 15.2, altFt: 24000, gsKt: 410, hdg: 290, time: t },
+      ];
+      const n = state.trafficN ?? 5;
+      return json(res, 200, { available: true, pilots: all.slice(0, n) });
+    }
     if (p === '/api/gsx/probe') return json(res, 200, { ok: false });
     if (p === '/api/gsx/charges' && req.method === 'POST') {
       const ok = !state.flight.closed && addAirportCharges(state.flight, new Date().toISOString());
