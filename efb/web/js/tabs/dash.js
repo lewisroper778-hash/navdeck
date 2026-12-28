@@ -128,6 +128,6 @@ function render(el) {
 export default {
   deps: ['flight', 'history', 'settings'],
   render(el) { render(el); loadLand().then(() => { if (root === el && el.isConnected) render(el); }); },
-  live() { if (Date.now() - lastGlobe < 2000) return; lastGlobe = Date.now(); if (root?.isConnected && heroMap) heroMap.innerHTML = globeSvg(S.flight, S.sim, trafficNow(), GLOBE); },
+  live() { if (document.hidden || Date.now() - lastGlobe < 3000) return; lastGlobe = Date.now(); if (root?.isConnected && heroMap) heroMap.innerHTML = globeSvg(S.flight, S.sim, trafficNow(), GLOBE); },
   traffic() { if (root?.isConnected) render(root); },
 };

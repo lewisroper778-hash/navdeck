@@ -173,6 +173,7 @@ function simStep(action) {
     notify('Engine 1 hydraulic pump fault', 'Reported to the NAVDECK faults channel.', 'bad'); pushDoc('flight');
     setTimeout(() => { x.discord = new Date().toISOString(); pushDoc('flight'); }, 300);
   }
+  else if (action === 'crash') { f.crash = { time: iso, reason: 'The simulator reported a crash', lat: sim.lat, lon: sim.lon, altFt: sim.altFt }; notify('Aircraft lost', 'The simulator reported a crash.', 'bad'); pushDoc('flight'); }
   else if (action === 'goaround') { f.goArounds.push({ time: iso, raFt: 410, reason: '', remark: '' }); notify('Go-around detected', 'A reason is required before closing', 'warn'); pushDoc('flight'); }
   else if (action === 'on') {
     f.times.on = iso; f.fuel.on = 5290;
@@ -217,7 +218,8 @@ http.createServer(async (req, res) => {
       body.ops.forEach(op => {
         if (body.doc === 'safety') {   // as on the host: a closed report is locked; reports are opened through /api/safety/open
           const r = state.safety.reports[op.path[1]];
-          if (op.path[0] !== 'reports' || !r || r.status === 'closed' || (op.path.length === 2 && op.op !== 'del')) return;
+          if (op.path[0] !== 'reports' || !r || (op.path.length === 2 && op.op !== 'del')) return;
+          if (r.status === 'closed' && op.path[2] !== 'review') return;   // submitted: only the safety team's review
         }
         applyOp(state[body.doc], op);
       });
@@ -330,6 +332,7 @@ http.createServer(async (req, res) => {
       if (!(f.flaps && f.flaps.takeoff && f.flaps.landing)) return json(res, 400, { error: 'Enter the takeoff and landing flap settings first.' });
       const mine = Object.values(state.safety.reports).filter(r => r.flight && r.flight.id === f.id && r.status === 'closed').map(r => r.type);
       const need = [];
+      if (f.crash) need.push(['crash', 'Accident, hull loss']);
       if ((f.goArounds || []).length) need.push(['unstable', 'Unstable approach / go-around']);
       if (f.landing && f.landing.rate >= (state.settings.hardLandingFpm || 600)) need.push(['hardlanding', 'Hard landing / tailstrike']);
       const minFuel = state.settings.minLandingFuelKg || 1500, dep = f.fuel && (f.fuel.out ?? f.fuel.planRamp);

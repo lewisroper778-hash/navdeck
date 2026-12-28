@@ -5,6 +5,8 @@ import { geoOrthographic, geoPath, geoGraticule10, geoDistance, feature } from '
 import { aircraftAt } from './route-map.js';
 
 let land = null, landReady = null;
+// the sphere, grid and coastlines only change when the view changes: drawn once and kept (saves work on every update)
+const still = { key: '', svg: '' };
 export function loadLand() {
   if (!landReady) landReady = fetch('data/land-50m.json').then(r => r.json()).then(t => { land = feature(t, t.objects.land); return land; }).catch(() => null);
   return landReady;
@@ -14,6 +16,14 @@ const PLANE = 'M0-11 2.6-2.8 11 1.6v2.6L2.6 1.8 1.8 8l3.6 2.6v1.8L0 11.2-5.4 12.
 const OTHER = 'M0-8 2-2 8 1v2L2 1l-.7 5 2.7 2v1.4L0 8.5-4 9.4V8l2.7-2L-2 1l-6 2V1l6-3z';
 const ok = p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]);
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function stillLayers(path, key) {
+  if (still.key !== key) {
+    still.key = key;
+    still.svg = `<path d="${path({ type: 'Sphere' })}" class="gl-sphere"/><path d="${path(geoGraticule10())}" class="gl-grat"/>${land ? `<path d="${path(land)}" class="gl-land"/>` : ''}`;
+  }
+  return still.svg;
+}
 
 // [lon, lat] points of the planned route: departure, the fixes, arrival.
 export function routeLonLat(f) {
@@ -70,9 +80,7 @@ export function globeSvg(f, sim, others = [], { w = 1200, h = 520, home = [-1, 5
   <defs><radialGradient id="gl-sea" cx="60%" cy="65%" r="70%"><stop offset="0" stop-color="var(--gl-sea1)"/><stop offset="1" stop-color="var(--gl-sea2)"/></radialGradient>
   <radialGradient id="gl-halo" cx="${cx}" cy="${cy}" r="${r + 40}" gradientUnits="userSpaceOnUse"><stop offset=".92" stop-color="var(--accent)" stop-opacity="0"/><stop offset=".945" stop-color="var(--accent)" stop-opacity=".16"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></radialGradient></defs>
   <circle cx="${cx}" cy="${cy}" r="${r + 40}" fill="url(#gl-halo)"/>
-  <path d="${path({ type: 'Sphere' })}" class="gl-sphere"/>
-  <path d="${path(geoGraticule10())}" class="gl-grat"/>
-  ${land ? `<path d="${path(land)}" class="gl-land"/>` : ''}
+  ${stillLayers(path, [rot, r, cx, cy, w, h, !!land].join(','))}
   <path d="${line(ahead)}" class="gl-ahead"/><path d="${line(flown)}" class="gl-flown"/>
   ${labels}${ends}${others_}${plane}
 </svg>`;

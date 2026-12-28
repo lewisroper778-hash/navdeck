@@ -36,5 +36,5 @@ async function poll(onChange) {
 export function startTraffic(onChange) {
   if (timer) return;
   poll(onChange);
-  timer = setInterval(() => poll(onChange), POLL_MS);
+  timer = setInterval(() => { if (!document.hidden) poll(onChange); }, POLL_MS);
 }

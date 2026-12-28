@@ -495,7 +495,10 @@ async function start() {
     if (doc === 'settings' && !activeTabs().some(t => t.on && t.id === (SUB_PAGES[currentId] || currentId))) { const id = currentId; currentId = ''; go(id); }
     refresh(doc);
   });
-  on('sim', sim => { renderLive(); renderStrip(); if (current?.live) current.live(sim); });
+  // while the EFB is in the background (another window in front, the iPad screen off) nothing is redrawn: it costs the sim nothing
+  let lastStrip = 0;
+  on('sim', sim => { if (document.hidden) return; renderLive(); if (Date.now() - lastStrip > 2000) { lastStrip = Date.now(); renderStrip(); } if (current?.live) current.live(sim); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { renderStrip(); if (current?.live) current.live(S.sim); } });
   window.addEventListener('hashchange', () => go(location.hash.slice(1)));
 
   renderTopbar();
@@ -507,7 +510,7 @@ async function start() {
   offerRestore().finally(askPilotName);   // a fresh install with a backup: restore first (it brings the name back too)
   watchUpdates();
   tickClock();
-  setInterval(() => { tickClock(); if (current?.tick) current.tick(); }, 1000);
+  setInterval(() => { if (document.hidden) return; tickClock(); if (current?.tick) current.tick(); }, 1000);
   setInterval(renderStrip, 15000);
   window.addEventListener('resize', () => renderStrip());
   setInterval(checkSimbrief, 180000);

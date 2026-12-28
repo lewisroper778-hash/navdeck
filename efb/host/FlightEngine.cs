@@ -133,6 +133,12 @@ internal sealed class FlightEngine
             var closed = f["closed"] is JsonObject;
             var times = Obj(f, "times");
             var fuel = Obj(f, "fuel");
+            // 3.1: the simulator's crash flag during a flight (after off blocks): the aircraft is lost, a hull loss report is needed
+            if (s.Crashed && !closed && f["crash"] is null && times["out"] is not null && !string.IsNullOrEmpty(J.Str(f["dep"])))
+            {
+                RecordCrash(f, s, now, "The simulator reported a crash");
+                changed = true;
+            }
 
             _lastOnGround = s.OnGround;
             if (!closed) Ride(f, s, now);

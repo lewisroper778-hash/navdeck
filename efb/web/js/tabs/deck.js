@@ -218,5 +218,5 @@ export default {
   mount(el) { root = el; render(); },
   update() { render(); },
   unmount() { root = null; },
-  live() { if (Date.now() - last < 900) return; last = Date.now(); render(); },
+  live() { if (document.hidden || Date.now() - last < 1000) return; last = Date.now(); render(); },
 };

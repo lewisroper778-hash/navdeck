@@ -386,7 +386,7 @@ async function sign(page) {
     await page.waitForSelector('.asr-ref dd:has-text("Submitted")');
     await page.waitForFunction(() => fetch('/api/state').then(r => r.json()).then(s => Object.values(s.safety.reports).some(r => r.status === 'closed' && r.discord)), null, { timeout: 8000 }).catch(() => {});
     check(true, 'submitted safety report posted to Discord');
-    check(await page.locator('.asr textarea, .asr select, .asr-foot button:has-text("Sign and submit")').count() === 0, 'a submitted report is locked');
+    check(await page.locator('.asr textarea:not(.asr-review *), .asr select:not(.asr-review *), .asr-foot button:has-text("Sign and submit")').count() === 0 && await page.locator('.asr-review').count() === 1, 'a submitted report is locked, apart from the safety team review');
     const lockedTry = await page.evaluate(async () => {
       const s = await fetch('/api/state').then(r => r.json()); const id = Object.keys(s.safety.reports)[0];
       await fetch('/api/patch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ doc: 'safety', ops: [{ op: 'set', path: ['reports', id, 'narrative'], value: 'changed' }] }) });
@@ -791,6 +791,34 @@ async function sign(page) {
       await np.click('.seg button:has-text("Real world")'); await np.waitForTimeout(600);
       await go('logbook');
       check(await np.locator('.lb-tbl tbody tr').count() >= 1, 'the Logbook lists the flights');
+      const crash = await np.evaluate(() => Promise.all([import('/js/safety-types.js'), import('/js/asr-form.js')]).then(([t, a]) => [
+        t.requiredReports({ id: 'x', goArounds: [], crash: { reason: 'The simulator reported a crash' } }, {}, {}).map(r => r.type).join(','),
+        a.asrFields({ crash: { reason: 'Touchdown at 900 fpm destroyed the aircraft' }, times: {}, fuel: {}, crew: [] }, {}, [], 'crash').fields.occClass,
+        a.asrFields({ times: {}, fuel: {}, crew: [], approach: { stable: false, score: 62, gates: [{ ft: 1000, ias: 151, vs: -900, stable: true }, { ft: 500, ias: 160, vs: -1300, stable: false, reasons: ['sink rate'] }] }, landing: { distFt: 2480, runway: '27L', offsetFt: 1 } }, {}).fields]));
+      check(crash[0] === 'crash' && crash[1] === 'Accident, hull loss', 'a crash needs a hull loss report before the flight can close: ' + JSON.stringify(crash.slice(0, 2)));
+      check(/151 kt/.test(crash[2].gate1000) && /not stable \(sink rate\)/.test(crash[2].gate500) && /^No, approach score 62/.test(crash[2].stable) && /2,480 ft past the threshold of runway 27L, on the centreline/.test(crash[2].touchdown),
+        'the report is filled in with the approach gates, stability and touchdown point: ' + JSON.stringify([crash[2].gate500, crash[2].touchdown]));
+      await go('asr', 900);
+      await np.click('.asr-tabs a:has-text("My reports")'); await np.waitForTimeout(300);
+      check(await np.locator('.asr-trend .asr-bar').count() === 12, 'My reports shows the reports by kind over 12 months');
+      await np.locator('.asr-row').first().click(); await np.waitForTimeout(400);
+      if (await np.locator('.asr-ref dd:has-text("Submitted")').count()) {
+        await np.fill('.asr-review textarea', 'Reviewed with the pilot. Gust factor briefing added to the A320 notes.');
+        await np.fill('.asr-review input', 'Safety team');
+        await np.click('.asr-review button:has-text("Save the review")'); await np.waitForTimeout(600);
+        check(/Gust factor briefing/.test(await np.locator('.asr-review').innerText()), 'the safety team can reply to a submitted report');
+      } else check(true, 'the safety team can reply to a submitted report (no submitted report open)');
+      await np.close();
+    }
+    {
+      const np = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      np.on('pageerror', e => errors.push('photos: ' + e.message));
+      await np.goto(BASE + '/#asr'); await np.waitForSelector('.asr'); await np.waitForTimeout(500);
+      const draft = np.locator('.asr-ref dd:has-text("Draft")');
+      if (!(await draft.count())) { await np.click('.asr-chk:has-text("Icing")'); await np.waitForSelector('.asr-ref dd:has-text("Draft")'); }
+      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC', 'base64');
+      await np.setInputFiles('.asr-add input', { name: 'sim.png', mimeType: 'image/png', buffer: png }); await np.waitForTimeout(800);
+      check(await np.locator('.asr-photos figure img').count() === 1, 'a screenshot can be added to the report');
       await np.close();
     }
     check(errors.length === 0, 'no script errors' + (errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''));

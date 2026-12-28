@@ -28,7 +28,7 @@ export async function openReport(typeId) {
     if (v !== '' && v != null) fields[fd.k] = v;
   }
   // 3.1: every new report is the airline Air Safety Report form, filled in from the flight
-  const form = asrFields(f, S.sim, OCCURRENCE_FOR_TYPE[type.id] || []);
+  const form = asrFields(f, S.sim, OCCURRENCE_FOR_TYPE[type.id] || [], type.id);
   Object.assign(fields, form.fields); Object.assign(labels, form.labels);
   const r = await api('/api/safety/open', { method: 'POST', body: {
     type: type.id, typeName: type.id === 'asr' ? 'Air Safety Report' : 'Air Safety Report: ' + type.name, openedBy: f.crew?.find(c => c.role === 'PIC')?.name || S.settings.picName || '',
@@ -197,6 +197,37 @@ function legacyDraw() {
         'Open a report for anything that affected safety. Complete it, then sign and close it. Closed reports are locked and posted to the NAVDECK Discord.'))));
 }
 
+// ---------------------------------------------------------------- report trends (3.1)
+// Reports by kind over the last 12 months, as stacked bars: what keeps happening.
+const KINDS = [
+  ['Go-arounds and approaches', '#7fb2ff', r => /go-around|unstable/i.test(kindText(r))],
+  ['Hard landings', '#ffb547', r => /hard landing|tail strike|long or deep|abnormal runway/i.test(kindText(r))],
+  ['Fuel', '#ffd36b', r => /fuel/i.test(kindText(r))],
+  ['Weather', '#5fe0a0', r => /wind|turbulence|icing|lightning|visibility|gust/i.test(kindText(r))],
+  ['Hull loss', '#ff6b6b', r => r.type === 'crash' || /hull loss/i.test(r.fields?.occClass || '')],
+  ['Other', '#8a96a3', () => true],
+];
+const kindText = r => [r.type, r.typeName, r.fields?.occurrences].join(' ');
+const kindOf = r => (r.type === 'crash' || /hull loss/i.test(r.fields?.occClass || '') ? KINDS[4] : KINDS.find(k => k[2](r)));
+function trends(all) {
+  if (!all.length) return null;
+  const months = [];
+  const d = new Date(); d.setUTCDate(1);
+  for (let i = 11; i >= 0; i--) { const m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1)); months.push(m.toISOString().slice(0, 7)); }
+  const counts = months.map(m => { const c = new Map(); for (const r of all) if (String(r.openedAt).slice(0, 7) === m) { const k = kindOf(r)[0]; c.set(k, (c.get(k) || 0) + 1); } return c; });
+  const max = Math.max(1, ...counts.map(c => [...c.values()].reduce((a, b) => a + b, 0)));
+  const used = KINDS.filter(k => counts.some(c => c.has(k[0])));
+  const name = m => new Date(m + '-01T00:00:00Z').toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' });
+  return h('div', { class: 'card asr-trend' }, h('h3', null, 'Reports over the last 12 months', h('span', { class: 'spacer' }), h('small', null, `${all.length} in all`)),
+    h('div', { class: 'asr-bars' }, months.map((m, i) => {
+      const c = counts[i], n = [...c.values()].reduce((a, b) => a + b, 0);
+      return h('div', { class: 'asr-bar', title: `${name(m)}: ${n} report${n === 1 ? '' : 's'}` },
+        h('div', { class: 'stack', style: { height: (n / max * 100) + '%' } }, KINDS.filter(k => c.has(k[0])).map(k => h('i', { style: { flex: String(c.get(k[0])), background: k[1] } }))),
+        h('small', null, name(m)));
+    })),
+    h('div', { class: 'asr-legend' }, used.map(k => h('span', null, h('i', { style: { background: k[1] } }), k[0]))));
+}
+
 // ---------------------------------------------------------------- the page (3.1)
 // Opens on the report: a report this flight needs first, then the newest open one, otherwise a new Air Safety Report
 // for the flight (created when you first fill something in). "My reports" lists every report.
@@ -221,7 +252,7 @@ function draw() {
     root.replaceChildren(
       h('div', { class: 'page-head' }, h('h2', null, 'Air Safety Reports'), h('span', { class: 'spacer' }), h('button', { class: 'btn primary', onclick: () => { view = 'report'; selected = ''; draw(); } }, 'New report'),
         h('p', { class: 'sub' }, 'Every report you have filed. Open reports can still be changed; submitted ones are locked.')),
-      tabs, dueBanner,
+      tabs, dueBanner, trends(all),
       h('div', { class: 'card asr-list' }, list.length ? list.map(r => h('button', { class: 'asr-row', onclick: () => { selected = r.id; view = 'report'; draw(); } },
         h('b', null, r.number), h('div', null, (r.fields?.occurrences || r.typeName || '').split(',').slice(0, 2).join(', ') || r.typeName, h('small', null, `${r.flight?.flightNo || '--'} ${r.flight?.dep ? r.flight.dep + ' to ' + r.flight.arr : ''}, ${fmtDate(r.openedAt)}`)),
         h('span', { class: 'muted' }, r.status === 'closed' ? 'Submitted ' + fmtDate(r.closed?.time) : 'Opened ' + fmtDate(r.openedAt)),
@@ -231,7 +262,9 @@ function draw() {
   }
   if (current && !isAsrForm(current)) { root.replaceChildren(tabs, legacyEditor(current)); return; }
   root.replaceChildren(dueBanner || '', asrEditor({
-    report: current, flight: S.flight, sim: S.sim, tabs, preset: firstDue ? (OCCURRENCE_FOR_TYPE[firstDue.type] || []) : [], why: firstDue?.why,
+    report: current, flight: S.flight, sim: S.sim, tabs, preset: firstDue ? (OCCURRENCE_FOR_TYPE[firstDue.type] || []) : [], why: firstDue?.why, type: firstDue?.type || '',
+    savePhotos: (r, list) => set('safety', path(r, 'photos'), list),
+    saveReview: (r, rv) => set('safety', path(r, 'review'), rv),
     start: async () => openReport(firstDue?.type || 'asr'),
     save: (r, key, value, label) => { set('safety', path(r, 'fields', key), value); if (label && r.labels?.[key] !== label) set('safety', path(r, 'labels', key), label); },
     saveNarrative: (r, v) => set('safety', path(r, 'narrative'), v),

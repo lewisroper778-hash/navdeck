@@ -414,6 +414,9 @@ internal sealed class Store : IDisposable
     public List<RequiredReport> RequiredSafety(JsonObject f)
     {
         var need = new List<(string Type, string Name, string Why)>();
+        // 3.1: a crash (the simulator's crash flag, or a touchdown that destroyed the aircraft) needs a hull loss report
+        if (f["crash"] is JsonObject crash)
+            need.Add(("crash", "Accident, hull loss", J.Str(crash["reason"]) is { Length: > 0 } why ? why.ToLowerInvariant() : "the aircraft was destroyed"));
         if (f["goArounds"] is JsonArray ga && ga.Count > 0)
             need.Add(("unstable", "Unstable approach / go-around", ga.Count == 1 ? "go-around detected" : $"{ga.Count} go-arounds detected"));
         if (J.Num(f["landing"]?["rate"]) is { } rate && rate >= HardLandingFpm)
@@ -435,10 +438,26 @@ internal sealed class Store : IDisposable
         if (op["path"] is not JsonArray path || path.Count < 2 || J.Str(path[0]) != "reports") return false;
         var report = SafetyReports[J.Str(path[1])] as JsonObject;
         if (report is null) return false;                                   // reports are opened through OpenSafety
-        if (J.Str(report["status"]) == "closed") return false;
+        // a submitted report is locked, except for the safety team's review (3.1)
+        if (J.Str(report["status"]) == "closed") return path.Count >= 3 && J.Str(path[2]) == "review" && J.Str(op["op"]) == "set";
         if (path.Count == 2) return J.Str(op["op"]) == "del";               // only whole-report delete while open
         var key = J.Str(path[2]);
-        return key is "fields" or "narrative" or "severity" or "title" or "flight";
+        if (key == "photos") return PhotosOk(op);
+        return key is "fields" or "narrative" or "severity" or "title" or "flight" or "labels";
+    }
+
+    // Photos on a report: up to 4 JPEG or PNG pictures, each under 600 KB (the app shrinks them before saving).
+    private static bool PhotosOk(JsonObject op)
+    {
+        if (J.Str(op["op"]) == "del") return true;
+        static bool One(JsonNode? n) => n is JsonObject p && J.Str(p["data"]) is var d && d.Length < 820_000
+            && (d.StartsWith("data:image/jpeg;base64,", StringComparison.Ordinal) || d.StartsWith("data:image/png;base64,", StringComparison.Ordinal));
+        return op["value"] switch
+        {
+            JsonArray a => a.Count <= 4 && a.All(One),
+            JsonObject o => One(o),
+            _ => false,
+        };
     }
 
     public JsonObject OpenSafety(JsonObject request, DateTime now)

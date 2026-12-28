@@ -1642,3 +1642,20 @@ body, #app { background: var(--bg); }
 .dk-st b { white-space: nowrap; }
 .dk-outrow { gap: 16px; } .dk-wind svg { width: 108px; }
 .dk-kv b { white-space: nowrap; font-size: 20px; }
+.asr-photos { display: flex; flex-wrap: wrap; gap: 12px; }
+.asr-photos figure { position: relative; margin: 0; width: 180px; height: 120px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+.asr-photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.asr-photos figure .icon-btn { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; background: rgba(0, 0, 0, .6); color: #fff; }
+.asr-add { width: 180px; height: 120px; border-radius: 10px; border: 1.5px dashed var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--muted); cursor: pointer; }
+.asr-add:hover { border-color: var(--accent); color: var(--accent); } .asr-add b { font-size: 26px; font-weight: 400; }
+.asr-review { padding: 18px 20px; border-radius: 12px; background: color-mix(in srgb, var(--info) 6%, var(--panel-2)); border: 1px solid color-mix(in srgb, var(--info) 30%, transparent); }
+.asr-rv { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 20px; margin-bottom: 12px; }
+.asr-rv p { line-height: 1.55; } .asr-rv b { display: block; margin-bottom: 8px; }
+.asr-trend { margin-bottom: 14px; }
+.asr-bars { display: flex; align-items: flex-end; gap: 10px; height: 150px; }
+.asr-bar { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; }
+.asr-bar .stack { width: 100%; display: flex; flex-direction: column-reverse; border-radius: 5px 5px 0 0; overflow: hidden; min-height: 0; }
+.asr-bar .stack i { display: block; min-height: 3px; }
+.asr-bar small { color: var(--muted); font-size: 11px; }
+.asr-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; color: var(--prose); font-size: 12.5px; }
+.asr-legend span { display: flex; align-items: center; gap: 6px; } .asr-legend i { width: 10px; height: 10px; border-radius: 3px; }
