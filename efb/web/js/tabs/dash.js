@@ -11,6 +11,8 @@ import { aircraftName } from '../aircraft-types.js';
 import { flightProgress } from '../progress.js';
 
 let root = null, heroMap = null, lastGlobe = 0;
+// the Earth seen from orbit: its curve across the top right, the flight on its face
+const GLOBE = { w: 1200, h: 520, maxR: 1.5, lift: 45, cxk: 0.8 };
 
 const z = iso => (iso ? fmtT(iso) + 'Z' : '--');
 const unit = (v, u) => [v, u && h('small', null, ' ' + u)];
@@ -69,7 +71,7 @@ function hero() {
     stat(live ? 'Fuel on board' : 'Block fuel', fmtW(live ? s.fobKg : f.fuel.planRamp)),
   ].filter(Boolean) : [];
   const p = f.dep ? flightProgress(f) : 0;
-  heroMap = h('div', { class: 'ds-globe', html: globeSvg(f, s, trafficNow(), { w: 1200, h: 520 }) });
+  heroMap = h('div', { class: 'ds-globe', html: globeSvg(f, s, trafficNow(), GLOBE) });
   const n = trafficCount();
   return h('section', { class: 'ds-hero' },
     heroMap,
@@ -126,6 +128,6 @@ function render(el) {
 export default {
   deps: ['flight', 'history', 'settings'],
   render(el) { render(el); loadLand().then(() => { if (root === el && el.isConnected) render(el); }); },
-  live() { if (Date.now() - lastGlobe < 2000) return; lastGlobe = Date.now(); if (root?.isConnected && heroMap) heroMap.innerHTML = globeSvg(S.flight, S.sim, trafficNow(), { w: 1200, h: 520 }); },
+  live() { if (Date.now() - lastGlobe < 2000) return; lastGlobe = Date.now(); if (root?.isConnected && heroMap) heroMap.innerHTML = globeSvg(S.flight, S.sim, trafficNow(), GLOBE); },
   traffic() { if (root?.isConnected) render(root); },
 };

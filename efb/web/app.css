@@ -1572,3 +1572,7 @@ body, #app { background: var(--bg); }
 .sb-tbl .r { text-align: right; font-variant-numeric: tabular-nums; }
 .sb-tbl tr.passed td { color: var(--muted); }
 .sb-tbl .tag { margin-left: 8px; }
+.sb-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px; }
+.sb-bar { width: 120px; height: 6px; border-radius: 3px; background: var(--panel-3); overflow: hidden; margin-left: auto; }
+.sb-bar i { display: block; height: 100%; background: var(--good); } .sb-bar.over i { background: var(--bad); }
+@media (max-width: 1000px) { .sb-two { grid-template-columns: 1fr; } }

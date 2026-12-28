@@ -7,6 +7,8 @@ import { loadLatestSimbrief, newFromSimbrief } from '../actions.js';
 import { globeSvg, loadLand } from '../globe.js';
 import { aircraftName } from '../aircraft-types.js';
 import { newPlanChip } from './dash.js';
+import { weatherCard } from '../weather.js';
+import { openCharts } from './charts.js';
 
 const z = iso => (iso ? fmtT(iso) + 'Z' : '--');
 const stat = (k, v, u) => h('div', { class: 'ds-stat' }, h('span', null, k), h('b', null, v ?? '--', u && h('small', null, ' ' + u)));
@@ -37,9 +39,8 @@ function render(el) {
       newPlanChip(),
       h('p', { class: 'sub' }, `${f.depName || f.dep} to ${f.arrName || f.arr}.${t.std ? ' Scheduled off blocks ' + z(t.std) + '.' : ''}`)),
     h('nav', { class: 'sb-tabs' },
-      [['summary', 'Summary'], ['plan', 'Flight plan']].map(([k, l]) => h('a', { href: '#simbrief', class: tab === k ? 'on' : '', onclick: e => { e.preventDefault(); tab = k; render(el); } }, l)),
-      [['Fuel and weights', '#preflight/loads'], ['Weather', '#weather'], ['Charts', '#charts']].map(([l, href]) => h('a', { href }, l))),
-    tab === 'plan' ? planTable(f) : [
+      [['summary', 'Summary'], ['plan', 'Flight plan'], ['fuel', 'Fuel and weights'], ['wx', 'Weather'], ['charts', 'Charts']].map(([k, l]) => h('a', { href: '#simbrief', class: tab === k ? 'on' : '', onclick: e => { e.preventDefault(); tab = k; render(el); } }, l))),
+    tab === 'plan' ? planTable(f) : tab === 'fuel' ? fuelTab(f) : tab === 'wx' ? weatherCard() : tab === 'charts' ? chartsTab(f) : [
     h('section', { class: 'card sb-hero' },
       h('div', { class: 'ds-globe', html: globeSvg(f, S.sim, [], { w: 1200, h: 470, maxR: 1.5, lift: 45, cxk: 0.8 }) }),
       h('div', { class: 'sb-front' },
@@ -85,3 +86,33 @@ function planTable(f) {
 }
 
 export default { deps: ['flight', 'settings'], render(el) { render(el); loadLand().then(() => { if (el.isConnected) render(el); }); } };
+
+// Fuel and weights from the plan: the fuel figures, then the weights against their limits.
+function fuelTab(f) {
+  const fu = f.fuel, p = f.plan || {};
+  const row = (k, v, note) => h('tr', null, h('td', null, k), h('td', { class: 'r' }, h('b', null, v)), h('td', { class: 'muted' }, note || ''));
+  const wt = (k, est, max) => h('tr', null, h('td', null, k), h('td', { class: 'r' }, h('b', null, fmtW(est))), h('td', { class: 'r' }, fmtW(max)),
+    h('td', null, est != null && max ? h('div', { class: 'sb-bar' + (est > max ? ' over' : '') }, h('i', { style: { width: Math.min(100, est / max * 100) + '%' } })) : ''),
+    h('td', { class: 'r ' + (est > max ? 'bad' : 'muted') }, est != null && max ? (est > max ? 'over by ' + fmtW(est - max) : fmtW(max - est) + ' spare') : ''));
+  const pax = f.load?.final?.pax ?? f.load?.booked ?? p.pax;
+  return h('div', { class: 'sb-two' },
+    h('div', { class: 'card' }, h('h3', null, 'Fuel'),
+      h('table', { class: 'tbl sb-tbl' }, h('tbody', null,
+        row('Taxi', fmtW(fu.planTaxi)), row('Trip', fmtW(fu.planTrip), `${f.dep} to ${f.arr}`), row('Alternate', fmtW(fu.planAltn), f.altn ? 'to ' + f.altn : ''),
+        row('Final reserve', fmtW(fu.planReserve)), row('Take-off fuel', fmtW(fu.planTakeoff)), row('Block fuel', fmtW(fu.planRamp), 'at the gate'),
+        row('Landing fuel', fmtW(fu.planLanding), 'planned on arrival')))),
+    h('div', { class: 'card' }, h('h3', null, 'Weights', h('span', { class: 'spacer' }), h('small', null, pax != null ? `${num(pax)} passengers, ${num(p.cargo || 0)} kg cargo` : '')),
+      h('table', { class: 'tbl sb-tbl' }, h('thead', null, h('tr', null, ['', 'Planned', 'Maximum', '', ''].map(t => h('th', { class: t ? 'r' : '' }, t)))),
+        h('tbody', null, h('tr', null, h('td', null, 'Empty weight'), h('td', { class: 'r' }, h('b', null, fmtW(p.oew))), h('td'), h('td'), h('td')),
+          wt('Zero fuel weight', p.estZfw, p.maxZfw), wt('Take-off weight', p.estTow, p.maxTow), wt('Landing weight', p.estLdw, p.maxLdw))),
+      h('p', { class: 'muted', style: { marginTop: '12px' } }, 'From your SimBrief plan. The final load sheet is signed at pushback in Flight Centre.')));
+}
+
+// Charts for each airport of the plan, from ChartFox.
+function chartsTab(f) {
+  const apts = [['Departure', f.dep, f.depName, f.depRwy], ['Arrival', f.arr, f.arrName, f.arrRwy], ['Alternate', f.altn, f.altnName]].filter(a => a[1]);
+  return h('div', { class: 'sb-apts' }, apts.map(([kind, code, name, rwy]) => h('div', { class: 'card ch-apt' },
+    h('div', { class: 'sb-apt-top' }, h('span', null, kind), rwy && h('span', { class: 'tag accent' }, 'Runway ' + rwy)),
+    h('div', { class: 'sb-apt-mid' }, h('b', null, code)), h('small', { class: 'muted' }, name || ''),
+    h('div', { class: 'row', style: { marginTop: '16px' } }, h('button', { class: 'btn primary', onclick: () => openCharts(code) }, 'Open charts')))));
+}
