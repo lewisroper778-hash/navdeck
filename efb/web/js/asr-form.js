@@ -7,7 +7,7 @@ export const FORM = 'asr31';
 export const isAsrForm = r => r?.fields?.form === FORM;
 
 export const REPORT_TYPES = ['Air Safety Report (ASR)', 'Ground Occurrence Report', 'Cabin Safety Report', 'Technical Report', 'Fatigue Report', 'Security Report'];
-export const OCC_CLASSES = ['Occurrence', 'Incident', 'Serious incident', 'Accident'];
+export const OCC_CLASSES = ['Occurrence', 'Incident', 'Serious incident', 'Accident', 'Accident, hull loss'];
 export const PHASES = ['Parked', 'Pushback', 'Taxi out', 'Take-off', 'Initial climb', 'Climb', 'Cruise', 'Descent', 'Approach', 'Landing, touchdown', 'Landing roll', 'Taxi in'];
 export const LIGHT = ['Day', 'Night', 'Dawn', 'Dusk'];
 export const SURFACE = ['Dry', 'Wet', 'Standing water', 'Snow or slush', 'Ice', 'Not applicable'];
