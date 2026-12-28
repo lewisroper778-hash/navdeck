@@ -1,5 +1,5 @@
 #define MyAppName "NAVDECK EFB"
-#define MyAppVersion "3.1.1"
+#define MyAppVersion "3.1.0"
 #define MyAppPublisher "NAVDECK"
 #define MyAppExeName "NavdeckEFB.exe"
 
