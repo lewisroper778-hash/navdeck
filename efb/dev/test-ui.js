@@ -46,6 +46,7 @@ async function sign(page) {
           polyline: () => chain(),
         };
       })();` }));
+    await ctx.route('**/vendor/maplibre/**', route => route.abort());   // the detailed map is never reachable in this run
     page.on('pageerror', e => errors.push('pageerror: ' + e.message));
     page.on('console', m => { if (m.type() === 'error' && !/pdf\.min\.js|Failed to load resource/.test(m.text())) errors.push('console: ' + m.text()); });
     const shot = name => page.screenshot({ path: path.join(OUT, name + '.png') });
@@ -774,7 +775,9 @@ async function sign(page) {
       await np.goto(BASE + '/#dash'); await np.waitForSelector('.dash'); await np.waitForTimeout(1200);
       check(await np.locator('.ds-globe svg .gl-land').count() === 1 && await np.locator('.ds-totals .ds-stat').count() === 5, 'the Dashboard shows the globe and your totals');
       check(/NAVDECK pilots flying now/.test(await np.locator('.ds-chips').innerText()), 'the Dashboard says how many NAVDECK pilots are flying');
-      await go('map', 1500);
+      await np.route(/openfreemap\.org|arcgisonline/, route => route.abort());
+      await go('map', 3000);
+      check(await np.locator('.lm-note:visible').count() === 1 && await np.locator('.leaflet-land-pane canvas').count() === 1, 'the Live Map falls back to NAVDECK\'s own map when the map service cannot be reached');
       check(await np.locator('.lm-card').count() === 1 && await np.locator('.lm-plane.other').count() === 5, 'the Live Map shows the flight card and the other NAVDECK pilots');
       await np.click('.lm-btn:has-text("NAVDECK")'); await np.waitForTimeout(300);
       check(await np.locator('.lm-plane.other').count() === 0, 'the other pilots can be hidden');

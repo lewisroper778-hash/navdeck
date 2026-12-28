@@ -69,6 +69,23 @@ jobs:
           Copy-Item leaflet-tmp/package/LICENSE efb/web/vendor/leaflet/LICENSE.txt
           if (!(Test-Path efb/web/vendor/leaflet/leaflet.js)) { throw 'Leaflet was not bundled' }
 
+      - name: Bundle the map engine (MapLibre) for the Live Map
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path efb/web/vendor/maplibre, maplibre-tmp, mlplugin-tmp | Out-Null
+          Push-Location maplibre-tmp
+          npm pack maplibre-gl@5.24.2 --silent
+          tar -xzf (Get-ChildItem *.tgz | Select-Object -First 1).Name
+          Pop-Location
+          Push-Location mlplugin-tmp
+          npm pack '@maplibre/maplibre-gl-leaflet@0.1.4' --silent
+          tar -xzf (Get-ChildItem *.tgz | Select-Object -First 1).Name
+          Pop-Location
+          Copy-Item maplibre-tmp/package/dist/maplibre-gl.js, maplibre-tmp/package/dist/maplibre-gl.css, maplibre-tmp/package/dist/LICENSE.txt efb/web/vendor/maplibre/
+          Copy-Item mlplugin-tmp/package/leaflet-maplibre-gl.js efb/web/vendor/maplibre/
+          Copy-Item mlplugin-tmp/package/LICENSE efb/web/vendor/maplibre/leaflet-plugin-LICENSE.txt
+          foreach ($f in 'maplibre-gl.js', 'maplibre-gl.css', 'leaflet-maplibre-gl.js') { if (!(Test-Path "efb/web/vendor/maplibre/$f")) { throw "$f was not bundled" } }
+
       - name: Install .NET SDK
         uses: actions/setup-dotnet@v5
         with:
