@@ -1568,3 +1568,7 @@ body, #app { background: var(--bg); }
 #rail > .deck-foot { margin-top: auto; }
 .ds-chip.plan { gap: 10px; padding: 6px 6px 6px 12px; color: var(--accent); background: rgba(20,26,32,.92); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); }
 .ds-chips { z-index: 3; }
+.sb-plan-route { font: 500 14px/1.7 var(--mono); word-spacing: .3em; background: var(--well); border-radius: 9px; padding: 10px 14px; margin-bottom: 12px; }
+.sb-tbl .r { text-align: right; font-variant-numeric: tabular-nums; }
+.sb-tbl tr.passed td { color: var(--muted); }
+.sb-tbl .tag { margin-left: 8px; }

@@ -25,15 +25,15 @@ export function routeLonLat(f) {
 }
 
 // w, h: the size of the area; the globe is centred a little right of and below the route's middle, like a view from orbit.
-export function globeSvg(f, sim, others = [], { w = 1200, h = 520, home = [-1, 50] } = {}) {
+export function globeSvg(f, sim, others = [], { w = 1200, h = 520, home = [-1, 50], maxR = 9, lift: liftDeg = 33.4, cxk = 0.72 } = {}) {
   const route = routeLonLat(f);
   const me = aircraftAt(f, sim);
   const mid = route.length ? route[Math.floor(route.length / 2)] : me ? [me.pos[1], me.pos[0]] : home;
   const span = route.length > 1 ? Math.max(...route.map(p => geoDistance(p, mid))) : 0.12;   // radians from the middle to the farthest point
-  const r = Math.max(h * 1.05, Math.min(h * 9, (h * 0.3) / Math.max(0.01, Math.sin(Math.min(span, 1.2)))));
-  const cx = w * 0.72, cy = h * 0.52 + r * 0.55;
+  const r = Math.max(h * 1.05, Math.min(h * maxR, (h * 0.3) / Math.max(0.01, Math.sin(Math.min(span, 1.2)))));
+  const lift = liftDeg * Math.PI / 180;
+  const cx = w * cxk, cy = h * 0.52 + r * Math.sin(lift);
   // turn the globe so the route's middle is at the point of the sphere drawn at (cx, cy - r*0.55)
-  const lift = Math.asin(Math.min(0.95, 0.55));
   const rot = [-mid[0], -(mid[1] - lift * 180 / Math.PI)];
   const proj = geoOrthographic().rotate(rot).scale(r).translate([cx, cy]).clipAngle(90).precision(0.4);
   const path = geoPath(proj);
@@ -49,8 +49,11 @@ export function globeSvg(f, sim, others = [], { w = 1200, h = 520, home = [-1, 5
   const flown = flownTo ? [...route.slice(0, split + 1), flownTo] : route.slice(0, split + 1);
   const ahead = flownTo ? [flownTo, ...route.slice(split + 1)] : route.slice(split);
   const line = pts => (pts.length > 1 ? path({ type: 'LineString', coordinates: pts }) || '' : '');
-  const labels = fixes.filter((x, i) => x.type !== 'toc' && x.type !== 'tod' && x.type !== 'apt' && (fixes.length < 9 || i % Math.ceil(fixes.length / 8) === 0)).map(x => {
+  const placed = [route[0], route[route.length - 1]].filter(Boolean).map(P).filter(Boolean);
+  const labels = fixes.filter(x => x.type !== 'toc' && x.type !== 'tod' && x.type !== 'apt').map(x => {
     const v = P([x.lon, x.lat]);
+    if (!v || placed.some(q => Math.hypot(q[0] - v[0], q[1] - v[1]) < 34)) return '';
+    placed.push(v);
     return v ? `<circle cx="${v[0].toFixed(1)}" cy="${v[1].toFixed(1)}" r="2.4" class="gl-fix"/><text x="${(v[0] + 7).toFixed(1)}" y="${(v[1] + 4).toFixed(1)}" class="gl-lbl">${esc(x.ident)}</text>` : '';
   }).join('');
   const ends = [[f?.dep, route[0]], [f?.diversion?.to || f?.arr, route[route.length - 1]]].map(([code, p]) => {

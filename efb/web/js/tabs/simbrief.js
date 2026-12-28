@@ -1,6 +1,8 @@
 // SimBrief: the flight plan at a glance. Route, distance, times, level and fuel over the globe, then the three
 // airports with their runways and the aircraft and load. Import or replace the plan from here.
-import { S, h, num, fmtT, fmtDur, fmtW } from '../core.js';
+import { S, h, num, fmtT, fmtDur, fmtW, fmtAlt } from '../core.js';
+
+let tab = 'summary';
 import { loadLatestSimbrief, newFromSimbrief } from '../actions.js';
 import { globeSvg, loadLand } from '../globe.js';
 import { aircraftName } from '../aircraft-types.js';
@@ -34,10 +36,12 @@ function render(el) {
       h('button', { class: 'btn', onclick: newFromSimbrief }, 'Other options'),
       newPlanChip(),
       h('p', { class: 'sub' }, `${f.depName || f.dep} to ${f.arrName || f.arr}.${t.std ? ' Scheduled off blocks ' + z(t.std) + '.' : ''}`)),
-    h('nav', { class: 'sb-tabs' }, [['Summary', '#simbrief'], ['Route log', '#navlog'], ['Fuel and weights', '#preflight/loads'], ['Weather', '#weather'], ['Charts', '#charts']]
-      .map(([l, href], i) => h('a', { href, class: i ? '' : 'on' }, l))),
+    h('nav', { class: 'sb-tabs' },
+      [['summary', 'Summary'], ['plan', 'Flight plan']].map(([k, l]) => h('a', { href: '#simbrief', class: tab === k ? 'on' : '', onclick: e => { e.preventDefault(); tab = k; render(el); } }, l)),
+      [['Fuel and weights', '#preflight/loads'], ['Weather', '#weather'], ['Charts', '#charts']].map(([l, href]) => h('a', { href }, l))),
+    tab === 'plan' ? planTable(f) : [
     h('section', { class: 'card sb-hero' },
-      h('div', { class: 'ds-globe', html: globeSvg(f, S.sim, [], { w: 1200, h: 470 }) }),
+      h('div', { class: 'ds-globe', html: globeSvg(f, S.sim, [], { w: 1200, h: 470, maxR: 1.5, lift: 45, cxk: 0.8 }) }),
       h('div', { class: 'sb-front' },
         h('div', { class: 'ds-route' },
           h('div', null, h('b', null, f.dep), h('span', null, f.depName), h('small', null, z(t.std))),
@@ -59,7 +63,25 @@ function render(el) {
         h('div', null, h('span', null, 'Take-off weight'), h('b', null, fmtW(p.estTow))),
         h('div', null, h('span', null, 'Landing weight'), h('b', null, fmtW(p.estLdw))),
         h('div', null, h('span', null, 'Trip fuel'), h('b', null, fmtW(fu.planTrip))),
-        h('div', null, h('span', null, 'Block time'), h('b', null, blockMin != null ? fmtDur(blockMin * 60000) : '--')))));
+        h('div', null, h('span', null, 'Block time'), h('b', null, blockMin != null ? fmtDur(blockMin * 60000) : '--'))))]);
+}
+
+// The flight plan: every fix of the SimBrief plan with its airway, height, distances, time and planned fuel.
+function planTable(f) {
+  let cum = 0;
+  const rows = (f.navlog || []).map(x => { cum += Number.isFinite(x.distNm) ? x.distNm : 0; return { x, cum }; });
+  return h('div', { class: 'card sb-plan' },
+    h('h3', null, 'Flight plan', h('span', { class: 'spacer' }), h('small', null, `${rows.length} fixes, ${num(cum)} NM`)),
+    h('div', { class: 'sb-plan-route' }, f.route || 'Direct'),
+    h('div', { class: 'table-wrap' }, h('table', { class: 'tbl sb-tbl' },
+      h('thead', null, h('tr', null, ['Fix', 'Airway', 'Altitude', 'Leg', 'Total', 'Time', 'Planned fuel'].map((t, i) => h('th', { class: i > 1 ? 'r' : '' }, t)))),
+      h('tbody', null, h('tr', null, h('td', null, h('b', null, f.dep)), h('td', { class: 'muted' }, f.depRwy ? 'Runway ' + f.depRwy : ''), h('td', { class: 'r' }, '0 ft'), h('td', { class: 'r' }, '--'), h('td', { class: 'r' }, '0'), h('td', { class: 'r' }, '0:00'), h('td', { class: 'r' }, fmtW(f.fuel.planTakeoff))),
+        rows.map(({ x, cum }) => h('tr', { class: x.ata ? 'passed' : '' },
+          h('td', null, h('b', null, x.ident), (x.type === 'toc' || x.type === 'tod') && h('span', { class: 'tag' }, x.type === 'toc' ? 'Top of climb' : 'Top of descent')),
+          h('td', { class: 'muted' }, x.via || ''),
+          h('td', { class: 'r' }, x.planAlt != null ? (x.planAlt >= 18000 ? 'FL' + Math.round(x.planAlt / 100) : fmtAlt(x.planAlt)) : '--'),
+          h('td', { class: 'r' }, x.distNm != null ? num(x.distNm) : '--'), h('td', { class: 'r' }, num(cum)),
+          h('td', { class: 'r' }, x.planT != null ? fmtDur(x.planT * 1000) : '--'), h('td', { class: 'r' }, fmtW(x.planFob))))))));
 }
 
 export default { deps: ['flight', 'settings'], render(el) { render(el); loadLand().then(() => { if (el.isConnected) render(el); }); } };
