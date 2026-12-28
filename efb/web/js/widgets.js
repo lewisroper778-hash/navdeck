@@ -205,57 +205,59 @@ export function drawTouchdown(canvas, landing, opts = {}) {
     g.fillText(landing ? 'Runway not identified for this landing' : 'Waiting for touchdown…', w / 2, hgt / 2 - 8);
     return;
   }
-  const length = Math.max(1000, landing.lengthFt), width = Math.max(60, landing.widthFt || 150);
-  const dist = Math.max(0, Math.min(length, landing.distFt)), offset = landing.offsetFt || 0;
-  const m = Math.max(18, w * 0.03), x0 = m, x1 = w - m, sx = (x1 - x0) / length;
-  const band = Math.max(36, Math.min(84, hgt * 0.34)), cy = hgt * 0.54, top = cy - band / 2, bottom = cy + band / 2, sy = band / width;
-
-  g.textAlign = 'left';
-  g.fillStyle = col('--text');
-  g.font = '600 15px system-ui, Segoe UI, sans-serif';
-  g.fillText(`RWY ${landing.runway}  ${landing.airport || ''}`, x0, 10);
-  g.textAlign = 'right';
-  g.fillStyle = col('--muted');
-  g.font = '13px system-ui, Segoe UI, sans-serif';
-  g.fillText(`${fmtAlt(landing.distFt)} from threshold  |  ${lateralText(offset)}`, x1, 12);
-
-  g.fillStyle = light ? '#464c58' : '#343c4a';
-  g.fillRect(x0, top, x1 - x0, band);
-  g.fillStyle = 'rgba(52,211,153,0.16)';
-  g.fillRect(x0, top, Math.min(3000, length) * sx, band);
-  g.strokeStyle = '#e1e6ee';
-  g.lineWidth = 1.5;
-  g.strokeRect(x0, top, x1 - x0, band);
-  g.setLineDash([8, 8]);
-  g.beginPath(); g.moveTo(x0 + 26, cy); g.lineTo(x1 - 10, cy); g.stroke();
-  g.setLineDash([]);
-  for (let i = 0; i < 6; i++) {
-    const y = top + 6 + i * (band - 12) / 5;
-    g.beginPath(); g.moveTo(x0 + 4, y); g.lineTo(x0 + 16, y); g.stroke();
-  }
-  g.fillStyle = '#e1e6ee';
-  const aim = x0 + 1000 * sx, bar = band * 0.22;
-  g.fillRect(aim, cy - band * 0.3 - bar / 2, Math.max(4, 150 * sx), bar);
-  g.fillRect(aim, cy + band * 0.3 - bar / 2, Math.max(4, 150 * sx), bar);
-
-  g.textAlign = 'center';
-  g.font = '11px system-ui, Segoe UI, sans-serif';
-  const step = length >= 9000 ? 2000 : 1000;
-  for (let ft = 0; ft <= length; ft += step) {
-    const x = x0 + ft * sx;
-    g.strokeStyle = col('--line');
-    g.beginPath(); g.moveTo(x, bottom); g.lineTo(x, bottom + 6); g.stroke();
-    g.fillStyle = col('--muted');
-    g.fillText(ft === 0 ? 'THR' : ft / 1000 + 'k', x, bottom + 9);
-  }
-  const px = x0 + dist * sx, py = Math.max(top + 3, Math.min(bottom - 3, cy + offset * sy));
-  g.fillStyle = 'rgba(248,113,113,0.3)';
-  g.beginPath(); g.arc(px, py, 13, 0, 7); g.fill();
-  g.fillStyle = col('--bad');
-  g.beginPath(); g.arc(px, py, 6, 0, 7); g.fill();
-  g.strokeStyle = '#fff';
-  g.lineWidth = 2;
-  g.beginPath(); g.arc(px, py, 6, 0, 7); g.stroke();
+  // 3.1: drawn like a real runway: threshold bars, the runway number, touchdown zone bars every 500 ft, the aiming
+  // point at 1,000 ft, the centreline, and a distance scale with the usual touchdown zone marked in green underneath
+  const length = Math.max(1000, landing.lengthFt);
+  const dist = Math.max(0, Math.min(length, landing.distFt)), offset = landing.offsetFt || 0, width = Math.max(60, landing.widthFt || 150);
+  const shown = Math.min(length, Math.max(5500, dist + 1500));
+  const x0 = Math.max(16, w * 0.035), x1 = w - Math.max(16, w * 0.02), sx = (x1 - x0) / shown;
+  const band = Math.max(60, Math.min(150, hgt * 0.56)), cy = Math.max(band / 2 + 8, hgt * 0.42), top = cy - band / 2, bottom = cy + band / 2;
+  const X = ft => x0 + ft * sx, paint = light ? '#ffffff' : '#e6eaef';
+  // surface, fading out where the runway carries on
+  const fade = g.createLinearGradient(X(shown * 0.85), 0, x1, 0);
+  fade.addColorStop(0, light ? '#4a515c' : '#2a3038'); fade.addColorStop(1, light ? 'rgba(74,81,92,0)' : 'rgba(42,48,56,0)');
+  g.fillStyle = light ? '#4a515c' : '#2a3038'; g.fillRect(x0, top, X(shown * 0.85) - x0, band);
+  g.fillStyle = fade; g.fillRect(X(shown * 0.85) - 1, top, x1 - X(shown * 0.85), band);
+  g.fillStyle = paint;
+  g.fillRect(x0, top + 3, X(shown * 0.86) - x0, 2); g.fillRect(x0, bottom - 5, X(shown * 0.86) - x0, 2);   // edge lines
+  // threshold: two groups of bars across the runway
+  const keyW = Math.max(14, band * 0.26), kx = x0 + 8, keys = 4, kh = (band * 0.38) / keys;
+  for (let side = -1; side <= 1; side += 2)
+    for (let i = 0; i < keys; i++) {
+      const y = side < 0 ? top + 12 + i * kh * 1.25 : bottom - 12 - (i + 1) * kh * 1.25 + kh * 0.25;
+      g.fillRect(kx, y, keyW, kh * 0.7);
+    }
+  // the runway number, along the runway (read from the approach end)
+  const numX = kx + keyW + 4;
+  g.save(); g.translate(numX + band * 0.13, cy); g.rotate(Math.PI / 2);
+  g.font = `800 ${Math.round(band * 0.26)}px "Inter Display", Inter, system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(String(landing.runway || '').replace(/^0/, ''), 0, 0); g.restore();
+  // touchdown zone bars every 500 ft: 3, 3, 2, 2, 1, 1 stripes each side; the aiming point blocks at 1,000 ft
+  const stripes = [3, 3, 2, 2, 1, 1], sh = Math.max(2, band * 0.04), barL = Math.max(10, 75 * sx);
+  [500, 1000, 1500, 2000, 2500, 3000].forEach((ft, i) => {
+    if (ft >= shown * 0.85 || X(ft) - barL / 2 < numX + band * 0.3) return;
+    const x = X(ft) - barL / 2;
+    if (ft === 1000) { const bh = band * 0.13, bl = Math.max(18, 150 * sx); g.fillRect(X(ft) - bl / 2, cy - band * 0.27 - bh / 2, bl, bh); g.fillRect(X(ft) - bl / 2, cy + band * 0.27 - bh / 2, bl, bh); return; }
+    for (let side = -1; side <= 1; side += 2)
+      for (let k = 0; k < stripes[i]; k++) g.fillRect(x, cy + side * (band * 0.2 + k * sh * 2.2) - sh / 2, barL, sh);
+  });
+  // centreline
+  g.globalAlpha = 0.85;
+  for (let ft = 400; ft < shown * 0.95; ft += 200) g.fillRect(X(ft), cy - 1.5, Math.max(6, 120 * sx), 3);
+  g.globalAlpha = 1;
+  // where the wheels touched, with a trail along the rollout
+  const tx = X(Math.min(dist, shown)), ty = cy + Math.max(-band / 2 + 8, Math.min(band / 2 - 8, (offset / width) * band));
+  const trail = g.createLinearGradient(tx, 0, Math.min(x1, tx + w * 0.22), 0);
+  trail.addColorStop(0, 'rgba(10,14,20,.85)'); trail.addColorStop(1, 'rgba(10,14,20,0)');
+  g.fillStyle = trail; g.fillRect(tx, ty - 4, Math.min(x1, tx + w * 0.22) - tx, 8);
+  g.beginPath(); g.arc(tx, ty, 17, 0, Math.PI * 2); g.fillStyle = 'rgba(127,178,255,.22)'; g.fill();
+  g.beginPath(); g.arc(tx, ty, 8, 0, Math.PI * 2); g.fillStyle = '#7fb2ff'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#fff'; g.stroke();
+  // the usual touchdown zone (500 to 3,000 ft) and the distance scale
+  const sy = bottom + 18;
+  g.fillStyle = col('--good'); g.fillRect(X(500), sy - 2, X(Math.min(3000, shown)) - X(500), 3);
+  g.fillStyle = col('--muted'); g.font = '12px Inter, system-ui, Segoe UI, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top';
+  const step = shown > 9000 ? 2000 : 1000;
+  for (let ft = 0; ft <= shown * 0.95; ft += step) g.fillText(ft === 0 ? '0' : `${num(ft)} ft`, X(ft), sy + 8);
 }
 export const lateralText = ft => (ft == null ? '--' : Math.abs(ft) < 0.5 ? 'on centreline' : `${num(Math.abs(ft))} ft ${ft > 0 ? 'right' : 'left'}`);
 export const rateRating = fpm => (fpm == null ? '' : fpm < 120 ? 'Butter' : fpm < 250 ? 'Smooth' : fpm < 400 ? 'Normal' : fpm < 600 ? 'Firm' : fpm < 800 ? 'Hard' : 'Very hard');

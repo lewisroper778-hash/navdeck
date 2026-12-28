@@ -9,10 +9,12 @@ import { toGo } from './dash.js';
 import { trafficNow, trafficCount } from '../traffic.js';
 import { loadLand } from '../globe.js';
 
+// Esri's base maps: free to use with attribution and no account key (CARTO now asks for one)
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
 const STYLES = {
-  dark: ['https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', '© OpenStreetMap contributors © CARTO'],
-  light: ['https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', '© OpenStreetMap contributors © CARTO'],
-  satellite: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 'Imagery © Esri'],
+  dark: [ESRI + 'Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', 'Esri, HERE, Garmin, © OpenStreetMap contributors', ESRI + 'Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}'],
+  light: [ESRI + 'Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', 'Esri, HERE, Garmin, © OpenStreetMap contributors', ESRI + 'Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}'],
+  satellite: [ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', 'Imagery © Esri, Maxar, Earthstar Geographics'],
 };
 const PLANE = 'M12 2l1.7 7.3L22 13v1.8l-8.3-1.9-.6 5.2 2.6 1.9V21L12 20.2 8.3 21v-1l2.6-1.9-.6-5.2L2 14.8V13l8.3-3.7z';
 let map = null, tiles = null, landLayer = null, routeLayer = null, meMarker = null, mineLayer = null, vatsimLayer = null, card = null, ctrls = null;
@@ -27,9 +29,9 @@ function planeIcon(hdg, cls, label) {
 }
 
 function setTiles() {
-  const [url, attr] = STYLES[opt().style] || STYLES.dark;
+  const [url, attr, labels] = STYLES[opt().style] || STYLES.dark;
   if (tiles) tiles.remove();
-  tiles = L.tileLayer(url, { attribution: attr, maxZoom: 12, subdomains: 'abcd', crossOrigin: true }).addTo(map);
+  tiles = L.layerGroup([L.tileLayer(url, { attribution: attr, maxZoom: 16 }), labels && L.tileLayer(labels, { maxZoom: 16, pane: 'overlayPane', opacity: .8 })].filter(Boolean)).addTo(map);
   map.getContainer().dataset.style = opt().style;
 }
 
