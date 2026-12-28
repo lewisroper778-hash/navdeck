@@ -26,7 +26,11 @@ internal readonly record struct Sample(
     double Mach = double.NaN,
     double OatC = double.NaN,
     double WindDirDeg = double.NaN,
-    double WindKt = double.NaN)
+    double WindKt = double.NaN,
+    // from the frame-by-frame touchdown capture (SimConnect only): the landing rate in the frame before the wheels
+    // touched, and the peak G just after; NaN until the aircraft has touched down
+    double FrameTouchdownFpm = double.NaN,
+    double FrameTouchdownG = double.NaN)
 {
     // Height above the ground: the radio altimeter, or altitude minus ground elevation when the
     // aircraft's radio altimeter reads nothing (some MSFS aircraft, or above its range).

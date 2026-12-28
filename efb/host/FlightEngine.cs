@@ -217,6 +217,7 @@ internal sealed class FlightEngine
                 var ev = _tracker.Update(s, now, realUtc);
                 if (ev is not null || _tracker.Stage != before)
                     TrackLog.Write($"{ev?.Type ?? "phase"}: {before} -> {_tracker.Stage}; on ground {s.OnGround}, {s.GroundSpeedKt:F0} kt, {s.AltFt:F0} ft, rate {_tracker.LandingRate?.ToString() ?? "-"}");
+                if (ev?.Type == "landing" && _tracker.TouchdownNote is { } tdNote) TrackLog.Write("touchdown: " + tdNote);
                 switch (ev?.Type)
                 {
                     case "gateout":

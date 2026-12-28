@@ -32,7 +32,7 @@ internal sealed class SimConnectLink : ISimLink
     private const uint Unused = 0xFFFFFFFF;
 
     private enum DataType : uint { Float64 = 4, String256 = 9, String260 = 10 }
-    private enum Period : uint { Once = 1 }
+    private enum Period : uint { Never = 0, Once = 1, SimFrame = 3 }
     private enum RecvId : uint { Exception = 1, Open = 2, Quit = 3, SimObjectData = 8, SystemState = 15 }
 
     [DllImport(Dll, CharSet = CharSet.Ansi)] private static extern int SimConnect_Open(out IntPtr handle, string name, IntPtr hWnd, uint userEventWin32, IntPtr hEventHandle, uint configIndex);
@@ -44,8 +44,8 @@ internal sealed class SimConnectLink : ISimLink
     [DllImport(Dll)] private static extern int SimConnect_GetNextDispatch(IntPtr handle, out IntPtr data, out uint size);
 
     // ---------------------------------------------------------------- definitions
-    private const uint DefMain = 1, DefTitle = 2, DefFaults = 3, DefLVars = 4;
-    private const uint ReqMain = 1, ReqTitle = 2, ReqFaults = 3, ReqLVars = 4, ReqAircraftPath = 5;
+    private const uint DefMain = 1, DefTitle = 2, DefFaults = 3, DefLVars = 4, DefTouch = 5;
+    private const uint ReqMain = 1, ReqTitle = 2, ReqFaults = 3, ReqLVars = 4, ReqAircraftPath = 5, ReqTouch = 6;
 
     private static readonly (string Name, string Unit)[] MainVars =
     {
@@ -78,6 +78,15 @@ internal sealed class SimConnectLink : ISimLink
         ("AMBIENT WIND VELOCITY", "knots"),                // 26
     };
 
+    // Sent on every simulator frame while the aircraft is close to the ground, so the touchdown is never missed.
+    private static readonly (string Name, string Unit)[] TouchVars =
+    {
+        ("SIM ON GROUND", "Bool"),                         // 0
+        ("VERTICAL SPEED", "feet per minute"),             // 1
+        ("RADIO HEIGHT", "feet"),                          // 2
+        ("G FORCE", "GForce"),                             // 3
+    };
+
     private static readonly (string Name, string Unit)[] FaultVars =
     {
         ("STALL WARNING", "Bool"), ("OVERSPEED WARNING", "Bool"),
@@ -94,6 +103,8 @@ internal sealed class SimConnectLink : ISimLink
     private DateTime _lastTitleRead = DateTime.MinValue;
     private static bool? _dllPresent;
     private int _noAnswer;
+    private TouchdownCapture _touch = new();
+    private bool _framesOn;
 
     public bool IsOpen => _h != IntPtr.Zero;
     public string AircraftTitle { get; private set; } = "";
@@ -113,6 +124,9 @@ internal sealed class SimConnectLink : ISimLink
             foreach (var (name, unit) in MainVars) Check(SimConnect_AddToDataDefinition(_h, DefMain, name, unit, DataType.Float64, 0, Unused));
             Check(SimConnect_AddToDataDefinition(_h, DefTitle, "TITLE", null, DataType.String256, 0, Unused));
             foreach (var (name, unit) in FaultVars) Check(SimConnect_AddToDataDefinition(_h, DefFaults, name, unit, DataType.Float64, 0, Unused));
+            foreach (var (name, unit) in TouchVars) Check(SimConnect_AddToDataDefinition(_h, DefTouch, name, unit, DataType.Float64, 0, Unused));
+            _touch = new TouchdownCapture();
+            _framesOn = false;
             _lvarNames = new List<string>();
             _lvarCache.Clear();
             _lastTitleRead = DateTime.MinValue;
@@ -171,6 +185,11 @@ internal sealed class SimConnectLink : ISimLink
                         var n = Math.Max(0, Math.Min(count, (int)((size - dataAt) / 8)));
                         var values = new double[n];
                         for (var i = 0; i < n; i++) values[i] = BitConverter.Int64BitsToDouble(Marshal.ReadInt64(p, dataAt + i * 8));
+                        if (req == ReqTouch)
+                        {
+                            if (values.Length >= TouchVars.Length) _touch.Frame(values[0] > 0.5, values[1], values[2], values[3]);
+                            break;      // every frame: not an answer anyone waits for
+                        }
                         if (req == ReqMain) _main = values;
                         else if (req == ReqFaults) _faults = values;
                         else if (req == ReqLVars)
@@ -224,7 +243,7 @@ internal sealed class SimConnectLink : ISimLink
             var v = _main!;
             if (v.Length < MainVars.Length) return null;
             SimUtc = SimClock(v[17], v[16], v[15]);
-            return new Sample(
+            var sample = new Sample(
                 OnGround: v[0] > 0.5,
                 GroundSpeedKt: v[1],
                 TouchdownFpm: v[2] * 60.0,
@@ -248,6 +267,8 @@ internal sealed class SimConnectLink : ISimLink
                 WindDirDeg: v[25],
                 WindKt: v[26],
                 Crashed: v[18] > 0.5 || v[19] > 0.5);
+            WatchTouchdown(sample);
+            return sample with { FrameTouchdownFpm = _touch.ContactFpm, FrameTouchdownG = _touch.ContactPeakG };
         }
         catch (Exception ex)
         {
@@ -255,6 +276,19 @@ internal sealed class SimConnectLink : ISimLink
             Close();
             return null;
         }
+    }
+
+    // Every-frame data from just above the ground until the aircraft has slowed down on the runway. Asking for it all
+    // the time would cost the simulator for nothing, so it is only on for the last few hundred feet and the rollout.
+    private void WatchTouchdown(Sample s)
+    {
+        var agl = s.AglFt;
+        if (!s.OnGround && double.IsFinite(agl) && agl > TouchdownCapture.ArmAboveFt) _touch.Arm();
+        var want = s.OnGround ? _framesOn && s.GroundSpeedKt > 30 : double.IsFinite(agl) && agl < 400;
+        if (want == _framesOn) return;
+        if (SimConnect_RequestDataOnSimObject(_h, ReqTouch, DefTouch, UserObject, want ? Period.SimFrame : Period.Never, 0, 0, 0, 0) < 0) return;
+        _framesOn = want;
+        _touch.Gap();
     }
 
     private static DateTime? SimClock(double year, double day, double seconds)

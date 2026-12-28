@@ -17,6 +17,8 @@ internal sealed class FlightTracker
     private static double? Finite(double v) => double.IsFinite(v) ? v : null;
     private double? _prevLat, _prevLon, _lastApproachTrack;
     private double _lastAirborneVs = double.NaN;
+    private bool _contactFromFrames;
+    private double? _contactSimFpm, _contactLastVs;
 
     public Stage Stage { get; private set; } = Stage.Parked;
     public int? LandingRate { get; private set; }
@@ -28,6 +30,8 @@ internal sealed class FlightTracker
     public double? TouchdownBankDeg { get; private set; }
     public double? TouchdownWindDeg { get; private set; }
     public double? TouchdownWindKt { get; private set; }
+    // How the landing rate was found, with the other figures, for the tracking log.
+    public string? TouchdownNote { get; private set; }
     public double? RolloutEndLat { get; private set; }
     public double? RolloutEndLon { get; private set; }
     public double? TouchdownLat { get; private set; }
@@ -133,11 +137,12 @@ internal sealed class FlightTracker
             if (_contactAt is null)
             {
                 // First wheel contact: keep its numbers, they are the landing if it is confirmed.
-                var rate = Math.Abs(s.TouchdownFpm);
-                if (rate < 1 && double.IsFinite(_lastAirborneVs)) rate = Math.Abs(_lastAirborneVs);
+                _contactSimFpm = double.IsFinite(s.TouchdownFpm) && Math.Abs(s.TouchdownFpm) >= 1 ? Math.Abs(s.TouchdownFpm) : null;
+                _contactLastVs = double.IsFinite(_lastAirborneVs) ? Math.Max(0, -_lastAirborneVs) : null;
                 _contactAt = now;
                 _contactClock = clock;
-                _contactRate = (int)Math.Round(rate);
+                _contactRate = (int)Math.Round(SimRate(_contactSimFpm, _contactLastVs));
+                _contactFromFrames = false;
                 _contactTrack = _lastApproachTrack;
                 if (s.HasPosition)
                 {
@@ -149,12 +154,22 @@ internal sealed class FlightTracker
                     _contactWindDeg = Finite(s.WindDirDeg); _contactWindKt = Finite(s.WindKt);
                 }
             }
+            // The frame-by-frame figure, when the link has it, is the landing rate: it can arrive a reading or two
+            // after the wheels touched, so it is taken while the touchdown waits to be confirmed.
+            if (!_contactFromFrames && double.IsFinite(s.FrameTouchdownFpm))
+            {
+                _contactRate = (int)Math.Round(s.FrameTouchdownFpm);
+                _contactFromFrames = true;
+                if (double.IsFinite(s.FrameTouchdownG)) _contactPeakG = Math.Max(_contactPeakG ?? s.FrameTouchdownG, s.FrameTouchdownG);
+            }
             var settled = s.GroundSpeedKt < ConfirmBelowKt ||
                           (now - _groundSince >= ConfirmAfter && s.GroundSpeedKt < ConfirmAfterBelowKt);
             if (!settled) return null;
 
             Stage = Stage.TaxiIn;
             LandingRate = _contactRate;
+            TouchdownNote = $"landing rate {_contactRate} fpm, " + (_contactFromFrames ? "measured frame by frame" : "from the simulator's touchdown value") +
+                            $"; simulator's touchdown value {(_contactSimFpm is double sv ? $"{sv:0} fpm" : "none")}, last reading before touchdown {(_contactLastVs is double lv ? $"{lv:0} fpm" : "none")}";
             ApproachTrackDeg = _contactTrack;
             TouchdownLat = _contactLat;
             TouchdownLon = _contactLon;
@@ -180,6 +195,16 @@ internal sealed class FlightTracker
         if (lowBounce) return null;
         _contactAt = null;
         return new SimEvent("touchandgo");
+    }
+
+    // The landing rate without frame-by-frame data: the simulator's touchdown value, unless it is far higher than how
+    // fast the aircraft was coming down a moment before (the value is measured against the ground's slope and can jump
+    // when the gear compresses), then that reading. Without either, nothing better is known.
+    internal static double SimRate(double? simFpm, double? lastVsFpm)
+    {
+        if (simFpm is not double sim) return lastVsFpm ?? 0;
+        if (lastVsFpm is double vs && sim > vs * 1.6 + 150) return vs;
+        return sim;
     }
 
     // Peak vertical G and the flare, from the last 50 ft before touchdown. The flare is the radio height where the nose
@@ -210,6 +235,7 @@ internal sealed class FlightTracker
     private void ClearTouchdown()
     {
         LandingRate = null;
+        TouchdownNote = null;
         TouchdownLat = TouchdownLon = TouchdownGroundSpeedKt = ApproachTrackDeg = null;
         TouchdownIasKt = TouchdownPitchDeg = TouchdownBankDeg = TouchdownWindDeg = TouchdownWindKt = RolloutEndLat = RolloutEndLon = null;
         TouchdownPeakG = TouchdownFlareFt = null;
@@ -221,6 +247,7 @@ internal sealed class FlightTracker
     {
         Stage = Stage.Parked;
         LandingRate = null;
+        TouchdownNote = null;
         TouchdownLat = TouchdownLon = TouchdownGroundSpeedKt = ApproachTrackDeg = null;
         TouchdownIasKt = TouchdownPitchDeg = TouchdownBankDeg = TouchdownWindDeg = TouchdownWindKt = RolloutEndLat = RolloutEndLon = null;
         TouchdownPeakG = TouchdownFlareFt = null;
