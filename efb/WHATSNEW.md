@@ -1,2 +1,4 @@
-- Live Map: the dark and light maps work again. They come from Esri now, as CARTO started asking for an account key.
-- Touchdown plotter: the runway now has its real markings. You get the threshold bars, the runway number, the touchdown zone bars, the aiming point and the centreline, with a distance scale underneath.
+- Live Map: a new map from OpenFreeMap, which needs no account key. It shows borders, cities, airport codes, runways and taxiways in NAVDECK's colours, dark or light.
+- Live Map: if the map service can't be reached, NAVDECK's own map shows instead, and the detailed one comes back by itself.
+- Live Map: following your aircraft uses less of the graphics card.
+- Fixed: the land was drawn over the top of the detailed map, and the satellite view had the wrong colours in the dark theme.
