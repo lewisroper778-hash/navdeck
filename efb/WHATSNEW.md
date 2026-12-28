@@ -1,1 +1,4 @@
-- Journey logs and safety reports can be saved on the NAVDECK TrueNAS server instead of Google Drive.
+- Fairer landing rates. Close to the ground NAVDECK now reads the simulator on every frame and measures how fast you were coming down in the moment before the wheels touched, the way landing-rate apps do. The simulator's own touchdown value, which can read far harder than the landing really was, is no longer used when the frame-by-frame figure is there.
+- Bounces keep your first touchdown, and a touch-and-go starts again for the next one.
+- The touchdown G is the peak just after the wheels touch.
+- The tracking log shows how each landing rate was worked out, next to the simulator's own figure, so a landing that looks wrong can be checked.

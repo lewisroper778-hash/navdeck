@@ -382,13 +382,37 @@ internal static class SelfTest
             }
             var touchCentre = MoveBy(thr.Lat, thr.Lon, runwayBearing, 396);
             var touch = MoveBy(touchCentre.Lat, touchCentre.Lon, (runwayBearing + 90) % 360, 3);
-            Step(S(true, 135, touch, 80, 0, -180, td: -180), 1);
+            // the simulator's touchdown value says 520 fpm, frame by frame it was 180: the frame-by-frame figure counts
+            Step(S(true, 135, touch, 80, 0, -180, td: -520) with { FrameTouchdownFpm = 180, FrameTouchdownG = 1.18 }, 1);
             pos = touch;
             for (var i = 0; i < 30; i++) { pos = MoveBy(pos.Lat, pos.Lon, runwayBearing, 60 - i); Step(S(true, Math.Max(15, 120 - i * 4), pos, 80, 0, 0), 1); }
 
             var landing = F()["landing"] as JsonObject;
             Check(J.Time(F()["times"]?["on"]) is { } onTime && onTime < clock.AddSeconds(-20), "landing time is the moment of touchdown, not when it was confirmed");
-            Check(J.Num(landing?["rate"]) == 180, $"landing rate {J.Num(landing?["rate"])}");
+            Check(J.Num(landing?["rate"]) == 180, $"landing rate measured frame by frame, not the simulator's higher touchdown value: {J.Num(landing?["rate"])}");
+            {
+                // frame-by-frame touchdown capture
+                var tc = new TouchdownCapture();
+                tc.Frame(false, -700, 400, 1.0);
+                for (var ft = 300; ft > 0; ft -= 10) tc.Frame(false, ft > 40 ? -700 : -150, ft, 1.0);
+                tc.Frame(true, -20, 0, 1.25);
+                for (var i = 0; i < 10; i++) tc.Frame(true, 0, 0, i == 3 ? 1.4 : 1.05);
+                Check(tc.ContactFpm == 150 && tc.ContactPeakG == 1.4, $"touchdown measured in the frame before the wheels touched: {tc.ContactFpm} fpm, {tc.ContactPeakG} G");
+                tc.Frame(false, 120, 6, 1.0); tc.Frame(false, -400, 2, 1.0); tc.Frame(true, 0, 0, 1.6);
+                Check(tc.ContactFpm == 150 && tc.ContactPeakG == 1.4, "a bounce keeps the first touchdown");
+                tc.Frame(false, 900, 60, 1.0);
+                Check(double.IsNaN(tc.ContactFpm), "climbing away (touch-and-go) forgets the last touchdown");
+                tc.Frame(false, -220, 3, 1.0); tc.Frame(true, 0, 0, 1.2);
+                Check(tc.ContactFpm == 220, "the next touchdown after a touch-and-go is measured");
+                var fresh = new TouchdownCapture();
+                fresh.Frame(true, 0, 0, 1.0); fresh.Frame(false, -300, 5, 1.0); fresh.Frame(true, 0, 0, 1.0);
+                Check(double.IsNaN(fresh.ContactFpm), "no landing is measured before the aircraft has been well above the ground");
+                var gap = new TouchdownCapture();
+                gap.Frame(false, -500, 100, 1.0); gap.Frame(false, -150, 4, 1.0); gap.Gap(); gap.Frame(true, 0, 0, 1.0);
+                Check(double.IsNaN(gap.ContactFpm), "after a gap in the frames the touchdown is not guessed");
+                Check(FlightTracker.SimRate(432, 142) == 142 && FlightTracker.SimRate(450, 400) == 450 && FlightTracker.SimRate(null, 210) == 210 && FlightTracker.SimRate(180, null) == 180,
+                    "without frame data, a simulator touchdown value far above the last vertical speed is not used");
+            }
             Check((F()["track"] as JsonArray)?.Count is int pts && pts >= 3, $"route flown recorded for the journey log map ({(F()["track"] as JsonArray)?.Count ?? 0} points)");
             Check(J.Str(landing?["runway"]) == "27R" && J.Str(landing?["airport"]) == "EGLL", $"runway {J.Str(landing?["runway"])} {J.Str(landing?["airport"])}");
             Check(J.Num(landing?["distFt"]) is { } dist && Math.Abs(dist - 1299) < 120, $"touchdown {J.Num(landing?["distFt"])} ft from threshold");
