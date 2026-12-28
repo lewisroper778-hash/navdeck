@@ -133,7 +133,7 @@ function sampleVatsim() {
 // ---------------------------------------------------------------- scripted flight (what the Windows host does from FSUIPC data)
 function simStep(action) {
   const f = state.flight, iso = new Date().toISOString();
-  const tele = extra => { sim = { connected: true, hasPosition: true, stage: 0, lat: 51.47, lon: -0.46, altFt: 80, gsKt: 0, vsFpm: 0, fobKg: 7600, onGround: true, simUtc: iso, aircraft: 'Airbus A320neo', faultProfile: 'Fenix A320 family', ...sim, ...extra, connected: true }; send({ t: 'sim', d: sim }); };
+  const tele = extra => { sim = { connected: true, hasPosition: true, stage: 0, lat: 51.47, lon: -0.46, altFt: 80, gsKt: 0, vsFpm: 0, fobKg: 7600, onGround: true, simUtc: iso, aircraft: 'Airbus A320neo', faultProfile: 'Fenix A320 family', gearDown: true, parkingBrake: false, gForce: 1.0, aglFt: 0, deck: { n1: [21, 21], flapsIndex: 0, flapsPct: 0, spoilersPct: 0, beacon: true, nav: true, strobe: false, landing: false, taxi: true, baroHpa: 1013, autopilot: false }, ...sim, ...extra, connected: true }; send({ t: 'sim', d: sim }); };
   if (action === 'connect') tele({});
   else if (action === 'refuel') { f.fuel.uplift = 3100; f.gsx.receipts.push({ id: 'auto-fuel', time: iso, type: 'Fuel', text: '3,100 kg Jet A-1 uplift', amount: 2945, currency: 'EUR', auto: true }); notify('Receipt saved', 'Fuel uplift 3,100 kg'); pushDoc('flight'); }
   else if (action === 'out') {
@@ -146,7 +146,7 @@ function simStep(action) {
     pushDoc('flight');
   }
   else if (action === 'shutdown') { f.parked = iso; notify('Parked, engines shut down', 'Sign and close the journey log to finish the flight.', 'good'); pushDoc('flight'); }
-  else if (action === 'off') { f.times.off = iso; f.fuel.off = 7390; tele({ stage: 2, gsKt: 160, altFt: 900, onGround: false, fobKg: 7390, vsFpm: 2400 }); notify('Airborne', 'Take-off time recorded', 'good'); pushDoc('flight'); }
+  else if (action === 'off') { f.times.off = iso; f.fuel.off = 7390; tele({ stage: 2, gsKt: 160, altFt: 900, aglFt: 820, onGround: false, fobKg: 7390, vsFpm: 2400, gearDown: false, deck: { ...sim.deck, n1: [92, 92], flapsIndex: 1, strobe: true, landing: true, taxi: false } }); notify('Airborne', 'Take-off time recorded', 'good'); pushDoc('flight'); }
   else if (action === 'fix') {
     const i = f.navlog.findIndex(x => !x.ata);
     if (i >= 0) {
@@ -161,7 +161,7 @@ function simStep(action) {
       if (Number.isFinite(x.lat)) f.track.push([x.lat + 0.02, x.lon, x.planAlt]);
       const prevFix = sim.lat != null ? [sim.lat, sim.lon] : [x.lat, x.lon];
       const hdg = Math.round((Math.atan2((x.lon - prevFix[1]) * Math.cos(x.lat * Math.PI / 180), x.lat - prevFix[0]) * 180 / Math.PI + 360) % 360);
-      tele({ stage: 2, altFt: x.planAlt, gsKt: 430, iasKt: 270, mach: 0.78, oatC: -15 - x.planAlt / 600, windDir: 250, windKt: 42, hdg, pitch: 2.5, bank: 0, fobKg: x.fob, onGround: false, lat: x.lat, lon: x.lon, nextDistNm: 24 });
+      tele({ stage: 2, altFt: x.planAlt, aglFt: x.planAlt - 40, gearDown: false, deck: { ...sim.deck, n1: [80, 80], flapsIndex: 0, landing: x.planAlt < 10000, taxi: false, strobe: true }, gsKt: 430, iasKt: 270, mach: 0.78, oatC: -15 - x.planAlt / 600, windDir: 250, windKt: 42, hdg, pitch: 2.5, bank: 0, fobKg: x.fob, onGround: false, lat: x.lat, lon: x.lon, nextDistNm: 24 });
       notify('Waypoint ' + x.ident, 'Time and fuel on board logged');
       pushDoc('flight');
     }
@@ -173,6 +173,7 @@ function simStep(action) {
     notify('Engine 1 hydraulic pump fault', 'Reported to the NAVDECK faults channel.', 'bad'); pushDoc('flight');
     setTimeout(() => { x.discord = new Date().toISOString(); pushDoc('flight'); }, 300);
   }
+  else if (action === 'crash') { f.crash = { time: iso, reason: 'The simulator reported a crash', lat: sim.lat, lon: sim.lon, altFt: sim.altFt }; notify('Aircraft lost', 'The simulator reported a crash.', 'bad'); pushDoc('flight'); }
   else if (action === 'goaround') { f.goArounds.push({ time: iso, raFt: 410, reason: '', remark: '' }); notify('Go-around detected', 'A reason is required before closing', 'warn'); pushDoc('flight'); }
   else if (action === 'on') {
     f.times.on = iso; f.fuel.on = 5290;
@@ -217,7 +218,8 @@ http.createServer(async (req, res) => {
       body.ops.forEach(op => {
         if (body.doc === 'safety') {   // as on the host: a closed report is locked; reports are opened through /api/safety/open
           const r = state.safety.reports[op.path[1]];
-          if (op.path[0] !== 'reports' || !r || r.status === 'closed' || (op.path.length === 2 && op.op !== 'del')) return;
+          if (op.path[0] !== 'reports' || !r || (op.path.length === 2 && op.op !== 'del')) return;
+          if (r.status === 'closed' && op.path[2] !== 'review') return;   // submitted: only the safety team's review
         }
         applyOp(state[body.doc], op);
       });
@@ -237,6 +239,7 @@ http.createServer(async (req, res) => {
         EBBR: { metar: metar('EBBR', 220, 10, null, 'EBBR 081920Z 22010KT CAVOK 09/04 Q1011'), taf: null, runways: [{ id: '25R', hdg: 245, lengthM: 3638 }, { id: '07L', hdg: 65, lengthM: 3638 }] },
       };
       const ids = String(url.searchParams.get('ids') || '').split(',');
+      if (url.searchParams.get('source') === 'vatsim') return json(res, 200, { fetched: new Date().toISOString(), source: 'vatsim', airports: Object.fromEntries(ids.map(i => [i, { raw: airports[i]?.metar?.rawOb || null, runways: airports[i]?.runways || [] }])) });
       return json(res, 200, { fetched: new Date().toISOString(), airports: Object.fromEntries(ids.map(i => [i, airports[i] || { metar: null, taf: null, runways: [] }])) });
     }
     // backups: /dev/backups?on=1 puts one automatic backup in the (pretend) Documents folder
@@ -329,6 +332,7 @@ http.createServer(async (req, res) => {
       if (!(f.flaps && f.flaps.takeoff && f.flaps.landing)) return json(res, 400, { error: 'Enter the takeoff and landing flap settings first.' });
       const mine = Object.values(state.safety.reports).filter(r => r.flight && r.flight.id === f.id && r.status === 'closed').map(r => r.type);
       const need = [];
+      if (f.crash) need.push(['crash', 'Accident, hull loss']);
       if ((f.goArounds || []).length) need.push(['unstable', 'Unstable approach / go-around']);
       if (f.landing && f.landing.rate >= (state.settings.hardLandingFpm || 600)) need.push(['hardlanding', 'Hard landing / tailstrike']);
       const minFuel = state.settings.minLandingFuelKg || 1500, dep = f.fuel && (f.fuel.out ?? f.fuel.planRamp);
@@ -370,6 +374,20 @@ http.createServer(async (req, res) => {
     }
     if (p === '/api/simbrief') return json(res, 200, sampleOfp());
     if (p === '/api/vatsim') return json(res, 200, sampleVatsim());
+    // other NAVDECK pilots flying now (from the NAVDECK server in the real app); /dev/traffic?n=0 turns them off
+    if (p === '/dev/traffic') { state.trafficN = +url.searchParams.get('n'); return json(res, 200, { ok: true }); }
+    if (p === '/api/traffic') {
+      const t = new Date(Date.now() - 4000).toISOString();
+      const all = [
+        { id: 'p1', name: 'Sam K', callsign: 'NDK118', aircraft: 'A320', dep: 'EDDF', arr: 'LIRF', lat: 49.6, lon: 8.9, altFt: 34000, gsKt: 452, hdg: 160, time: t },
+        { id: 'p2', name: 'Jordan P', callsign: 'NDK902', aircraft: 'B738', dep: 'LIMC', arr: 'LGAV', lat: 45.2, lon: 12.9, altFt: 37000, gsKt: 470, hdg: 135, time: t },
+        { id: 'p3', name: 'Alex M', callsign: 'NDK441', aircraft: 'A20N', dep: 'EIDW', arr: 'EGLL', lat: 53.1, lon: -4.6, altFt: 28000, gsKt: 430, hdg: 110, time: t },
+        { id: 'p4', name: 'Chris D', callsign: 'NDK577', aircraft: 'A321', dep: 'LEBL', arr: 'EGKK', lat: 42.4, lon: 2.4, altFt: 31000, gsKt: 445, hdg: 5, time: t },
+        { id: 'p5', name: 'Riley T', callsign: 'NDK305', aircraft: 'B789', dep: 'LOWW', arr: 'KJFK', lat: 48.4, lon: 15.2, altFt: 24000, gsKt: 410, hdg: 290, time: t },
+      ];
+      const n = state.trafficN ?? 5;
+      return json(res, 200, { available: true, pilots: all.slice(0, n) });
+    }
     if (p === '/api/gsx/probe') return json(res, 200, { ok: false });
     if (p === '/api/gsx/charges' && req.method === 'POST') {
       const ok = !state.flight.closed && addAirportCharges(state.flight, new Date().toISOString());

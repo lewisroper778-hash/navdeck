@@ -24,6 +24,8 @@ function drawMsgs() {
 const onScreen = () => msgBox?.isConnected && msgBox.offsetParent !== null && !document.documentElement.classList.contains('rail-closed');
 
 export function toast(text, kind = 'info', title = '') {
+  // 3.1: no pop-up messages. Only a problem the pilot must act on (kind 'bad') still shows, briefly.
+  if (kind !== 'bad') return;
   if (onScreen()) {
     msgList.unshift({ text, kind, title, at: Date.now() });
     msgList.length = Math.min(msgList.length, MSG_KEEP);

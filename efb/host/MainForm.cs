@@ -153,6 +153,24 @@ internal sealed class MainForm : Form
     }
 
     // An update is being installed: close for real (not to the tray), so the installer can replace the files.
+    // While the window is minimised or hidden, the page inside it stops drawing and running entirely, so it costs the
+    // simulator nothing; it picks up again the moment the window comes back.
+    private async void PauseWhenHidden()
+    {
+        try
+        {
+            var core = _view.CoreWebView2;
+            if (core is null) return;
+            var hidden = !Visible || WindowState == FormWindowState.Minimized;
+            if (hidden && !core.IsSuspended) { _view.Visible = false; await core.TrySuspendAsync(); }
+            else if (!hidden && core.IsSuspended) { core.Resume(); _view.Visible = true; }
+            else if (!hidden) _view.Visible = true;
+        }
+        catch (Exception) { /* keep running normally */ }
+    }
+    protected override void OnResize(EventArgs e) { base.OnResize(e); PauseWhenHidden(); }
+    protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); PauseWhenHidden(); }
+
     public void ExitForUpdate()
     {
         if (IsDisposed) return;

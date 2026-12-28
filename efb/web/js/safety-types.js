@@ -36,6 +36,11 @@ export const OUTCOMES = ['No further action', 'Lessons learned shared with pilot
 
 export const SAFETY_TYPES = [
   {
+    id: 'crash', name: 'Accident, hull loss', short: 'HULL', icon: 'M12 3l9 16H3zM12 10v4M12 17h0',
+    hint: 'The aircraft was destroyed: the simulator reported a crash, or the touchdown was too hard.',
+    fields: [],
+  },
+  {
     id: 'asr', name: 'Air safety report', short: 'ASR', icon: 'M12 3l9 16H3zM12 10v4M12 17h0',
     hint: 'Any event that affected, or could have affected, the safety of the flight.',
     fields: [
@@ -180,6 +185,7 @@ export function requiredReports(f, reports, st) {
     const closed = list.find(r => r.status === 'closed');
     out.push({ type, why, done: !!closed, report: closed || list.find(r => r.status !== 'closed') || null });
   };
+  if (f.crash) add('crash', (f.crash.reason || 'the aircraft was destroyed').replace(/^./, c => c.toLowerCase()));
   const ga = f.goArounds?.length || 0;
   if (ga) add('unstable', ga === 1 ? 'go-around detected' : `${ga} go-arounds detected`);
   if (f.landing?.rate >= hardLandingFpm(st)) add('hardlanding', `landing rate ${Math.round(f.landing.rate)} fpm`);

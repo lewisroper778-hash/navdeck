@@ -133,6 +133,12 @@ internal sealed class FlightEngine
             var closed = f["closed"] is JsonObject;
             var times = Obj(f, "times");
             var fuel = Obj(f, "fuel");
+            // 3.1: the simulator's crash flag during a flight (after off blocks): the aircraft is lost, a hull loss report is needed
+            if (s.Crashed && !closed && f["crash"] is null && times["out"] is not null && !string.IsNullOrEmpty(J.Str(f["dep"])))
+            {
+                RecordCrash(f, s, now, "The simulator reported a crash");
+                changed = true;
+            }
 
             _lastOnGround = s.OnGround;
             if (!closed) Ride(f, s, now);
@@ -325,12 +331,25 @@ internal sealed class FlightEngine
                     ["simUtc"] = simUtc is { } st ? J.Iso(st) : null,
                     ["aircraft"] = aircraft,
                     ["nextDistNm"] = _nextDistNm is { } nd ? Math.Round(nd, 1) : null,
+                    ["gearDown"] = s.GearDown,
+                    ["parkingBrake"] = s.ParkingBrake,
+                    ["gForce"] = double.IsFinite(s.GForce) ? Math.Round(s.GForce, 2) : null,
+                    ["aglFt"] = double.IsFinite(s.AglFt) ? Math.Round(s.AglFt) : null,
+                    ["deck"] = s.Deck is { } dk ? new JsonObject
+                    {
+                        ["n1"] = new JsonArray(Fin(dk.N1Left, 1), Fin(dk.N1Right, 1)),
+                        ["flapsIndex"] = Fin(dk.FlapsIndex, 0), ["flapsPct"] = Fin(dk.FlapsPercent, 0), ["spoilersPct"] = Fin(dk.SpoilersPercent, 0),
+                        ["beacon"] = dk.Beacon, ["nav"] = dk.Nav, ["strobe"] = dk.Strobe, ["landing"] = dk.Landing, ["taxi"] = dk.Taxi,
+                        ["baroHpa"] = Fin(dk.BaroMb, 0), ["autopilot"] = dk.Autopilot,
+                    } : null,
                     ["faultProfile"] = _faults.ProfileName,
                 };
                 _store.Broadcast(new JsonObject { ["t"] = "sim", ["d"] = _telemetry.DeepClone() });
             }
         }
     }
+
+    private static double? Fin(double v, int digits) => double.IsFinite(v) ? Math.Round(v, digits) : null;
 
     private void TouchAndGo(JsonObject f, DateTime now, string message)
     {

@@ -224,6 +224,8 @@ function topics() {
         ? 'Not set up in this version of the app.'
         : 'Posts short updates to the NAVDECK live channel as you fly: pushed back, airborne, landed (with your landing rate) and on blocks.',
         toggle(['liveUpdates'], st.liveUpdates !== false, 'Live flight updates on Discord')),
+      row('Show me on the live map', 'While you fly, other NAVDECK pilots see your aircraft on their live map: your name, flight number, aircraft, route, position, height, speed and heading. Nothing is kept after you land.',
+        toggle(['shareLive'], st.shareLive !== false, 'Show me on the live map')),
       row('Tracking log', 'A record of what the automatic tracking saw and did: simulator connection, phases, recorded times, corrections and any errors. Open it and send it if a flight was not tracked properly.',
         h('a', { class: 'btn small', href: '/api/tracking-log', target: '_blank', rel: 'noopener' }, 'Open tracking log')),
       // where the PDFs are saved: the NAVDECK TrueNAS (when this version has it) or the NAVDECK Google Drive

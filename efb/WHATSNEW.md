@@ -1,4 +1,18 @@
-- Fairer landing rates. Close to the ground NAVDECK now reads the simulator on every frame and measures how fast you were coming down in the moment before the wheels touched, the way landing-rate apps do. The simulator's own touchdown value, which can read far harder than the landing really was, is no longer used when the frame-by-frame figure is there.
-- Bounces keep your first touchdown, and a touch-and-go starts again for the next one.
-- The touchdown G is the peak just after the wheels touch.
-- The tracking log shows how each landing rate was worked out, next to the simulator's own figure, so a landing that looks wrong can be checked.
+- A completely new look: calm dark panels, NAVDECK amber, clear numbers, and the new NAVDECK logo.
+- A new side bar: Dashboard, Flight Centre, Live Map, Flight deck, SimBrief, Charts, Weather, Logbook, ASR and Profile.
+- Dashboard: your flight over a globe, with your totals, block hours by month and your recent flights with a score for each.
+- Live Map: your aircraft moving on a dark map with the route, a card with the numbers for each phase, and VATSIM traffic if you want it.
+- See the other NAVDECK pilots who are flying, on the Live Map and the Dashboard globe. You can switch off showing yourself in Settings.
+- SimBrief page: the plan at a glance, with the route, the three airports and runways, and the aircraft and load.
+- Charts through ChartFox: sign in once and open the charts for each airport from inside the app.
+- Weather page: reports and forecasts in plain English, wind on every runway, from the real world, VATSIM or your own sim, with a Refresh button.
+- Flight deck page: a PFD, both engines and your fuel, gear, flaps, speed brake, parking brake and lights, a timeline of the flight, the weather outside and the flight so far.
+- ASR (was Safety): a full airline-style Air Safety Report with 48 occurrence types, the flight details filled in, a risk matrix and a declaration.
+- ASR: a crash (or a touchdown that destroys the aircraft) needs a hull loss report before the flight can close.
+- ASR: the speed and sink rate at 1,000 ft and 500 ft, whether the approach was stable and the touchdown point are filled in for you.
+- ASR: add up to four screenshots; they go with the report to Discord and into the PDF.
+- ASR: the safety team can reply to a submitted report with a final risk rating, shown under My reports, with a chart of your reports over the last 12 months.
+- Uses less of your PC while you fly: the app stops drawing when its window is minimised or hidden, and redraws less often.
+- The flight along the bottom now shows its height profile.
+- No more pop-up messages or notification screen.
+- The cabin IFE is switched off for this release.

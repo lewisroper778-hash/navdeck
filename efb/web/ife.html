@@ -301,6 +301,7 @@
 <div id="pa"><small id="pa-from">From the flight deck</small><p id="pa-text"></p></div>
 <audio id="aud" preload="none"></audio>
 <script src="vendor/leaflet/leaflet.js"></script>
-<script type="module" src="ife/app.js"></script>
+<!-- 3.1: the cabin IFE is switched off in this release -->
+<script>document.body.innerHTML = '<div style="position:fixed;inset:0;display:grid;place-items:center;background:#080b0e;color:#8a96a3;font:500 16px Inter,Segoe UI,system-ui,sans-serif;text-align:center;padding:24px">The cabin screen is switched off in this version of NAVDECK EFB.</div>';</script>
 </body>
 </html>

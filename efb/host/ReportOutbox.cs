@@ -56,6 +56,9 @@ internal sealed class ReportOutbox : IDisposable
     // Journey log and safety report PDFs can be saved somewhere: the TrueNAS receiver, or Google Drive.
     public bool DriveAvailable => _nasUrl is not null || _driveUrl is not null;
     public bool NasAvailable => _nasUrl is not null;
+    // the live pilot map uses the same NAVDECK server and key (LiveTraffic)
+    public string? NasUrl => _nasUrl;
+    public string? NasKey => _nasKey;
     // The NAVDECK Google script (also the fallback for the AI debrief when no AI key is built in).
     public bool ScriptAvailable => _driveUrl is not null;
     public string UploadTarget => _nasUrl is not null ? "truenas" : _driveUrl is not null ? "drive" : "";
@@ -533,6 +536,24 @@ internal sealed class ReportOutbox : IDisposable
             }),
         };
         using var form = new MultipartFormDataContent();
+        // 3.1: the report's photos go with the post (the first one shown in the message)
+        var n = 0;
+        if (r["photos"] is JsonArray photos)
+            foreach (var ph in photos.OfType<JsonObject>().Take(4))
+            {
+                var data = J.Str(ph["data"]);
+                var comma = data.IndexOf(',');
+                if (comma < 0) continue;
+                byte[] bytes;
+                try { bytes = Convert.FromBase64String(data[(comma + 1)..]); } catch (FormatException) { continue; }
+                var png = data.StartsWith("data:image/png", StringComparison.Ordinal);
+                var file = new ByteArrayContent(bytes);
+                file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(png ? "image/png" : "image/jpeg");
+                var fname = $"photo{n + 1}.{(png ? "png" : "jpg")}";
+                form.Add(file, $"files[{n}]", fname);
+                if (n == 0 && payload["embeds"] is JsonArray em && em[0] is JsonObject e0) e0["image"] = new JsonObject { ["url"] = "attachment://" + fname };
+                n++;
+            }
         form.Add(new StringContent(payload.ToJsonString(), System.Text.Encoding.UTF8, "application/json"), "payload_json");
         try
         {

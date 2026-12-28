@@ -6,6 +6,9 @@
 //   /data/Safety reports/<year>/SR-2026-0001 Bird strike BAW428 EGKK-EGLL.pdf
 // It can only add files: nothing can be read, listed, changed or deleted through it.
 //
+// Live map (NAVDECK EFB 3.1): /live keeps the latest position of each pilot flying, in memory only. Apps POST their
+// own position every 15 seconds and GET everyone's. A pilot is forgotten 2 minutes after their last report.
+//
 // Settings (environment): NAVDECK_KEY (required, at least 24 characters), PORT (8787), DATA_DIR (/data), MAX_MB (40).
 // No packages needed: run it with any Node.js 18 or newer.
 'use strict';
@@ -70,9 +73,38 @@ function save(body) {
   return { code: 200, body: { ok: true, path: path.relative(DATA, file) } };
 }
 
+// ---- the live map: positions in memory, never written to disk
+const LIVE_MS = 120000;
+const live = new Map();
+const num = (v, lo, hi) => (Number.isFinite(+v) && +v >= lo && +v <= hi ? +v : null);
+const short = (v, n) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
+function livePut(b) {
+  const id = short(b?.id, 32), lat = num(b?.lat, -90, 90), lon = num(b?.lon, -180, 180);
+  if (!/^[a-z0-9]{8,32}$/i.test(id) || lat == null || lon == null) return { code: 400, body: { ok: false, error: 'bad position' } };
+  if (!live.has(id) && live.size >= 500) return { code: 429, body: { ok: false, error: 'too many pilots' } };
+  live.set(id, { id, name: short(b.name, 40), callsign: short(b.callsign, 12), aircraft: short(b.aircraft, 8), dep: short(b.dep, 4), arr: short(b.arr, 4),
+    lat, lon, altFt: num(b.altFt, -2000, 70000), gsKt: num(b.gsKt, 0, 2000), hdg: num(b.hdg, 0, 360), onGround: !!b.onGround, time: new Date().toISOString() });
+  return { code: 200, body: { ok: true } };
+}
+function liveList() {
+  const now = Date.now();
+  for (const [k, p] of live) if (now - Date.parse(p.time) > LIVE_MS) live.delete(k);
+  return { ok: true, pilots: [...live.values()] };
+}
+
 http.createServer((req, res) => {
   const ip = String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '');
   if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, app: 'NAVDECK receiver' });
+  if (req.url === '/live') {
+    if (!keyOk(req.headers.authorization)) return send(res, 401, { ok: false, error: 'not allowed' });
+    if (req.method === 'GET') return send(res, 200, liveList());
+    if (req.method !== 'POST') return send(res, 405, { ok: false, error: 'not allowed' });
+    if (tooMany('live:' + ip)) return send(res, 429, { ok: false, error: 'slow down' });
+    let size = 0; const parts = [];
+    req.on('data', c => { size += c.length; if (size > 4096) { send(res, 413, { ok: false, error: 'too large' }); req.destroy(); } else parts.push(c); });
+    req.on('end', () => { if (res.writableEnded) return; let b; try { b = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { return send(res, 400, { ok: false, error: 'bad json' }); } const r = livePut(b); send(res, r.code, r.body); });
+    return;
+  }
   if (req.method !== 'POST' || (req.url !== '/' && req.url !== '/upload')) return send(res, 404, { ok: false, error: 'not found' });
   if (tooMany(ip)) return send(res, 429, { ok: false, error: 'slow down' });
   if (!keyOk(req.headers.authorization)) { log('refused (wrong key)', ip); return send(res, 401, { ok: false, error: 'not allowed' }); }

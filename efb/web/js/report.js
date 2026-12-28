@@ -413,7 +413,7 @@ function buildSafety(id) {
   if (profile?.color) document.documentElement.style.setProperty('--brand', profile.color);
   const closed = r.closed;
   const sev = { Low: 'good', Medium: 'warn', High: 'bad' }[r.severity] || '';
-  const fields = Object.entries(r.fields || {}).filter(([, v]) => v !== '' && v != null);
+  const fields = Object.entries(r.fields || {}).filter(([k, v]) => k !== 'form' && v !== '' && v != null);
   const sheet = h('section', { class: 'sheet', 'data-title': 'Safety report' },
     h('header', { class: 'head band' },
       h('div', { class: 'who' }, airlineLogoImg({ flightNo: fl.flightNo, callsign: fl.callsign }, profile, st, h),
@@ -432,7 +432,7 @@ function buildSafety(id) {
             cell('Type', r.typeName || '--', null, 'wrap'),
             cell('Severity', r.severity || '--', null, sev),
             cell('Reported by', r.openedBy || '--', z(r.openedAt)),
-            ...fields.slice(0, 12).map(([k, v]) => cell(r.labels?.[k] || k, String(v)))),
+            ...fields.map(([k, v]) => cell(r.labels?.[k] || k, String(v), null, 'wrap'))),
           h('h2', { style: { marginTop: '5mm' } }, 'What happened'),
           h('div', { class: 'mvt', style: { fontFamily: 'inherit', fontSize: '9.5pt', background: 'none', minHeight: '30mm' } }, r.narrative || '--')),
         h('div', { class: 'blk' },
@@ -447,7 +447,12 @@ function buildSafety(id) {
               h('div', { class: 'sigline', style: { width: '60mm' } }, closed.signature ? h('img', { src: closed.signature, alt: '' }) : null),
               h('div', { style: { marginTop: '1.5mm' } }, h('b', null, closed.name), h('span', { class: 'note' }, `   Closed ${fmtDate(closed.time)} ${z(closed.time)}`))),
             h('div', { class: 'seal' }, `${r.number}\nCLOSED`))
-            : h('div', { class: 'none' }, 'This report is still open.')))),
+            : h('div', { class: 'none' }, 'This report is still open.'),
+          r.review?.time && [h('h2', { style: { marginTop: '5mm' } }, 'Safety team review'),
+            h('p', null, h('b', null, (r.review.status || 'Reviewed') + (r.review.risk ? `, final risk ${r.review.risk}` : '')), h('span', { class: 'note' }, `   ${r.review.by || ''} ${fmtDate(r.review.time)}`)),
+            h('p', null, r.review.text)])),
+      (r.photos || []).length > 0 && h('div', { class: 'blk' }, h('h2', null, 'Photos'),
+        h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '3mm' } }, r.photos.slice(0, 4).map(p => h('img', { src: p.data, alt: '', style: { width: '100%', maxHeight: '60mm', objectFit: 'cover', borderRadius: '2mm' } }))))),
     h('footer', { class: 'foot' },
       h('span', null, `NAVDECK EFB  ·  Safety reporting  ·  ${r.number || ''}`),
       h('span', { class: 'mid ' + (closed ? 'ok' : 'draft') }, closed ? 'Closed' : 'Open'),

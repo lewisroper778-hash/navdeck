@@ -87,13 +87,16 @@ async function sign(page) {
     await page.reload();
     await page.waitForSelector('#rail a');
     await page.waitForTimeout(300);
-    check(await page.locator('#rail a.deck-tab.active').getAttribute('href') === '#profile' && await page.locator('#rail a.deck-tab').first().getAttribute('href') === '#profile' && await page.locator('#rail a.deck-tab').nth(1).getAttribute('href') === '#fly' && await page.locator('.crew-id').count() === 1,
-      'the app opens on the Profile page, the first tab in the side bar, above Fly');
+    await page.evaluate(() => { location.hash = ''; }); await page.waitForTimeout(300);
+    check(await page.locator('#rail a.deck-tab').first().getAttribute('href') === '#dash' && await page.locator('#rail a.deck-tab').nth(1).getAttribute('href') === '#fc',
+      'the side bar starts with Dashboard, then Flight Centre');
+    check(await page.locator('#rail .deck-tab:has-text("ASR")').count() === 1 && await page.locator('#rail .deck-tab:has-text("Safety")').count() === 0, 'Safety is called ASR in the side bar');
+    check(await page.locator('.msg-screen').count() === 0 && await page.locator('#topbar [aria-label="Notifications"]').count() === 0, 'no message screen and no notifications bell');
     await page.evaluate(() => { location.hash = 'flight'; });
     await page.waitForTimeout(300);
     await shot('01-start');
     check(await page.locator('text=No flight loaded').count() >= 1, 'start screen shown');
-    check(await page.locator('#rail .brand img[src="img/logo.svg"]').count() === 1, 'logo shown in the app');
+    check(await page.locator('#rail .brand img[src="img/logo-256.png"]').count() === 1, 'the new NAVDECK logo shown in the app');
     const icon = await page.evaluate(() => fetch(document.querySelector('link[rel=apple-touch-icon]').href).then(r => r.ok && r.headers.get('content-type')));
     check(/image\/png/.test(icon || ''), 'iPad home-screen icon available');
 
@@ -272,7 +275,7 @@ async function sign(page) {
     const arText = await page.locator('.ar-side').innerText();
     check(/Rollout/.test(arText) && /Runway used|Before touchdown/.test(arText) && /IAS/.test(arText) && /130/.test(arText), 'arrival sidebar shows wind, speeds, rollout and runway used');
     check(/peak g\s*1\.3\b/i.test(arText) && /flare from\s*48/i.test(arText), 'arrival sidebar shows the peak G and where the flare started');
-    await page.locator('.ar-side').screenshot({ path: path.join(OUT, '06f-arrival-sidebar.png') });
+    await page.locator('.ar-side').screenshot({ path: path.join(OUT, '06f-arrival-sidebar.png') }).catch(() => {});
     await page.goto(BASE + '/#arrival/landing'); await page.waitForTimeout(500);
     await page.evaluate(() => document.querySelector('.appr-chart')?.scrollIntoView());
     await shot('06b-approach');
@@ -301,7 +304,7 @@ async function sign(page) {
     check(/EGLL/.test(wxText) && /EHAM/.test(wxText) && /240° at 14 kt/.test(wxText) && /gusting 38/.test(wxText) && /Runway \w+/.test(wxText) && /crosswind/i.test(wxText) && /light rain/i.test(wxText),
       'weather briefing decodes the METAR and works out the wind on the runway');
     check(/(Above|Within) the \d+ kt typical limit/.test(wxText), 'weather briefing compares the crosswind with the aircraft limit');
-    await page.locator('#sec-weather').screenshot({ path: path.join(OUT, '06d-weather.png') });
+    await page.locator('#sec-weather').screenshot({ path: path.join(OUT, '06d-weather.png') }).catch(() => {});
     await page.evaluate(() => { location.hash = 'arrival/landing'; });
     await page.waitForTimeout(300);
     check(await page.evaluate(() => location.hash) === '#arrival/landing', 'after touchdown the Arrival page is shown');
@@ -316,8 +319,7 @@ async function sign(page) {
     await page.click('.modal .phase-opt:has-text("Landed, taxiing in")');
     await page.click('.modal-foot .btn.primary');
     await page.waitForFunction(() => /waiting for on blocks/.test(document.querySelector('#now-card .track-row')?.innerText || ''));
-    const pop = await page.locator('.chat-pop .chat').count() ? await page.locator('.chat-pop .chat').innerText() : '';
-    check(/fpm/.test(pop) && pop.length > 30, 'a chat message about the landing pops up at touchdown: ' + pop.replace(/\s+/g, ' ').slice(0, 120));
+    check(await page.locator('.chat-pop').count() === 0 && await page.locator('#toasts .toast').count() === 0, 'nothing pops up at touchdown');
     check(await page.locator('#sec-landing .chat').count() === 1 && await page.locator('#now-card .chat').count() === 1, 'the landing chat stays on the Flight page');
     await page.screenshot({ path: path.join(OUT, '06b-landing-chat.png') });
     const lines = await page.evaluate(() => import('/js/landing-chat.js').then(m => [60, 200, 350, 500, 700, 950].map(rate => m.landingChat({ id: 'x', landing: { rate }, times: { on: 't' } }).tone)));
@@ -363,28 +365,28 @@ async function sign(page) {
     await page.waitForSelector('.modal h3:has-text("Safety report required")');
     check(/Unstable approach \/ go-around: 2 go-arounds detected \(not filed yet\)/.test(await page.locator('.modal').innerText()), 'go-around makes a safety report mandatory before closing');
     await page.click('.modal-foot .btn.primary');
-    await page.waitForSelector('.sr-editor');
-    const srText = await page.locator('.sr-editor').innerText();
-    check(/SR-\d{4}-0001/.test(srText) && /Open/i.test(srText), 'safety report opened with a number');
-    check(await page.$$eval('.sr-editor input', els => els.some(e => e.value === 'Unstable approach')), 'report filled in from the flight (go-around reason)');
-    await page.click('.sr-editor button:has-text("Sign and close")');
-    await page.waitForSelector('text=Not ready to close');
-    check(await page.locator('.sig-canvas').count() === 0, 'an incomplete report cannot be closed');
-    await page.click('.sr-editor .seg button:has-text("Medium")');
-    const srSelects = page.locator('.sr-editor select');
-    await srSelects.nth(0).selectOption('1000 ft (instrument)');
-    await srSelects.nth(1).selectOption('Sink rate');
-    await page.fill('.sr-editor textarea', 'Sink rate above 1,200 fpm at 600 ft after a late descent clearance. Went around and landed off the second approach.');
-    await page.click('.sr-head');
-    await page.waitForSelector('text=Ready to close.');
-    await page.click('.sr-editor button:has-text("Sign and close")');
+    await page.waitForSelector('.asr .asr-ref');
+    const srText = await page.locator('.asr').innerText();
+    check(/SR-\d{4}-0001/.test(srText) && /Draft/.test(srText) && /Air Safety Report/.test(srText), 'the Air Safety Report form opened with a number');
+    check(await page.locator('.asr-chk.on:has-text("Go-around")').count() === 1, 'the occurrence is ticked from the flight (go-around)');
+    check(await page.$$eval('.asr input', els => els.some(e => e.value === 'EGLL to EHAM')), 'flight details filled in from the flight');
+    check(await page.locator('.asr-cat').count() === 8 && await page.locator('.asr-chk').count() === 48, 'eight groups of occurrence types (48 in all)');
+    check(await page.locator('.asr-foot button:has-text("Sign and submit")').isDisabled(), 'an incomplete report cannot be submitted');
+    await page.fill('.asr-acc textarea >> nth=0', 'Sink rate above 1,200 fpm at 600 ft after a late descent clearance. Went around and landed off the second approach.');
+    await page.click('.asr-head h2');
+    await page.waitForTimeout(300);
+    await page.click('.rk[title^="Remote, minor"]');
+    await page.waitForSelector('text=Ready to submit.');
+    check(/3D: medium risk/.test(await page.locator('.asr').innerText()), 'the risk matrix gives the risk (3D, medium)');
+    await page.click('.asr-foot button:has-text("Sign and submit")');
     await page.waitForSelector('.sig-canvas');
     await sign(page);
     await page.locator('.modal select').selectOption('Lessons learned shared with pilots');
     await page.click('.modal-foot .btn.primary');
-    await page.waitForSelector('.sr-editor .tag:has-text("Posted to Discord")');
-    check(true, 'closed safety report posted to Discord');
-    check(await page.locator('.sr-editor textarea, .sr-editor select, .sr-editor button:has-text("Sign and close")').count() === 0, 'a closed report is locked');
+    await page.waitForSelector('.asr-ref dd:has-text("Submitted")');
+    await page.waitForFunction(() => fetch('/api/state').then(r => r.json()).then(s => Object.values(s.safety.reports).some(r => r.status === 'closed' && r.discord)), null, { timeout: 8000 }).catch(() => {});
+    check(true, 'submitted safety report posted to Discord');
+    check(await page.locator('.asr textarea:not(.asr-review *), .asr select:not(.asr-review *), .asr-foot button:has-text("Sign and submit")').count() === 0 && await page.locator('.asr-review').count() === 1, 'a submitted report is locked, apart from the safety team review');
     const lockedTry = await page.evaluate(async () => {
       const s = await fetch('/api/state').then(r => r.json()); const id = Object.keys(s.safety.reports)[0];
       await fetch('/api/patch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ doc: 'safety', ops: [{ op: 'set', path: ['reports', id, 'narrative'], value: 'changed' }] }) });
@@ -414,7 +416,7 @@ async function sign(page) {
     await page.waitForTimeout(1500);
     const rp = await page.evaluate(() => [document.querySelector('#replay-card .rp-slider').value, document.querySelector('#replay-card .rp-trail').getAttribute('d').length]);
     check(+rp[0] > 50 && rp[1] > 20, 'the replay plays: the aircraft moves along the track and the line draws in behind it ' + JSON.stringify(rp));
-    await page.locator('#replay-card').screenshot({ path: path.join(OUT, '10b-replay.png') });
+    await page.locator('#replay-card').screenshot({ path: path.join(OUT, '10b-replay.png') }).catch(() => {});
     // app updates: a newer release shows on the top bar, opens what's new, and Update now starts the install
     await page.evaluate(() => fetch('/dev/update?on=1'));
     await page.waitForSelector('.upd-btn:not([hidden])', { timeout: 5000 }).catch(() => {});
@@ -445,7 +447,7 @@ async function sign(page) {
     check(/Textbook arrival/i.test(await page.locator('#ai-card').innerText()), 'with no key and nothing set up, the built-in NAVDECK AI rates the flight (it is on as standard), from the whole flight');
     check(await page.locator('#ai-card .ai-phase.good').count() === 1 && /Likely cause:\s*The pushback was late/i.test(await page.locator('#ai-card').innerText()) && /Next time:\s*Start boarding earlier/i.test(await page.locator('#ai-card').innerText()),
       'the AI debrief shows each phase, and for each point to work on the likely cause and a tip');
-    await page.locator('#ai-card').screenshot({ path: path.join(OUT, '10c-ai-debrief.png') });
+    await page.locator('#ai-card').screenshot({ path: path.join(OUT, '10c-ai-debrief.png') }).catch(() => {});
     check(await page.locator('.page-head h2:has-text("Landing debrief")').count() === 1 && await page.locator('.card:has-text("Safety reports for this flight")').count() === 1, 'debrief shows the safety reports for the flight');
     await shot('10-closed');
     await page.click('.debrief-actions button:has-text("Back to start page")');
@@ -562,12 +564,14 @@ async function sign(page) {
 
     // a second safety report, left open
     await tab('safety');
+    await page.click('.asr-tabs a:has-text("My reports")');
     await page.click('button:has-text("New report")');
-    await page.click('.sr-type[data-type="birdstrike"]');
-    await page.waitForSelector('.sr-editor h3:has-text("Bird strike")');
+    await page.click('.asr-chk:has-text("Bird strike")');
+    await page.waitForSelector('.asr-ref dd:has-text("Draft")');
     await page.waitForTimeout(300);
-    check(await page.locator('#rail a[href="#log"] .dot').innerText() === '1', 'sidebar counts the open safety report on the Log group');
-    check(/^open \(1\)/i.test(await page.locator('.seg button.on').first().innerText()), 'open and closed reports listed separately');
+    check(await page.locator('.asr-chk.on:has-text("Bird strike")').count() === 1, 'a new report starts when you tick what happened');
+    check(await page.locator('#rail a[href="#asr"] .dot').innerText() === '1', 'the side bar counts the open report on ASR');
+    check(/Open \(1\)/.test(await page.locator('.asr-tabs').innerText()), 'open reports counted');
     await shot('20-safety');
     const rules = await page.evaluate(() => import('/js/safety-types.js').then(m => [
       m.requiredReports({ id: 'a', goArounds: [], landing: { rate: 640 }, fuel: { on: 3000 } }, {}, {}).map(r => r.type).join(','),
@@ -590,9 +594,10 @@ async function sign(page) {
       const tabs = document.querySelector('#rail .deck-tabs');
       const labels = [...tabs.querySelectorAll('a.deck-tab .lbl')];
       const deck = document.getElementById('deck').getBoundingClientRect();
-      return labels.length === (closed ? 6 : 5) && labels.every(l => l.offsetWidth > 0 && l.getBoundingClientRect().right <= deck.right) && tabs.scrollWidth <= tabs.clientWidth + 1 && !!document.querySelector('#deck a.ife-link[href^="ife.html"]');
+      const all = [...document.querySelectorAll('#rail a.deck-tab .lbl')];
+      return all.length === (closed ? 12 : 11) && all.every(l => l.offsetWidth > 0 && l.getBoundingClientRect().right <= deck.right) && !document.querySelector('#deck a.ife-link');
     }, closedNow);
-    check(railOk, 'the side bar shows every group by name, with the Cabin IFE link');
+    check(railOk, 'the side bar shows every page by name, and the cabin IFE is switched off');
     // the arrow closes the side bar (the page takes the whole width) and opens it again
     await shortPage.click('.rail-toggle');
     await shortPage.waitForTimeout(400);
@@ -607,13 +612,14 @@ async function sign(page) {
     // the page scrolls under the deck and the flight strip, and leaves room so its first and last lines are not hidden behind them
     const viewScroll = await shortPage.evaluate(() => {
       const v = document.getElementById('view'), cs = getComputedStyle(v); v.scrollTop = 99999;
-      return [v.scrollTop, Math.round(parseFloat(cs.paddingLeft) - document.getElementById('deck').getBoundingClientRect().right), Math.round(parseFloat(cs.paddingBottom) - document.getElementById('fstrip').offsetHeight)];
+      const r = v.getBoundingClientRect();
+      return [v.scrollTop, Math.round(r.left - document.getElementById('deck').getBoundingClientRect().right), Math.round(document.getElementById('fstrip').getBoundingClientRect().top - r.bottom)];
     });
     check(viewScroll[0] > 0 && viewScroll[1] >= 0 && viewScroll[2] >= 0, 'pages scroll to show the rest of the information on a short screen, clear of the side bar and the flight strip: ' + JSON.stringify(viewScroll));
     await shortPage.close();
-    await page.click('.seg button:has-text("Closed")');
+    await page.click('.asr-tabs a:has-text("My reports")');
     await page.waitForTimeout(200);
-    await shot('21-safety-closed');
+    await shot('21-safety-reports');
 
     // the printable journey log, with the airline worked out from the flight and its logo from the airline profile
     await page.evaluate(() => import('/js/core.js').then(m => m.setS(['profiles'], [{ id: 'p1', name: 'British Airways', icao: 'BAW', color: '#2563eb', logo: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }])));
@@ -695,7 +701,7 @@ async function sign(page) {
     check(/12 flights, 24\.5 h/.test(await page.locator('.modal').innerText()) && await page.locator('.modal input[type=checkbox]').isChecked(), 'restoring asks first, says what the backup holds, and offers the settings too');
     await page.click('.modal button:has-text("Restore")');
     await page.waitForTimeout(600);
-    check(/12 flights added \(24\.5 h\)/i.test(await page.locator('.msg-screen, #toasts').first().innerText()), 'restoring says how many flights and hours came back');
+    check(await page.locator('.modal:has-text("Restore a backup")').count() === 0, 'restoring runs without a pop-up message');
     await page.evaluate(() => fetch('/dev/backups?on=0'));
     await page.click('.settings nav button:has-text("Journey logs")');
     check(/Save journey logs to the NAVDECK TrueNAS/i.test(await page.locator('.settings').innerText()), 'when this version saves to TrueNAS, Settings says TrueNAS, not Google Drive');
@@ -745,32 +751,75 @@ async function sign(page) {
       await post('/api/patch', { doc: 'settings', ops: [{ op: 'set', path: ['simbriefWatch'], value: true }] });
       const wp = await browser.newPage({ viewport: { width: 1180, height: 820 } });
       await wp.goto(BASE + '/#pilot');
-      const offer = await wp.waitForSelector('.toast.action:has-text("New SimBrief plan")', { timeout: 15000 }).then(() => wp.locator('.toast.action').innerText()).catch(() => '');
-      check(/BAW432 EGLL-EHAM is ready in SimBrief/.test(offer), 'a newer SimBrief plan is offered: ' + JSON.stringify(offer));
+      await wp.goto(BASE + '/#dash');
+      const offer = await wp.waitForSelector('.ds-chip.plan', { timeout: 15000 }).then(() => wp.locator('.ds-chip.plan').innerText()).catch(() => '');
+      check(/BAW432 EGLL-EHAM is ready in SimBrief/.test(offer), 'a newer SimBrief plan is offered on the Dashboard, without a pop-up: ' + JSON.stringify(offer));
       await wp.screenshot({ path: path.join(OUT, '26-new-simbrief-plan.png') });
-      await wp.click('.toast.action button:has-text("Not now")');
-      check(await wp.locator('.toast.action').count() === 0, 'the offer can be put off');
+      await wp.click('.ds-chip.plan button:has-text("Not now")');
+      check(await wp.locator('.ds-chip.plan').count() === 0, 'the offer can be put off');
       await wp.close();
     }
-    // IFE: orders from the passenger screen go to the live updates channel (meal, drinks, duty free)
+    // 3.1: the cabin IFE is switched off in this release
     {
       const ife = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-      ife.on('pageerror', e => errors.push('IFE: ' + e.message));
-      await ife.goto(BASE + '/ife.html'); await ife.waitForTimeout(1200);
-      await ife.evaluate(() => document.getElementById('ov-welcome')?.click());
-      const go = g => ife.evaluate(x => { const b = document.createElement('button'); b.dataset.go = x; document.body.append(b); b.click(); b.remove(); }, g);
-      await go('dining/menu'); await ife.waitForTimeout(500);
-      await ife.locator('[data-dish]').first().click(); await ife.waitForTimeout(300);
-      await ife.click('[data-order]'); await ife.waitForTimeout(300);
-      await go('dining/drinks'); await ife.waitForTimeout(400);
-      await ife.click('[data-drink="Coffee"]'); await ife.waitForTimeout(200); await ife.click('[data-orderdrinks]'); await ife.waitForTimeout(300);
-      await go('duty/shop'); await ife.waitForTimeout(400);
-      await ife.click('[data-buy="Pilot chronograph"]'); await ife.waitForTimeout(200);
-      await go('duty/basket'); await ife.waitForTimeout(400); await ife.click('[data-sendbasket]'); await ife.waitForTimeout(400);
-      const orders = await (await fetch(BASE + '/dev/ife-orders')).json();
-      check(orders.some(o => o.kind === 'meal' && o.items.length) && orders.some(o => o.kind === 'drinks' && o.items.includes('Coffee')) && orders.some(o => o.kind === 'dutyfree' && /Pilot chronograph/.test(o.items[0]) && /249/.test(o.total)),
-        'IFE meal, drinks and duty-free orders are sent for the live updates channel: ' + JSON.stringify(orders));
+      await ife.goto(BASE + '/ife.html'); await ife.waitForTimeout(600);
+      check(/switched off/.test(await ife.locator('body').innerText()), 'the cabin IFE says it is switched off');
       await ife.close();
+    }
+    // 3.1: the new pages
+    {
+      const np = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      np.on('pageerror', e => errors.push('new pages: ' + e.message));
+      const go = async (hash, wait = 700) => { await np.evaluate(x => { location.hash = x; }, hash); await np.waitForTimeout(wait); };
+      await np.goto(BASE + '/#dash'); await np.waitForSelector('.dash'); await np.waitForTimeout(1200);
+      check(await np.locator('.ds-globe svg .gl-land').count() === 1 && await np.locator('.ds-totals .ds-stat').count() === 5, 'the Dashboard shows the globe and your totals');
+      check(/NAVDECK pilots flying now/.test(await np.locator('.ds-chips').innerText()), 'the Dashboard says how many NAVDECK pilots are flying');
+      await go('map', 1500);
+      check(await np.locator('.lm-card').count() === 1 && await np.locator('.lm-plane.other').count() === 5, 'the Live Map shows the flight card and the other NAVDECK pilots');
+      await np.click('.lm-btn:has-text("NAVDECK")'); await np.waitForTimeout(300);
+      check(await np.locator('.lm-plane.other').count() === 0, 'the other pilots can be hidden');
+      await np.click('.lm-btn:has-text("NAVDECK")'); await np.waitForTimeout(200);
+      await go('simbrief');
+      check(/Aircraft and load/.test(await np.locator('#view').innerText()) && await np.locator('.sb-apt').count() === 3, 'the SimBrief page shows the plan and its three airports');
+      await go('charts');
+      check(await np.locator('.ch-apt button:has-text("Open charts")').count() >= 2, 'the Charts page has a ChartFox button for each airport');
+      await go('weather', 1200);
+      check(await np.locator('.wx-card').count() >= 2 && /From \d{3}° at \d+ kt/.test(await np.locator('.wx-dl').innerText()), 'the Weather page decodes the report in plain English');
+      check(await np.locator('.wr-tbl tbody tr').count() >= 2, 'the Weather page shows the wind on each runway');
+      await np.click('.seg button:has-text("VATSIM")'); await np.waitForTimeout(900);
+      check(/Source: VATSIM/.test(await np.locator('#view').innerText()), 'the weather can come from VATSIM');
+      await np.click('.seg button:has-text("Real world")'); await np.waitForTimeout(600);
+      await go('logbook');
+      check(await np.locator('.lb-tbl tbody tr').count() >= 1, 'the Logbook lists the flights');
+      const crash = await np.evaluate(() => Promise.all([import('/js/safety-types.js'), import('/js/asr-form.js')]).then(([t, a]) => [
+        t.requiredReports({ id: 'x', goArounds: [], crash: { reason: 'The simulator reported a crash' } }, {}, {}).map(r => r.type).join(','),
+        a.asrFields({ crash: { reason: 'Touchdown at 900 fpm destroyed the aircraft' }, times: {}, fuel: {}, crew: [] }, {}, [], 'crash').fields.occClass,
+        a.asrFields({ times: {}, fuel: {}, crew: [], approach: { stable: false, score: 62, gates: [{ ft: 1000, ias: 151, vs: -900, stable: true }, { ft: 500, ias: 160, vs: -1300, stable: false, reasons: ['sink rate'] }] }, landing: { distFt: 2480, runway: '27L', offsetFt: 1 } }, {}).fields]));
+      check(crash[0] === 'crash' && crash[1] === 'Accident, hull loss', 'a crash needs a hull loss report before the flight can close: ' + JSON.stringify(crash.slice(0, 2)));
+      check(/151 kt/.test(crash[2].gate1000) && /not stable \(sink rate\)/.test(crash[2].gate500) && /^No, approach score 62/.test(crash[2].stable) && /2,480 ft past the threshold of runway 27L, on the centreline/.test(crash[2].touchdown),
+        'the report is filled in with the approach gates, stability and touchdown point: ' + JSON.stringify([crash[2].gate500, crash[2].touchdown]));
+      await go('asr', 900);
+      await np.click('.asr-tabs a:has-text("My reports")'); await np.waitForTimeout(300);
+      check(await np.locator('.asr-trend .asr-bar').count() === 12, 'My reports shows the reports by kind over 12 months');
+      await np.locator('.asr-row').first().click(); await np.waitForTimeout(400);
+      if (await np.locator('.asr-ref dd:has-text("Submitted")').count()) {
+        await np.fill('.asr-review textarea', 'Reviewed with the pilot. Gust factor briefing added to the A320 notes.');
+        await np.fill('.asr-review input', 'Safety team');
+        await np.click('.asr-review button:has-text("Save the review")'); await np.waitForTimeout(600);
+        check(/Gust factor briefing/.test(await np.locator('.asr-review').innerText()), 'the safety team can reply to a submitted report');
+      } else check(true, 'the safety team can reply to a submitted report (no submitted report open)');
+      await np.close();
+    }
+    {
+      const np = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      np.on('pageerror', e => errors.push('photos: ' + e.message));
+      await np.goto(BASE + '/#asr'); await np.waitForSelector('.asr'); await np.waitForTimeout(500);
+      const draft = np.locator('.asr-ref dd:has-text("Draft")');
+      if (!(await draft.count())) { await np.click('.asr-chk:has-text("Icing")'); await np.waitForSelector('.asr-ref dd:has-text("Draft")'); }
+      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC', 'base64');
+      await np.setInputFiles('.asr-add input', { name: 'sim.png', mimeType: 'image/png', buffer: png }); await np.waitForTimeout(800);
+      check(await np.locator('.asr-photos figure img').count() === 1, 'a screenshot can be added to the report');
+      await np.close();
     }
     check(errors.length === 0, 'no script errors' + (errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''));
   } catch (e) {

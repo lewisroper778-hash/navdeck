@@ -76,6 +76,19 @@ internal sealed class SimConnectLink : ISimLink
         ("AMBIENT TEMPERATURE", "celsius"),                // 24
         ("AMBIENT WIND DIRECTION", "degrees"),             // 25
         ("AMBIENT WIND VELOCITY", "knots"),                // 26
+        // 3.1: for the Flight deck page (engines, flaps, speed brake, lights, baro, autopilot)
+        ("GENERAL ENG N1:1", "percent"),                   // 27
+        ("GENERAL ENG N1:2", "percent"),                   // 28
+        ("FLAPS HANDLE INDEX", "number"),                  // 29
+        ("SPOILERS HANDLE POSITION", "percent"),           // 30
+        ("LIGHT BEACON", "Bool"),                          // 31
+        ("LIGHT NAV", "Bool"),                             // 32
+        ("LIGHT STROBE", "Bool"),                          // 33
+        ("LIGHT LANDING", "Bool"),                         // 34
+        ("LIGHT TAXI", "Bool"),                            // 35
+        ("KOHLSMAN SETTING MB", "millibars"),              // 36
+        ("AUTOPILOT MASTER", "Bool"),                      // 37
+        ("FLAPS HANDLE PERCENT", "percent"),               // 38
     };
 
     // Sent on every simulator frame while the aircraft is close to the ground, so the touchdown is never missed.
@@ -266,7 +279,8 @@ internal sealed class SimConnectLink : ISimLink
                 OatC: v[24],
                 WindDirDeg: v[25],
                 WindKt: v[26],
-                Crashed: v[18] > 0.5 || v[19] > 0.5);
+                Crashed: v[18] > 0.5 || v[19] > 0.5,
+                Deck: new DeckReadings(v[27], v[28], v[29], v[38], v[30], v[31] > 0.5, v[32] > 0.5, v[33] > 0.5, v[34] > 0.5, v[35] > 0.5, v[36], v[37] > 0.5));
             WatchTouchdown(sample);
             return sample with { FrameTouchdownFpm = _touch.ContactFpm, FrameTouchdownG = _touch.ContactPeakG };
         }
