@@ -3,6 +3,10 @@ using FSUIPC;
 namespace NavdeckEfb;
 
 // One snapshot of the aircraft. Only used on the UI thread after being read on the sim thread.
+// Engines, flaps, speed brake, lights, the altimeter setting and the autopilot, for the Flight deck page.
+internal sealed record DeckReadings(double N1Left, double N1Right, double FlapsIndex, double FlapsPercent, double SpoilersPercent,
+    bool Beacon, bool Nav, bool Strobe, bool Landing, bool Taxi, double BaroMb, bool Autopilot);
+
 internal readonly record struct Sample(
     bool OnGround,
     double GroundSpeedKt,
@@ -30,7 +34,9 @@ internal readonly record struct Sample(
     // from the frame-by-frame touchdown capture (SimConnect only): the landing rate in the frame before the wheels
     // touched, and the peak G just after; NaN until the aircraft has touched down
     double FrameTouchdownFpm = double.NaN,
-    double FrameTouchdownG = double.NaN)
+    double FrameTouchdownG = double.NaN,
+    // the Flight deck page's extra readings (SimConnect only; null with FSUIPC)
+    DeckReadings? Deck = null)
 {
     // Height above the ground: the radio altimeter, or altitude minus ground elevation when the
     // aircraft's radio altimeter reads nothing (some MSFS aircraft, or above its range).

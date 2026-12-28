@@ -1576,3 +1576,69 @@ body, #app { background: var(--bg); }
 .sb-bar { width: 120px; height: 6px; border-radius: 3px; background: var(--panel-3); overflow: hidden; margin-left: auto; }
 .sb-bar i { display: block; height: 100%; background: var(--good); } .sb-bar.over i { background: var(--bad); }
 @media (max-width: 1000px) { .sb-two { grid-template-columns: 1fr; } }
+
+/* ---- Flight deck (3.1) */
+.dk { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+.dk-main, .dk-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.dk-top { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(250px, 1fr); gap: 16px; }
+.dk-recb { padding: 6px 12px; border-radius: 8px; background: rgba(255, 107, 107, .12); color: var(--bad); font: 600 13px var(--font); }
+.dk-pfd { padding: 14px; }
+.pf { width: 100%; display: block; }
+.pf-sky { fill: #3b84c8; } .pf-gnd { fill: #7a5232; } .pf-hz { stroke: #fff; stroke-width: 2; }
+.pf-l, .pf-w { stroke: #fff; stroke-width: 2; } .pf-w { stroke-width: 1.5; stroke: #c9d0d7; }
+.pf-lt { fill: #fff; font: 600 13px var(--font); }
+.pf-ptr { fill: #fff; } .pf-wing { fill: none; stroke: #ffd36b; stroke-width: 6; stroke-linejoin: round; } .pf-dot { fill: #ffd36b; }
+.pf-tape { fill: #151c23; } .pf-t { fill: #c9d0d7; font: 600 15px var(--font); } .pf-s { fill: #8a96a3; font: 600 12px var(--font); }
+.pf-box { fill: #05080b; stroke: #fff; stroke-width: 2; } .pf-big { fill: #fff; font: 600 26px var(--mono); }
+.pf-cy { fill: #7fb2ff; font: 600 15px var(--mono); }
+.pf-vs { stroke: #fff; stroke-width: 3; }
+.pf-hb { fill: #05080b; stroke: #fff; stroke-width: 2; } .pf-hbt { fill: #fff; font: 600 17px var(--mono); }
+.dk-eng { display: flex; flex-direction: column; justify-content: space-between; }
+.dk-gauges { display: flex; justify-content: space-around; }
+.dk-gauge { text-align: center; } .dk-gauge svg { width: 130px; display: block; }
+.dk-gauge span { color: var(--muted); font-size: 12.5px; }
+.dk-g0 { fill: none; stroke: var(--panel-3); stroke-width: 8; stroke-linecap: round; } .dk-g1 { fill: none; stroke: var(--info); stroke-width: 8; stroke-linecap: round; }
+.dk-gr { fill: none; stroke: var(--accent); stroke-width: 10; }
+.dk-gv { fill: var(--text); font: 600 26px var(--font); } .dk-gu { fill: var(--muted); font: 500 10px var(--font); }
+.dk-note { font-size: 12.5px; text-align: center; }
+.dk-fuel span { color: var(--muted); font-size: 13px; } .dk-fuel > b { display: block; font: 700 34px var(--display); margin: 4px 0 12px; }
+.dk-fbar { position: relative; height: 8px; border-radius: 4px; background: var(--panel-3); }
+.dk-fbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--info); }
+.dk-fbar em { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); }
+.dk-fl { display: flex; justify-content: space-between; margin-top: 10px; color: var(--prose); font-size: 13.5px; }
+.dk-fl small { font-size: inherit; }
+.dk-state { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 2.4fr); gap: 10px; padding: 14px; }
+.dk-st, .dk-lamps { background: var(--panel-3); border-radius: 10px; padding: 10px 14px; }
+.dk-st span { display: block; color: var(--muted); font-size: 12.5px; } .dk-st b { font: 600 17px var(--font); }
+.dk-lamps { display: flex; justify-content: space-around; align-items: center; gap: 8px; }
+.dk-lamp { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.dk-lamp i { width: 11px; height: 11px; border-radius: 50%; background: #3a434d; }
+.dk-lamp.on { color: var(--text); } .dk-lamp.on i { background: #ffd36b; box-shadow: 0 0 10px #ffb547; }
+.dk-bottom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 16px; }
+.dk-outrow { display: flex; align-items: center; gap: 22px; }
+.dk-wind svg { width: 130px; display: block; }
+.dk-wr { fill: none; stroke: var(--faint); stroke-width: 1.5; } .dk-ac { fill: var(--muted); } .dk-wa { stroke: var(--info); stroke-width: 3; stroke-linecap: round; }
+.dk-kv, .dk-grid3, .dk-grid2 { display: grid; gap: 16px 20px; }
+.dk-grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .dk-grid2 { grid-template-columns: 1fr 1fr; margin-bottom: 14px; }
+.dk-kv span, .dk-grid3 span, .dk-grid2 span { display: block; color: var(--muted); font-size: 12.5px; }
+.dk-kv b, .dk-grid3 b, .dk-grid2 b { font: 600 22px var(--font); font-variant-numeric: tabular-nums; }
+.dk-kv b small, .dk-grid3 b small, .dk-grid2 b small { font-size: 12.5px; color: var(--muted); font-weight: 500; }
+.dk-time { padding-bottom: 8px; }
+.dk-tl { list-style: none; margin: 0; padding: 0 0 0 4px; max-height: 470px; overflow: auto; position: relative; }
+.dk-tl li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0 7px 26px; position: relative; font-size: 14px; }
+.dk-tl li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+.dk-ph i { position: absolute; left: 2px; top: 10px; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--faint); background: var(--panel-2); z-index: 1; }
+.dk-ph.done i { background: var(--info); border-color: var(--info); } .dk-ph.now i { background: #fff; border-color: var(--info); box-shadow: 0 0 0 4px rgba(127, 178, 255, .25); }
+.dk-ph b { font: 600 15px var(--font); } .dk-ph.next b { color: var(--muted); font-weight: 500; } .dk-ph.now b { color: var(--text); }
+.dk-ev span { color: var(--prose); } .dk-ev small { color: var(--muted); }
+.dk-tl time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; }
+.dk-rec p { font-size: 14px; line-height: 1.5; margin-bottom: 14px; }
+@media (max-width: 1250px) { .dk { grid-template-columns: 1fr; } .dk-state { grid-template-columns: repeat(2, 1fr); } .dk-lamps { grid-column: 1 / -1; } }
+@media (max-width: 900px) { .dk-top, .dk-bottom { grid-template-columns: 1fr; } .dk-grid3 { grid-template-columns: 1fr 1fr; } }
+.pf-t { font-size: 21px; } .pf-s { font-size: 17px; } .pf-lt { font-size: 18px; } .pf-big { font-size: 34px; } .pf-cy { font-size: 20px; } .pf-hbt { font-size: 22px; }
+.dk-gauges { margin-bottom: 14px; }
+.dk-state { grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 2.8fr); }
+.dk-lamps { padding: 10px 8px; gap: 2px; } .dk-lamp { font-size: 12px; }
+.dk-st b { white-space: nowrap; }
+.dk-outrow { gap: 16px; } .dk-wind svg { width: 108px; }
+.dk-kv b { white-space: nowrap; font-size: 20px; }

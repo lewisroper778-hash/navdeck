@@ -133,7 +133,7 @@ function sampleVatsim() {
 // ---------------------------------------------------------------- scripted flight (what the Windows host does from FSUIPC data)
 function simStep(action) {
   const f = state.flight, iso = new Date().toISOString();
-  const tele = extra => { sim = { connected: true, hasPosition: true, stage: 0, lat: 51.47, lon: -0.46, altFt: 80, gsKt: 0, vsFpm: 0, fobKg: 7600, onGround: true, simUtc: iso, aircraft: 'Airbus A320neo', faultProfile: 'Fenix A320 family', ...sim, ...extra, connected: true }; send({ t: 'sim', d: sim }); };
+  const tele = extra => { sim = { connected: true, hasPosition: true, stage: 0, lat: 51.47, lon: -0.46, altFt: 80, gsKt: 0, vsFpm: 0, fobKg: 7600, onGround: true, simUtc: iso, aircraft: 'Airbus A320neo', faultProfile: 'Fenix A320 family', gearDown: true, parkingBrake: false, gForce: 1.0, aglFt: 0, deck: { n1: [21, 21], flapsIndex: 0, flapsPct: 0, spoilersPct: 0, beacon: true, nav: true, strobe: false, landing: false, taxi: true, baroHpa: 1013, autopilot: false }, ...sim, ...extra, connected: true }; send({ t: 'sim', d: sim }); };
   if (action === 'connect') tele({});
   else if (action === 'refuel') { f.fuel.uplift = 3100; f.gsx.receipts.push({ id: 'auto-fuel', time: iso, type: 'Fuel', text: '3,100 kg Jet A-1 uplift', amount: 2945, currency: 'EUR', auto: true }); notify('Receipt saved', 'Fuel uplift 3,100 kg'); pushDoc('flight'); }
   else if (action === 'out') {
@@ -146,7 +146,7 @@ function simStep(action) {
     pushDoc('flight');
   }
   else if (action === 'shutdown') { f.parked = iso; notify('Parked, engines shut down', 'Sign and close the journey log to finish the flight.', 'good'); pushDoc('flight'); }
-  else if (action === 'off') { f.times.off = iso; f.fuel.off = 7390; tele({ stage: 2, gsKt: 160, altFt: 900, onGround: false, fobKg: 7390, vsFpm: 2400 }); notify('Airborne', 'Take-off time recorded', 'good'); pushDoc('flight'); }
+  else if (action === 'off') { f.times.off = iso; f.fuel.off = 7390; tele({ stage: 2, gsKt: 160, altFt: 900, aglFt: 820, onGround: false, fobKg: 7390, vsFpm: 2400, gearDown: false, deck: { ...sim.deck, n1: [92, 92], flapsIndex: 1, strobe: true, landing: true, taxi: false } }); notify('Airborne', 'Take-off time recorded', 'good'); pushDoc('flight'); }
   else if (action === 'fix') {
     const i = f.navlog.findIndex(x => !x.ata);
     if (i >= 0) {
@@ -161,7 +161,7 @@ function simStep(action) {
       if (Number.isFinite(x.lat)) f.track.push([x.lat + 0.02, x.lon, x.planAlt]);
       const prevFix = sim.lat != null ? [sim.lat, sim.lon] : [x.lat, x.lon];
       const hdg = Math.round((Math.atan2((x.lon - prevFix[1]) * Math.cos(x.lat * Math.PI / 180), x.lat - prevFix[0]) * 180 / Math.PI + 360) % 360);
-      tele({ stage: 2, altFt: x.planAlt, gsKt: 430, iasKt: 270, mach: 0.78, oatC: -15 - x.planAlt / 600, windDir: 250, windKt: 42, hdg, pitch: 2.5, bank: 0, fobKg: x.fob, onGround: false, lat: x.lat, lon: x.lon, nextDistNm: 24 });
+      tele({ stage: 2, altFt: x.planAlt, aglFt: x.planAlt - 40, gearDown: false, deck: { ...sim.deck, n1: [80, 80], flapsIndex: 0, landing: x.planAlt < 10000, taxi: false, strobe: true }, gsKt: 430, iasKt: 270, mach: 0.78, oatC: -15 - x.planAlt / 600, windDir: 250, windKt: 42, hdg, pitch: 2.5, bank: 0, fobKg: x.fob, onGround: false, lat: x.lat, lon: x.lon, nextDistNm: 24 });
       notify('Waypoint ' + x.ident, 'Time and fuel on board logged');
       pushDoc('flight');
     }
