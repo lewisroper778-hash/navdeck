@@ -291,6 +291,32 @@ internal static class SelfTest
                 Check(!opened && !sc.IsOpen && (sc.LastError is null || !sc.LastError.Contains("SimConnect.dll")), "SimConnect loads and waits for the simulator: " + (sc.LastError ?? "no simulator"));
             }
 
+            // a variable the simulator does not have must never stop the others (3.1.0 lost all tracking this way)
+            {
+                var set = new SimVarSet(new[] { ("A", "number"), ("B", "number"), ("C", "number") });
+                Check(set.Read(new double[] { 1, 2, 3 }) is [1, 2, 3], "SimConnect readings are matched to their names");
+                Check(set.Read(new double[] { 1, 2 }) is null, "an incomplete SimConnect answer is not used");
+                Check(set.Reject(1) == "B" && set.Reject(1) is null, "a name the simulator does not have is reported once");
+                Check(set.Read(new double[] { 1, 3 }) is [1, double.NaN, 3], "one unknown name does not block or shift the other readings");
+                set.Reset();
+                Check(set.Read(new double[] { 1, 2, 3 }) is [1, 2, 3], "a new connection asks for every name again");
+            }
+
+            // before the first reading the pilot sees what is missing, and the first reading clears it
+            {
+                var waitDir = Path.Combine(outDir, "data-waiting");
+                if (Directory.Exists(waitDir)) Directory.Delete(waitDir, true);
+                using var ws = new Store(waitDir);
+                var we = new FlightEngine(ws, Task.FromResult(db));
+                we.Waiting("sim");
+                Check(J.Str(we.Telemetry["waiting"]) == "sim" && !J.Bool(we.Telemetry["connected"], true), "the app says it cannot find the simulator");
+                we.Waiting("loading");
+                Check(J.Str(we.Telemetry["waiting"]) == "loading", "the app says it is waiting for the flight to load");
+                we.Feed(new Sample(true, 0, 0, true, 12000, 51.47, -0.46, 80), DateTime.UtcNow, null, "Airbus A320neo");
+                we.Waiting("loading");
+                Check(J.Bool(we.Telemetry["connected"], false) && we.Telemetry["deck"] is null, "tracking starts with the first reading, with or without the Flight deck extras");
+            }
+
             // a level approach over a valley (the ground drops away by 700 ft) is not a go-around
             {
                 var gd = new GoAroundDetector();

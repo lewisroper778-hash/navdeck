@@ -41,13 +41,15 @@ internal sealed class SimConnectLink : ISimLink
     [DllImport(Dll)] private static extern int SimConnect_ClearDataDefinition(IntPtr handle, uint defineId);
     [DllImport(Dll)] private static extern int SimConnect_RequestDataOnSimObject(IntPtr handle, uint requestId, uint defineId, uint objectId, Period period, uint flags, uint origin, uint interval, uint limit);
     [DllImport(Dll, CharSet = CharSet.Ansi)] private static extern int SimConnect_RequestSystemState(IntPtr handle, uint requestId, string state);
+    [DllImport(Dll)] private static extern int SimConnect_GetLastSentPacketID(IntPtr handle, out uint id);
     [DllImport(Dll)] private static extern int SimConnect_GetNextDispatch(IntPtr handle, out IntPtr data, out uint size);
 
     // ---------------------------------------------------------------- definitions
-    private const uint DefMain = 1, DefTitle = 2, DefFaults = 3, DefLVars = 4, DefTouch = 5;
-    private const uint ReqMain = 1, ReqTitle = 2, ReqFaults = 3, ReqLVars = 4, ReqAircraftPath = 5, ReqTouch = 6;
+    private const uint DefMain = 1, DefTitle = 2, DefFaults = 3, DefLVars = 4, DefTouch = 5, DefDeck = 6;
+    private const uint ReqMain = 1, ReqTitle = 2, ReqFaults = 3, ReqLVars = 4, ReqAircraftPath = 5, ReqTouch = 6, ReqDeck = 7;
 
-    private static readonly (string Name, string Unit)[] MainVars =
+    // What tracking a flight needs. Nice-to-have readings go in DeckVars, so they can never hold these up.
+    internal static readonly (string Name, string Unit)[] MainVars =
     {
         ("SIM ON GROUND", "Bool"),                         // 0
         ("GROUND VELOCITY", "knots"),                      // 1
@@ -76,23 +78,27 @@ internal sealed class SimConnectLink : ISimLink
         ("AMBIENT TEMPERATURE", "celsius"),                // 24
         ("AMBIENT WIND DIRECTION", "degrees"),             // 25
         ("AMBIENT WIND VELOCITY", "knots"),                // 26
-        // 3.1: for the Flight deck page (engines, flaps, speed brake, lights, baro, autopilot)
-        ("GENERAL ENG N1:1", "percent"),                   // 27
-        ("GENERAL ENG N1:2", "percent"),                   // 28
-        ("FLAPS HANDLE INDEX", "number"),                  // 29
-        ("SPOILERS HANDLE POSITION", "percent"),           // 30
-        ("LIGHT BEACON", "Bool"),                          // 31
-        ("LIGHT NAV", "Bool"),                             // 32
-        ("LIGHT STROBE", "Bool"),                          // 33
-        ("LIGHT LANDING", "Bool"),                         // 34
-        ("LIGHT TAXI", "Bool"),                            // 35
-        ("KOHLSMAN SETTING MB", "millibars"),              // 36
-        ("AUTOPILOT MASTER", "Bool"),                      // 37
-        ("FLAPS HANDLE PERCENT", "percent"),               // 38
+    };
+
+    // For the Flight deck page: engines, flaps, speed brake, lights, altimeter setting, autopilot.
+    internal static readonly (string Name, string Unit)[] DeckVars =
+    {
+        ("TURB ENG N1:1", "percent"),                      // 0
+        ("TURB ENG N1:2", "percent"),                      // 1
+        ("FLAPS HANDLE INDEX", "number"),                  // 2
+        ("FLAPS HANDLE PERCENT", "percent"),               // 3
+        ("SPOILERS HANDLE POSITION", "percent"),           // 4
+        ("LIGHT BEACON", "Bool"),                          // 5
+        ("LIGHT NAV", "Bool"),                             // 6
+        ("LIGHT STROBE", "Bool"),                          // 7
+        ("LIGHT LANDING", "Bool"),                         // 8
+        ("LIGHT TAXI", "Bool"),                            // 9
+        ("KOHLSMAN SETTING MB", "millibars"),              // 10
+        ("AUTOPILOT MASTER", "Bool"),                      // 11
     };
 
     // Sent on every simulator frame while the aircraft is close to the ground, so the touchdown is never missed.
-    private static readonly (string Name, string Unit)[] TouchVars =
+    internal static readonly (string Name, string Unit)[] TouchVars =
     {
         ("SIM ON GROUND", "Bool"),                         // 0
         ("VERTICAL SPEED", "feet per minute"),             // 1
@@ -100,12 +106,16 @@ internal sealed class SimConnectLink : ISimLink
         ("G FORCE", "GForce"),                             // 3
     };
 
-    private static readonly (string Name, string Unit)[] FaultVars =
+    internal static readonly (string Name, string Unit)[] FaultVars =
     {
         ("STALL WARNING", "Bool"), ("OVERSPEED WARNING", "Bool"),
         ("ENG FAILED:1", "Bool"), ("ENG FAILED:2", "Bool"), ("ENG FAILED:3", "Bool"), ("ENG FAILED:4", "Bool"),
     };
 
+    private readonly SimVarSet _mainSet = new(MainVars), _deckSet = new(DeckVars), _touchSet = new(TouchVars), _faultSet = new(FaultVars);
+    private readonly Dictionary<uint, (SimVarSet Set, int Index)> _sent = new();   // which message asked for which variable
+    private double[]? _deck;
+    private DateTime _lastDeckAsk = DateTime.MinValue;
     private IntPtr _h = IntPtr.Zero;
     private readonly AutoResetEvent _event = new(false);
     private string _aircraftPath = "";
@@ -134,10 +144,14 @@ internal sealed class SimConnectLink : ISimLink
             if (SimConnect_Open(out var h, "NAVDECK EFB", IntPtr.Zero, 0, _event.SafeWaitHandle.DangerousGetHandle(), 0) < 0 || h == IntPtr.Zero)
                 return false;     // simulator not running
             _h = h;
-            foreach (var (name, unit) in MainVars) Check(SimConnect_AddToDataDefinition(_h, DefMain, name, unit, DataType.Float64, 0, Unused));
+            _sent.Clear();
+            _main = _deck = _faults = null;
+            _lastDeckAsk = DateTime.MinValue;
+            Define(DefMain, _mainSet);
             Check(SimConnect_AddToDataDefinition(_h, DefTitle, "TITLE", null, DataType.String256, 0, Unused));
-            foreach (var (name, unit) in FaultVars) Check(SimConnect_AddToDataDefinition(_h, DefFaults, name, unit, DataType.Float64, 0, Unused));
-            foreach (var (name, unit) in TouchVars) Check(SimConnect_AddToDataDefinition(_h, DefTouch, name, unit, DataType.Float64, 0, Unused));
+            Define(DefFaults, _faultSet);
+            Define(DefTouch, _touchSet);
+            Define(DefDeck, _deckSet);
             _touch = new TouchdownCapture();
             _framesOn = false;
             _lvarNames = new List<string>();
@@ -149,6 +163,16 @@ internal sealed class SimConnectLink : ISimLink
         catch (DllNotFoundException ex) { LastError = ex.Message; _dllPresent = false; Close(); return false; }
         catch (BadImageFormatException ex) { LastError = ex.Message; _dllPresent = false; Close(); return false; }
         catch (Exception ex) { LastError = ex.Message; Close(); return false; }
+    }
+
+    private void Define(uint defineId, SimVarSet set)
+    {
+        set.Reset();
+        for (var i = 0; i < set.Vars.Count; i++)
+        {
+            Check(SimConnect_AddToDataDefinition(_h, defineId, set.Vars[i].Name, set.Vars[i].Unit, DataType.Float64, 0, Unused));
+            if (SimConnect_GetLastSentPacketID(_h, out var id) >= 0) _sent[id] = (set, i);
+        }
     }
 
     private static void Check(int hr)
@@ -200,11 +224,12 @@ internal sealed class SimConnectLink : ISimLink
                         for (var i = 0; i < n; i++) values[i] = BitConverter.Int64BitsToDouble(Marshal.ReadInt64(p, dataAt + i * 8));
                         if (req == ReqTouch)
                         {
-                            if (values.Length >= TouchVars.Length) _touch.Frame(values[0] > 0.5, values[1], values[2], values[3]);
+                            if (_touchSet.Read(values) is { } t) _touch.Frame(t[0] > 0.5, t[1], t[2], t[3]);
                             break;      // every frame: not an answer anyone waits for
                         }
-                        if (req == ReqMain) _main = values;
-                        else if (req == ReqFaults) _faults = values;
+                        if (req == ReqMain) _main = _mainSet.Read(values);
+                        else if (req == ReqDeck) _deck = _deckSet.Read(values);
+                        else if (req == ReqFaults) _faults = _faultSet.Read(values);
                         else if (req == ReqLVars)
                             for (var i = 0; i < values.Length && i < _lvarNames.Count; i++) _lvarCache[_lvarNames[i]] = values[i];
                     }
@@ -219,7 +244,9 @@ internal sealed class SimConnectLink : ISimLink
                     break;
                 }
                 case RecvId.Exception:
-                    // e.g. an L:var name this aircraft does not have; the rest keeps working
+                    // a variable this simulator does not have, or an L:var this aircraft does not have; the rest keeps working
+                    if (_sent.TryGetValue((uint)Marshal.ReadInt32(p, 16), out var asked) && asked.Set.Reject(asked.Index) is { } unknown)
+                        TrackLog.Write($"SimConnect: the simulator does not have \"{unknown}\", carrying on without it");
                     LastError = $"SimConnect exception {(uint)Marshal.ReadInt32(p, 12)}";
                     break;
             }
@@ -252,20 +279,30 @@ internal sealed class SimConnectLink : ISimLink
                 if (++_noAnswer >= 150) { LastError = "no answer from the simulator"; Close(); }
                 return null;
             }
+            if (_main is not { } v)
+            {
+                if (++_noAnswer == 20) TrackLog.Write("SimConnect answers, but without the aircraft data");
+                return null;
+            }
             _noAnswer = 0;
-            var v = _main!;
-            if (v.Length < MainVars.Length) return null;
+            // asked for once a second and picked up on the next pass: tracking never waits for it
+            if ((DateTime.UtcNow - _lastDeckAsk).TotalMilliseconds >= 900)
+            {
+                _lastDeckAsk = DateTime.UtcNow;
+                SimConnect_RequestDataOnSimObject(_h, ReqDeck, DefDeck, UserObject, Period.Once, 0, 0, 0, 0);
+            }
+            double Or(int i, double other = 0) => double.IsFinite(v[i]) ? v[i] : other;
             SimUtc = SimClock(v[17], v[16], v[15]);
             var sample = new Sample(
                 OnGround: v[0] > 0.5,
-                GroundSpeedKt: v[1],
-                TouchdownFpm: v[2] * 60.0,
+                GroundSpeedKt: Or(1),
+                TouchdownFpm: Or(2) * 60.0,
                 ParkingBrake: v[3] > 0.5,
-                FuelLb: (int)Math.Round(v[4]),
-                Lat: v[5],
-                Lon: v[6],
-                AltFt: v[7],
-                HeadingDeg: (v[8] % 360 + 360) % 360,
+                FuelLb: (int)Math.Round(Or(4)),
+                Lat: Or(5),
+                Lon: Or(6),
+                AltFt: Or(7),
+                HeadingDeg: (Or(8) % 360 + 360) % 360,
                 RadioAltFt: v[9],
                 VerticalSpeedFpm: v[10],
                 Engine1On: v[11] > 0.5,
@@ -280,7 +317,7 @@ internal sealed class SimConnectLink : ISimLink
                 WindDirDeg: v[25],
                 WindKt: v[26],
                 Crashed: v[18] > 0.5 || v[19] > 0.5,
-                Deck: new DeckReadings(v[27], v[28], v[29], v[38], v[30], v[31] > 0.5, v[32] > 0.5, v[33] > 0.5, v[34] > 0.5, v[35] > 0.5, v[36], v[37] > 0.5));
+                Deck: _deck is { } d ? new DeckReadings(d[0], d[1], d[2], d[3], d[4], d[5] > 0.5, d[6] > 0.5, d[7] > 0.5, d[8] > 0.5, d[9] > 0.5, d[10], d[11] > 0.5) : null);
             WatchTouchdown(sample);
             return sample with { FrameTouchdownFpm = _touch.ContactFpm, FrameTouchdownG = _touch.ContactPeakG };
         }
@@ -307,7 +344,7 @@ internal sealed class SimConnectLink : ISimLink
 
     private static DateTime? SimClock(double year, double day, double seconds)
     {
-        if (year < 1950 || year > 2200 || day < 1 || day > 366 || seconds < 0 || seconds >= 86400) return null;
+        if (!double.IsFinite(year + day + seconds) || year < 1950 || year > 2200 || day < 1 || day > 366 || seconds < 0 || seconds >= 86400) return null;
         return new DateTime((int)year, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddDays((int)day - 1).AddSeconds(Math.Floor(seconds));
     }
 

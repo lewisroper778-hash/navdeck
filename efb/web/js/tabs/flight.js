@@ -81,13 +81,18 @@ function nowCard() {
 
 // What the automatic tracking is doing right now, with a way to correct it.
 const WAITING = ['Waiting for pushback or taxi', 'Taxiing out, waiting for take-off', 'Airborne, waiting for the landing', 'Landed, waiting for on blocks', 'On blocks'];
+const NO_SIM = {
+  sim: 'can’t find the simulator. Start MSFS and it connects by itself.',
+  fsuipc: 'FSUIPC7 isn’t answering. Start FSUIPC7, or choose Automatic under Settings, Simulator connection.',
+  loading: 'connected to the simulator, waiting for your flight to load.',
+};
 function trackingRow() {
   const sim = S.sim;
-  const state = !sim.connected ? ['off', sim.hostLost ? 'The EFB host on the PC is not reachable' : 'Not tracking: waiting for the simulator (is FSUIPC running?)']
+  const state = !sim.connected ? ['off', sim.hostLost ? 'The EFB host on the PC is not reachable' : 'Not tracking: ' + (NO_SIM[sim.waiting] || NO_SIM.sim)]
     : ['on', WAITING[sim.stage ?? 0] || WAITING[0]];
   return h('div', { class: 'track-row ' + state[0] },
     h('span', { class: 'track-dot' }),
-    h('span', null, h('b', null, 'Tracking  '), state[1]),
+    h('span', null, sim.connected && h('b', null, 'Tracking  '), state[1]),
     h('span', { class: 'spacer' }),
     sim.connected && h('button', { class: 'btn small', onclick: changePhase }, 'Not right?'));
 }

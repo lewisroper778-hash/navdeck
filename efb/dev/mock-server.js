@@ -135,6 +135,7 @@ function simStep(action) {
   const f = state.flight, iso = new Date().toISOString();
   const tele = extra => { sim = { connected: true, hasPosition: true, stage: 0, lat: 51.47, lon: -0.46, altFt: 80, gsKt: 0, vsFpm: 0, fobKg: 7600, onGround: true, simUtc: iso, aircraft: 'Airbus A320neo', faultProfile: 'Fenix A320 family', gearDown: true, parkingBrake: false, gForce: 1.0, aglFt: 0, deck: { n1: [21, 21], flapsIndex: 0, flapsPct: 0, spoilersPct: 0, beacon: true, nav: true, strobe: false, landing: false, taxi: true, baroHpa: 1013, autopilot: false }, ...sim, ...extra, connected: true }; send({ t: 'sim', d: sim }); };
   if (action === 'connect') tele({});
+  else if (action.startsWith('wait-')) { const was = sim; send({ t: 'sim', d: { connected: false, waiting: action.slice(5) } }); sim = was; }
   else if (action === 'refuel') { f.fuel.uplift = 3100; f.gsx.receipts.push({ id: 'auto-fuel', time: iso, type: 'Fuel', text: '3,100 kg Jet A-1 uplift', amount: 2945, currency: 'EUR', auto: true }); notify('Receipt saved', 'Fuel uplift 3,100 kg'); pushDoc('flight'); }
   else if (action === 'out') {
     f.times.out = iso; f.fuel.out = 7580; tele({ stage: 1, gsKt: 14, fobKg: 7580 }); notify('Off blocks', 'Recorded automatically', 'good');

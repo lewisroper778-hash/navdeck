@@ -93,6 +93,20 @@ internal sealed class FlightEngine
         _store.Broadcast(new JsonObject { ["t"] = "sim", ["d"] = new JsonObject { ["connected"] = false } });
     }
 
+    // Why nothing is being tracked yet, for the Flight pages: "sim" (no simulator found), "fsuipc" (FSUIPC chosen but
+    // not answering) or "loading" (connected, no aircraft yet). Only before the first reading of a connection.
+    public void Waiting(string why)
+    {
+        if (_connectedLogged) return;
+        lock (_store.Gate)
+        {
+            if (J.Bool(_telemetry["connected"], false) || J.Str(_telemetry["waiting"]) == why) return;
+            _telemetry = new JsonObject { ["connected"] = false, ["waiting"] = why };
+            _store.Broadcast(new JsonObject { ["t"] = "sim", ["d"] = _telemetry.DeepClone() });
+        }
+        TrackLog.Write($"Waiting for the simulator ({why})");
+    }
+
     // realUtc is passed in so the self-test can run a whole flight in a moment.
     public void Feed(Sample s, DateTime realUtc, DateTime? simUtc, string aircraft)
     {
