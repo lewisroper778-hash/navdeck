@@ -291,6 +291,32 @@ internal static class SelfTest
                 Check(!opened && !sc.IsOpen && (sc.LastError is null || !sc.LastError.Contains("SimConnect.dll")), "SimConnect loads and waits for the simulator: " + (sc.LastError ?? "no simulator"));
             }
 
+            // a variable the simulator does not have must never stop the others (3.1.0 lost all tracking this way)
+            {
+                var set = new SimVarSet(new[] { ("A", "number"), ("B", "number"), ("C", "number") });
+                Check(set.Read(new double[] { 1, 2, 3 }) is [1, 2, 3], "SimConnect readings are matched to their names");
+                Check(set.Read(new double[] { 1, 2 }) is null, "an incomplete SimConnect answer is not used");
+                Check(set.Reject(1) == "B" && set.Reject(1) is null, "a name the simulator does not have is reported once");
+                Check(set.Read(new double[] { 1, 3 }) is [1, double.NaN, 3], "one unknown name does not block or shift the other readings");
+                set.Reset();
+                Check(set.Read(new double[] { 1, 2, 3 }) is [1, 2, 3], "a new connection asks for every name again");
+            }
+
+            // before the first reading the pilot sees what is missing, and the first reading clears it
+            {
+                var waitDir = Path.Combine(outDir, "data-waiting");
+                if (Directory.Exists(waitDir)) Directory.Delete(waitDir, true);
+                using var ws = new Store(waitDir);
+                var we = new FlightEngine(ws, Task.FromResult(db));
+                we.Waiting("sim");
+                Check(J.Str(we.Telemetry["waiting"]) == "sim" && !J.Bool(we.Telemetry["connected"], true), "the app says it cannot find the simulator");
+                we.Waiting("loading");
+                Check(J.Str(we.Telemetry["waiting"]) == "loading", "the app says it is waiting for the flight to load");
+                we.Feed(new Sample(true, 0, 0, true, 12000, 51.47, -0.46, 80), DateTime.UtcNow, null, "Airbus A320neo");
+                we.Waiting("loading");
+                Check(J.Bool(we.Telemetry["connected"], false) && we.Telemetry["deck"] is null, "tracking starts with the first reading, with or without the Flight deck extras");
+            }
+
             // a level approach over a valley (the ground drops away by 700 ft) is not a go-around
             {
                 var gd = new GoAroundDetector();
@@ -321,6 +347,9 @@ internal static class SelfTest
                 var list = (JsonArray)JsonNode.Parse("""[{"tag_name":"desktop-206"},{"tag_name":"efb-v3.0.0-build123"},{"tag_name":"efb-v3.0.1-build130","draft":true},{"tag_name":"efb-v2.1.4-build116"}]""")!;
                 var newest = Updater.NewestEfb(list);
                 Check(newest is { Version: "3.0.0", Build: 123 }, "updates come from the newest EFB release, not NAVDECK Desktop's or a draft");
+                var small = (JsonArray)JsonNode.Parse("""[{"tag_name":"efb-v3.1.0-build160","name":"NAVDECK EFB V3 (3.1.0)"},{"tag_name":"efb-v3.1.0-build170","name":"NAVDECK EFB V3 (3.1.0.1)"}]""")!;
+                Check(Updater.NewestEfb(small) is { Version: "3.1.0.1", Build: 170 }, "a small fix is found by its build and shown with its full number");
+                Check(System.Text.RegularExpressions.Regex.IsMatch($"efb-v{string.Join('.', EfbServer.Version.Split('.').Take(3))}-build1", @"^efb-v(\d+\.\d+\.\d+)-build(\d+)$"), "copies already installed can read this version's tag");
             }
 
             // tracking always starts cleanly for a newly loaded flight (separate store, so the main flight is untouched)

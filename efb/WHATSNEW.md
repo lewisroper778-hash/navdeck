@@ -1,4 +1,3 @@
-- Live Map: a new map from OpenFreeMap, which needs no account key. It shows borders, cities, airport codes, runways and taxiways in NAVDECK's colours, dark or light.
-- Live Map: if the map service can't be reached, NAVDECK's own map shows instead, and the detailed one comes back by itself.
-- Live Map: following your aircraft uses less of the graphics card.
-- Fixed: the land was drawn over the top of the detailed map, and the satellite view had the wrong colours in the dark theme.
+- Fixed: since 3.1.0 the app connected to the simulator through SimConnect but recorded nothing, and said it was not tracking. One of the new Flight deck readings had a wrong name, and it blocked everything else.
+- One unknown reading can no longer stop your flight being tracked.
+- The Flight pages now say what is missing: the simulator, FSUIPC7, or a flight that has not loaded yet.

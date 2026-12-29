@@ -121,6 +121,7 @@ internal sealed class SimPoller : IDisposable
                     else if (choice != "simconnect" && fsuipc.TryOpen()) opened = fsuipc;
                     if (opened is null)
                     {
+                        _engine.Waiting(choice == "fsuipc" ? "fsuipc" : "sim");
                         token.WaitHandle.WaitOne(2500);
                         continue;
                     }
@@ -130,7 +131,7 @@ internal sealed class SimPoller : IDisposable
                     TrackLog.Write($"Simulator link: {link.Name}" + (link == fsuipc && simConnect.LastError is { } why ? $" (SimConnect: {why})" : ""));
                 }
 
-                if (link.Read() is not { } sample) { token.WaitHandle.WaitOne(250); continue; }
+                if (link.Read() is not { } sample) { _engine.Waiting("loading"); token.WaitHandle.WaitOne(250); continue; }
                 _engine.Feed(sample, DateTime.UtcNow, link.SimUtc, link.AircraftTitle);
 
                 var light = _light();

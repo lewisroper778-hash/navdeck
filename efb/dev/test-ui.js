@@ -23,7 +23,7 @@ async function sign(page) {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const server = spawn('node', [path.join(__dirname, 'mock-server.js'), PORT], { stdio: 'ignore' });
-  await new Promise(r => setTimeout(r, 700));
+  for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 300)); if (await fetch(BASE + '/api/state').then(r => r.ok, () => false)) break; }
   const browser = await chromium.launch();
   const errors = [];
   let mainPage = null;   // for a screenshot when the run stops on an error
@@ -310,6 +310,12 @@ async function sign(page) {
     await page.waitForTimeout(300);
     check(await page.evaluate(() => location.hash) === '#arrival/landing', 'after touchdown the Arrival page is shown');
     check(/Tracking\s+Landed, waiting for on blocks/.test(await page.locator('#now-card .track-row').innerText()), 'the Flight page shows what the tracking is waiting for');
+    for (const [why, says] of [['sim', /find the simulator/], ['fsuipc', /FSUIPC7 isn.t answering/], ['loading', /waiting for your flight to load/]]) {
+      await sim('wait-' + why); await page.waitForTimeout(300);
+      check(says.test(await page.locator('#now-card .track-row').innerText()), `the Flight page says what is missing (${why})`);
+      if (why === 'loading') await page.locator('#now-card').screenshot({ path: path.join(OUT, '06e-waiting.png') }).catch(() => {});
+    }
+    await sim('tele'); await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => import('/js/core.js').then(c => { c.S.sim = s.sim; c.emit('sim', s.sim); }))); await page.waitForTimeout(300);
     await page.click('#now-card .track-row button:has-text("Not right?")');
     await page.click('.modal .phase-opt:has-text("Airborne")');
     await page.click('.modal-foot .btn.primary');
