@@ -206,6 +206,28 @@ async function sign(page) {
     await page.waitForTimeout(400);
     check(await page.evaluate(() => location.hash) === '#departure', 'after take-off the Departure page is shown');
     for (let i = 0; i < 4; i++) await sim('fix');
+    // 3.1.0.2: the Flight plan tab shows what was flown next to the plan, and a page that was cut off catches up
+    {
+      const fp = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+      fp.on('pageerror', e => errors.push('flight plan: ' + e.message));
+      await fp.goto(BASE + '/#simbrief'); await fp.click('.sb-tabs a:has-text("Flight plan")'); await fp.waitForSelector('.sb-log');
+      const row = i => fp.locator('.sb-log tbody tr').nth(i).locator('td').allInnerTexts();
+      const nav = () => fp.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.flight.navlog));
+      const n = await nav(), first = await row(1);
+      check(n.filter(x => x.ata).length === 4 && /\d/.test(first[5]) && /\d\d:\d\dZ/.test(first[7]) && first[10].replace(/\D/g, '') === String(n[0].fob), 'the Flight plan tab shows the actual altitude, time and fuel at a passed fix: ' + first.join(' | '));
+      check(/est \d\d:\d\dZ/.test((await row(5))[7]) && await fp.locator('.sb-log tr.next').count() === 1, 'the fixes still to come show an estimate, and the next one is marked');
+      const off = await fp.locator('.sb-times tr[data-k="off"] td').allInnerTexts();
+      check(/\d\d:\d\dZ/.test(off[2]) && /7,390 kg/.test(off[5]), 'the take-off time and fuel are shown: ' + off.join(' | '));
+      await fp.screenshot({ path: path.join(OUT, '05z-flight-plan-log.png'), fullPage: true });
+      await post('/dev/cut');   // nothing reaches the page now, like a minimised window
+      await post('/api/patch', { doc: 'flight', ops: [{ op: 'set', path: ['navlog', 0, 'fob'], value: 4321 }] });
+      await fp.waitForTimeout(5000);
+      check((await row(1))[10].trim() === '4,321', 'a page that was cut off fetches what was recorded in the meantime');
+      await post('/api/patch', { doc: 'flight', ops: [{ op: 'set', path: ['navlog', 0, 'fob'], value: n[0].fob }] });
+      await fp.click('.sb-log tbody tr:nth-child(2) td:nth-child(11) .tap'); 
+      check(await fp.locator('.modal').count() === 1, 'a logged value can be tapped to correct it');
+      await fp.close();
+    }
     await sim('fuelcheck');
     await tab('navlog');
     await page.waitForTimeout(300);
