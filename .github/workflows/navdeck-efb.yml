@@ -248,7 +248,8 @@ jobs:
         run: |
           [xml]$proj = Get-Content efb/host/NavdeckEFB.csproj
           $version = ($proj.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
-          $tag = "efb-v$version-build${{ github.run_number }}"
+          # always three numbers in the tag: copies up to 3.1.0 cannot read a fourth, and would never be offered the update
+          $tag = "efb-v$(($version.Split('.') | Select-Object -First 3) -join '.')-build${{ github.run_number }}"
           $exe = (Get-Item efb-installer/*.exe).FullName
           $hash = (Get-FileHash $exe -Algorithm SHA256).Hash
           # what is new in this release (shown in the app's update window too): efb/WHATSNEW.md
@@ -261,7 +262,7 @@ jobs:
           **Download:** NAVDECK-EFB-Setup-x64.exe below, then run it. No administrator rights are needed.
 
           ### First start
-          - Start the simulator with FSUIPC7 running. NAVDECK EFB connects by itself.
+          - Start the simulator. NAVDECK EFB connects by itself.
           - When Windows asks about network access, allow it on private networks so your iPad can connect.
           - On the iPad: open the address shown in Settings > Tablets in Safari, then Share > Add to Home Screen.
 

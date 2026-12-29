@@ -140,14 +140,23 @@ internal sealed class Updater : IDisposable
             var m = Regex.Match(J.Str(rel["tag_name"]), @"^efb-v(\d+\.\d+\.\d+)-build(\d+)$");
             if (!m.Success || !System.Version.TryParse(m.Groups[1].Value, out var v)) continue;
             var b = int.Parse(m.Groups[2].Value);
-            if (best is null || v > bestV || (v == bestV && b > best.Value.Item3)) { best = (rel, m.Groups[1].Value, b); bestV = v; }
+            if (best is null || v > bestV || (v == bestV && b > best.Value.Item3)) { best = (rel, Shown(rel, m.Groups[1].Value), b); bestV = v; }
         }
         return best;
     }
 
+    // A small fix can have a fourth number (3.1.0.1). Its tag keeps three, because copies up to 3.1.0 only read
+    // tags like efb-v3.1.0-build160; the full number is in the release's title, and the build number says it is newer.
+    private static string Shown(JsonObject rel, string tagVersion) =>
+        Regex.Match(J.Str(rel["name"]), @"\((\d+\.\d+\.\d+\.\d+)\)") is { Success: true } m && m.Groups[1].Value.StartsWith(tagVersion + ".", StringComparison.Ordinal)
+            ? m.Groups[1].Value : tagVersion;
+
+    private static System.Version? Three(string version) =>
+        System.Version.TryParse(version, out var v) ? new System.Version(v.Major, v.Minor, Math.Max(0, v.Build)) : null;
+
     internal static bool IsNewer(string version, int build)
     {
-        if (!System.Version.TryParse(version, out var v) || !System.Version.TryParse(Version, out var mine)) return false;
+        if (Three(version) is not { } v || Three(Version) is not { } mine) return false;
         return v > mine || (v == mine && Build > 0 && build > Build);
     }
 

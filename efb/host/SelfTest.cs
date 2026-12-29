@@ -347,6 +347,9 @@ internal static class SelfTest
                 var list = (JsonArray)JsonNode.Parse("""[{"tag_name":"desktop-206"},{"tag_name":"efb-v3.0.0-build123"},{"tag_name":"efb-v3.0.1-build130","draft":true},{"tag_name":"efb-v2.1.4-build116"}]""")!;
                 var newest = Updater.NewestEfb(list);
                 Check(newest is { Version: "3.0.0", Build: 123 }, "updates come from the newest EFB release, not NAVDECK Desktop's or a draft");
+                var small = (JsonArray)JsonNode.Parse("""[{"tag_name":"efb-v3.1.0-build160","name":"NAVDECK EFB V3 (3.1.0)"},{"tag_name":"efb-v3.1.0-build170","name":"NAVDECK EFB V3 (3.1.0.1)"}]""")!;
+                Check(Updater.NewestEfb(small) is { Version: "3.1.0.1", Build: 170 }, "a small fix is found by its build and shown with its full number");
+                Check(System.Text.RegularExpressions.Regex.IsMatch($"efb-v{string.Join('.', EfbServer.Version.Split('.').Take(3))}-build1", @"^efb-v(\d+\.\d+\.\d+)-build(\d+)$"), "copies already installed can read this version's tag");
             }
 
             // tracking always starts cleanly for a newly loaded flight (separate store, so the main flight is untouched)
