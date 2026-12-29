@@ -98,8 +98,25 @@ export async function loadState() {
 // Shows another flight (from the logbook) in place of the current one, for the report page.
 export function useFlight(doc) { S.flight = doc; normalize(); }
 
+// Everything again from the host. While the window is minimised or the iPad is asleep the live feed is cut, and what was
+// recorded in that time (fixes, fuel, the landing) is never sent a second time, so it has to be fetched.
+let syncing = null;
+export function resync() {
+  return syncing ||= (async () => {
+    try { await loadState(); for (const doc of ['settings', 'flight', 'safety', 'history']) emit('doc', doc); emit('sim', S.sim); }
+    catch { /* the host is not back yet: the next reconnect tries again */ }
+    finally { syncing = null; }
+  })();
+}
+
 export function connectEvents() {
   const es = new EventSource('/api/events');
+  let opened = false, hiddenAt = 0;
+  es.onopen = () => { if (opened) resync(); opened = true; };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (hiddenAt && Date.now() - hiddenAt > 5000) resync();
+  });
   es.onmessage = e => {
     const msg = JSON.parse(e.data);
     if (msg.t === 'sim') { S.sim = msg.d; syncClock(); emit('sim', S.sim); }

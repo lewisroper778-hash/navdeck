@@ -1575,7 +1575,13 @@ body, #app { background: var(--bg); }
 .ds-chips { z-index: 3; }
 .sb-plan-route { font: 500 14px/1.7 var(--mono); word-spacing: .3em; background: var(--well); border-radius: 9px; padding: 10px 14px; margin-bottom: 12px; }
 .sb-tbl .r { text-align: right; font-variant-numeric: tabular-nums; }
-.sb-tbl tr.passed td { color: var(--muted); }
+.sb-tbl tr.passed td { color: var(--text); } .sb-tbl tr.passed td.muted { color: var(--muted); }
+.sb-tbl td.good, .sb-tbl .good { color: var(--good); } .sb-tbl .bad { color: var(--bad); } .sb-tbl td.warn { color: var(--warn); }
+.sb-tbl tr.next td { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.sb-tbl th.c { text-align: center; } .sb-tbl .g { border-left: 1px solid var(--line-soft); }
+.sb-tbl .tap { min-width: 0; min-height: 26px; font: inherit; font-variant-numeric: tabular-nums; } .sb-tbl .tap.auto { color: var(--text); font-weight: 600; }
+.sb-tbl .sb-d { font-size: 12.5px; white-space: nowrap; }
+.sb-plan + .sb-plan { margin-top: 16px; } .sb-plan-note { margin: 0 0 10px; font-size: 13px; } .table-wrap + .sb-plan-note { margin: 10px 0 0; }
 .sb-tbl .tag { margin-left: 8px; }
 .sb-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px; }
 .sb-bar { width: 120px; height: 6px; border-radius: 3px; background: var(--panel-3); overflow: hidden; margin-left: auto; }

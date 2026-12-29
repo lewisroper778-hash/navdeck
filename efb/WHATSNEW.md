@@ -1,3 +1,3 @@
-- Fixed: since 3.1.0 the app connected to the simulator through SimConnect but recorded nothing, and said it was not tracking. One of the new Flight deck readings had a wrong name, and it blocked everything else.
-- One unknown reading can no longer stop your flight being tracked.
-- The Flight pages now say what is missing: the simulator, FSUIPC7, or a flight that has not loaded yet.
+- Flight plan: the actual time, fuel and altitude at each fix now show next to the planned ones, with the difference. They fill in as you fly, and you can tap a value to correct it.
+- Flight plan: a new table shows off blocks, take-off, landing and on blocks, with the fuel at each.
+- Fixed: after NAVDECK had been minimised, or the iPad had been asleep, the screen could miss what was logged in that time. It now catches up when you come back.

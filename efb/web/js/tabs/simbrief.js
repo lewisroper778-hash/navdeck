@@ -1,9 +1,10 @@
 // SimBrief: the flight plan at a glance. Route, distance, times, level and fuel over the globe, then the three
 // airports with their runways and the aircraft and load. Import or replace the plan from here.
-import { S, h, num, fmtT, fmtDur, fmtW, fmtAlt } from '../core.js';
+import { S, h, num, fmtT, fmtDur, fmtW, fmtSignedW, fmtAlt, wUnit } from '../core.js';
 
 let tab = 'summary';
-import { loadLatestSimbrief, newFromSimbrief } from '../actions.js';
+import { loadLatestSimbrief, newFromSimbrief, editTime, editWeight } from '../actions.js';
+import { navTimes } from './navlog.js';
 import { globeSvg, loadLand } from '../globe.js';
 import { aircraftName } from '../aircraft-types.js';
 import { newPlanChip } from './dash.js';
@@ -67,25 +68,74 @@ function render(el) {
         h('div', null, h('span', null, 'Block time'), h('b', null, blockMin != null ? fmtDur(blockMin * 60000) : '--'))))]);
 }
 
-// The flight plan: every fix of the SimBrief plan with its airway, height, distances, time and planned fuel.
-function planTable(f) {
-  let cum = 0;
-  const rows = (f.navlog || []).map(x => { cum += Number.isFinite(x.distNm) ? x.distNm : 0; return { x, cum }; });
-  return h('div', { class: 'card sb-plan' },
-    h('h3', null, 'Flight plan', h('span', { class: 'spacer' }), h('small', null, `${rows.length} fixes, ${num(cum)} NM`)),
-    h('div', { class: 'sb-plan-route' }, f.route || 'Direct'),
-    h('div', { class: 'table-wrap' }, h('table', { class: 'tbl sb-tbl' },
-      h('thead', null, h('tr', null, ['Fix', 'Airway', 'Altitude', 'Leg', 'Total', 'Time', 'Planned fuel'].map((t, i) => h('th', { class: i > 1 ? 'r' : '' }, t)))),
-      h('tbody', null, h('tr', null, h('td', null, h('b', null, f.dep)), h('td', { class: 'muted' }, f.depRwy ? 'Runway ' + f.depRwy : ''), h('td', { class: 'r' }, '0 ft'), h('td', { class: 'r' }, '--'), h('td', { class: 'r' }, '0'), h('td', { class: 'r' }, '0:00'), h('td', { class: 'r' }, fmtW(f.fuel.planTakeoff))),
-        rows.map(({ x, cum }) => h('tr', { class: x.ata ? 'passed' : '' },
-          h('td', null, h('b', null, x.ident), (x.type === 'toc' || x.type === 'tod') && h('span', { class: 'tag' }, x.type === 'toc' ? 'Top of climb' : 'Top of descent')),
-          h('td', { class: 'muted' }, x.via || ''),
-          h('td', { class: 'r' }, x.planAlt != null ? (x.planAlt >= 18000 ? 'FL' + Math.round(x.planAlt / 100) : fmtAlt(x.planAlt)) : '--'),
-          h('td', { class: 'r' }, x.distNm != null ? num(x.distNm) : '--'), h('td', { class: 'r' }, num(cum)),
-          h('td', { class: 'r' }, x.planT != null ? fmtDur(x.planT * 1000) : '--'), h('td', { class: 'r' }, fmtW(x.planFob))))))));
+// A value the flight log fills in by itself; tap it to correct it or to enter one that is missing.
+const logged = (f, value, auto, edit) => (f.closed ? value ?? '--' : h('button', { class: 'tap' + (value == null ? '' : auto ? ' auto' : ' set'), onclick: edit }, value ?? '--'));
+const minsLate = (actual, plan) => (actual && plan ? Math.round((Date.parse(actual) - Date.parse(plan)) / 60000) : null);
+const lateText = m => (m == null ? '' : m === 0 ? 'on time' : `${m > 0 ? '+' : '−'}${Math.abs(m)} min`);
+const fuelDiff = (fob, plan) => (fob == null || plan == null ? '' : h('span', { class: fob >= plan ? 'good' : 'bad' }, fmtSignedW(fob - plan)));
+
+// Off blocks, take-off, landing and on blocks: planned against logged, with the fuel on board at each.
+function timesCard(f) {
+  const t = f.times, fu = f.fuel, taxi = fu.planTaxi ?? null;
+  const at = (iso, min) => (iso && min != null ? new Date(Date.parse(iso) + min * 60000).toISOString() : null);
+  const planIn = t.sta || at(t.std, t.planBlockMin);
+  const rows = [['Off blocks', 'out', t.std, fu.planRamp], ['Take-off', 'off', null, fu.planTakeoff ?? (fu.planRamp != null && taxi != null ? fu.planRamp - taxi : null)],
+    ['Landing', 'on', at(t.off, t.planAirMin), fu.planLanding], ['On blocks', 'in', planIn, null]];
+  return h('div', { class: 'card sb-plan' }, h('h3', null, 'Times and fuel'),
+    h('div', { class: 'table-wrap' }, h('table', { class: 'tbl sb-tbl sb-times' },
+      h('thead', null, h('tr', null, ['', 'Planned time', 'Actual time', '', 'Planned fuel', 'Actual fuel', ''].map((x, i) => h('th', { class: i ? 'r' : '' }, x)))),
+      h('tbody', null, rows.map(([name, k, plan, planFuel]) => { const late = minsLate(t[k], plan);
+        return h('tr', { 'data-k': k }, h('td', null, h('b', null, name)), h('td', { class: 'r muted' }, z(plan)),
+          h('td', { class: 'r' }, logged(f, t[k] ? z(t[k]) : null, true, () => editTime(name, ['times', k], t[k], plan))),
+          h('td', { class: 'r sb-d ' + (late > 2 ? 'warn' : 'muted') }, lateText(late)),
+          h('td', { class: 'r muted' }, fmtW(planFuel)), h('td', { class: 'r' }, logged(f, fu[k] != null ? fmtW(fu[k]) : null, true, () => editWeight('Fuel at ' + name.toLowerCase(), ['fuel', k], fu[k]))),
+          h('td', { class: 'r sb-d' }, fuelDiff(fu[k], planFuel))); })))));
 }
 
-export default { deps: ['flight', 'settings'], render(el) { render(el); loadLand().then(() => { if (el.isConnected) render(el); }); } };
+const level = ft => (ft == null ? '--' : ft >= 18000 ? 'FL' + Math.round(ft / 100) : fmtAlt(ft));
+
+// The flight plan and the flight log in one: every fix with its airway, distances, and the planned altitude, time and
+// fuel next to what was flown. The host fills the actual values in as each fix is passed.
+function planTable(f) {
+  let cum = 0;
+  const times = navTimes(f), nav = f.navlog || [], next = f.times.on ? -1 : nav.findIndex(x => !x.ata);
+  const rows = nav.map((x, i) => { cum += Number.isFinite(x.distNm) ? x.distNm : 0; return { x, i, cum, t: times[i] }; });
+  const passed = nav.filter(x => x.ata).length;
+  const pair = (l, cls = '') => h('th', { colspan: 2, class: 'c ' + cls }, l);
+  return [timesCard(f), h('div', { class: 'card sb-plan' },
+    h('h3', null, 'Flight plan', h('span', { class: 'spacer' }), h('small', { id: 'sb-next' }, `${rows.length} fixes, ${num(cum)} NM`)),
+    h('div', { class: 'sb-plan-route' }, f.route || 'Direct'),
+    h('p', { class: 'muted sb-plan-note' }, f.closed ? `${passed} of ${rows.length} fixes logged on this flight.`
+      : passed ? 'Time, fuel and altitude are logged as you pass each fix. Tap a value to change it.' : 'Actual times, fuel and altitudes fill in by themselves after take-off, as you pass each fix.'),
+    h('div', { class: 'table-wrap' }, h('table', { class: 'tbl sb-tbl sb-log' },
+      h('thead', null,
+        h('tr', { class: 'sb-group' }, h('th', { colspan: 4 }), pair('Altitude', 'g'), h('th', { colspan: 3, class: 'c g' }, 'Time'), h('th', { colspan: 3, class: 'c g' }, 'Fuel on board')),
+        h('tr', null, [['Fix'], ['Airway'], ['Leg', 'r'], ['Total', 'r'], ['Planned', 'r g'], ['Actual', 'r'], ['Planned', 'r g'], ['Actual', 'r'], ['', 'r'], ['Planned', 'r g'], ['Actual', 'r'], ['', 'r']].map(([x, c]) => h('th', { class: c || '' }, x)))),
+      h('tbody', null, h('tr', { class: f.times.off ? 'passed' : '' }, h('td', null, h('b', null, f.dep)), h('td', { class: 'muted' }, f.depRwy ? 'Runway ' + f.depRwy : ''), h('td', { class: 'r' }, '--'), h('td', { class: 'r' }, '0'),
+        h('td', { class: 'r g' }, ''), h('td', { class: 'r' }, ''), h('td', { class: 'r g muted' }, f.times.off ? '' : '0:00'), h('td', { class: 'r' }, f.times.off ? z(f.times.off) : '--'), h('td'),
+        h('td', { class: 'r g muted' }, fmtW(f.fuel.planTakeoff, false)), h('td', { class: 'r' }, fmtW(f.fuel.off, false)), h('td', { class: 'r sb-d' }, fuelDiff(f.fuel.off, f.fuel.planTakeoff))),
+        rows.map(({ x, i, cum, t }) => { const late = minsLate(x.ata, t.plan);
+          return h('tr', { class: (x.ata ? 'passed' : '') + (i === next ? ' next' : ''), 'data-fix': x.ident },
+            h('td', null, h('b', null, x.ident), (x.type === 'toc' || x.type === 'tod') && h('span', { class: 'tag' }, x.type === 'toc' ? 'Top of climb' : 'Top of descent'), i === next && f.times.off && h('span', { class: 'tag accent' }, 'Next')),
+            h('td', { class: 'muted' }, x.via || ''), h('td', { class: 'r' }, x.distNm != null ? num(x.distNm) : '--'), h('td', { class: 'r' }, num(cum)),
+            h('td', { class: 'r g muted' }, level(x.planAlt)), h('td', { class: 'r act' }, x.ata ? level(x.alt) : '--'),
+            h('td', { class: 'r g muted' }, t.plan ? z(t.plan) : x.planT != null ? '+' + fmtDur(x.planT * 1000) : '--'),
+            h('td', { class: 'r act' }, x.ata || !t.est ? logged(f, x.ata ? z(x.ata) : null, x.auto, () => editTime(`Time at ${x.ident}`, ['navlog', i, 'ata'], x.ata, t.est || t.plan)) : h('span', { class: 'muted', title: 'Estimated' }, 'est ' + z(t.est))),
+            h('td', { class: 'r sb-d ' + (late > 2 ? 'warn' : 'muted') }, lateText(late)),
+            h('td', { class: 'r g muted' }, fmtW(x.planFob, false)),
+            h('td', { class: 'r act' }, logged(f, x.fob != null ? fmtW(x.fob, false) : null, x.auto, () => editWeight(`Fuel at ${x.ident}`, ['navlog', i, 'fob'], x.fob))),
+            h('td', { class: 'r sb-d' }, fuelDiff(x.fob, x.planFob))); })))),
+    h('p', { class: 'muted sb-plan-note' }, `Fuel in ${wUnit()}.`))];
+}
+
+// The next fix and how far it is, while flying
+function live(sim) {
+  const el = document.getElementById('sb-next'), f = S.flight;
+  const next = (f.navlog || []).find(x => !x.ata);
+  if (el && next && sim?.connected && sim.stage === 2 && sim.nextDistNm != null) el.textContent = `Next: ${next.ident}, ${num(sim.nextDistNm)} NM to go`;
+}
+
+export default { deps: ['flight', 'settings'], live, render(el) { render(el); loadLand().then(() => { if (el.isConnected) render(el); }); } };
 
 // Fuel and weights from the plan: the fuel figures, then the weights against their limits.
 function fuelTab(f) {

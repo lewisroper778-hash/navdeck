@@ -400,6 +400,7 @@ internal static class SelfTest
             var nav = (JsonArray)F()["navlog"]!;
             Check(J.Str(nav[0]?["ata"]).Length > 0 && J.Str(nav[1]?["ata"]).Length > 0, "both fixes passed with a time");
             Check(J.Num(nav[0]?["fob"]) is > 0 && J.Num(nav[1]?["fob"]) is > 0, "fuel on board logged at each fix");
+            Check(J.Num(nav[0]?["alt"]) is > 0 && J.Num(nav[1]?["alt"]) is > 0, "altitude logged at each fix");
             Check(J.Str(nav[2]?["ata"]).Length == 0, "arrival airport not marked before landing");
             Check((F()["fuelChecks"] as JsonArray)?.Count >= 1, "automatic fuel check recorded");
 
